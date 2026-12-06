@@ -98,6 +98,17 @@ interface SiteItem {
   memo: string;
 }
 
+interface CardWithdrawRequest {
+  id: string;
+  date: string;
+  workerName: string;
+  amount: number;
+  method: "現金渡し" | "振込受領" | "そのほか受領";
+  note: string;
+  received: boolean;
+  loggedToCashbook?: boolean;
+}
+
 interface PersonalCashItem {
   id: string;
   date: string;
@@ -405,30 +416,6 @@ export default function KyNippoApp() {
   const [payoutTypeMap, setPayoutTypeMap] = useState<Record<string, "日払い" | "週払い" | "日払＋週払" | "清算額">>({});
   const [payoutAmountMap, setPayoutAmountMap] = useState<Record<string, number>>({});
   const [payoutCheckedMap, setPayoutCheckedMap] = useState<Record<string, boolean>>({});
-
-  // 個人出納帳（完全端末内保存）
-  const [cashbookItems, setCashbookItems] = useState<PersonalCashItem[]>([]);
-  const [cbDate, setCbDate] = useState<string>(getTodayStr());
-  const [cbType, setCbType] = useState<"income" | "expense">("expense");
-  const [cbCategory, setCbCategory] = useState<string>("食費");
-  const [cbAmount, setCbAmount] = useState<number>(0);
-  const [cbMemo, setCbMemo] = useState<string>("");
-  const [cbMonth, setCbMonth] = useState<string>(getTodayStr().slice(0, 7));
-
-  // バーチャル日払いカード ＆ 出金申請
-  const [cardBalance, setCardBalance] = useState<number>(24000);
-  const [cardWithdrawAmount, setCardWithdrawAmount] = useState<number>(5000);
-  const [cardWithdrawMethod, setCardWithdrawMethod] = useState<"現金渡し" | "振込受領" | "そのほか受領">("現金渡し");
-  const [cardWithdrawNote, setCardWithdrawNote] = useState<string>("");
-  const [cardRequests, setCardRequests] = useState<CardWithdrawRequest[]>([]);
-
-  // Discord Webhook（責任者モード限定）
-  const [discordWebhookUrl, setDiscordWebhookUrl] = useState<string>("");
-  const [sendingDiscord, setSendingDiscord] = useState<boolean>(false);
-
-  // 月1必須ダウンロード・ゲート
-  const [needsMonthlyBackup, setNeedsMonthlyBackup] = useState<boolean>(false);
-  const [backupTargetMonth, setBackupTargetMonth] = useState<string>("");
   const [payoutSheetTab, setPayoutSheetTab] = useState<"daily" | "weekly_settlement">("weekly_settlement");
   const [dailyPayoutDate, setDailyPayoutDate] = useState<string>(getTodayStr());
   const [extraPayouts, setExtraPayouts] = useState<
