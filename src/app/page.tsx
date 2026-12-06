@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -44,6 +44,8 @@ interface DetailItem {
 interface WorkerEntry {
   name: string;
   jobType: string;
+  overtimeHours?: number;
+  customUnitPrice?: number;
 }
 
 interface KyRecord {
@@ -68,6 +70,8 @@ interface KyRecord {
   safetyGoal: string;
   workersList: WorkerEntry[];
   unitPrice: number;
+  overtimeUnitPrice?: number;
+  billingMode?: "team" | "individual";
   driverName: string;
   carFee: number;
   trainFee: number;
@@ -320,10 +324,14 @@ export default function KyNippoApp() {
   ]);
   const [safetyGoal, setSafetyGoal] = useState("周囲の確認よいか！周囲の確認よし！");
 
-  // 検収書用追加入力
+  // 検収書・請求オプション
   const [showSlipOptions, setShowSlipOptions] = useState(false);
   const [workersList, setWorkersList] = useState<WorkerEntry[]>([]);
   const [unitPrice, setUnitPrice] = useState<number>(0);
+  const [overtimeUnitPrice, setOvertimeUnitPrice] = useState<number>(0);
+  const [billingMode, setBillingMode] = useState<"team" | "individual">("team");
+  const [batchOvertimeHours, setBatchOvertimeHours] = useState<number>(0);
+  const [selectedIndividualIdx, setSelectedIndividualIdx] = useState<number>(0);
   const [driverName, setDriverName] = useState("");
   const [carFee, setCarFee] = useState<number>(0);
   const [trainFee, setTrainFee] = useState<number>(0);
@@ -336,7 +344,9 @@ export default function KyNippoApp() {
   const [filterSite, setFilterSite] = useState("ALL");
   const [filterMonth, setFilterMonth] = useState("ALL");
 
-  const [reportFormat, setReportFormat] = useState<"slip" | "invoice" | "ky_single" | "team" | "monthly">("slip");
+  const [reportFormat, setReportFormat] = useState<
+    "slip" | "invoice" | "ky_single" | "team" | "monthly"
+  >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
   const [reportSiteForMonthly, setReportSiteForMonthly] = useState<string>("ALL");
@@ -351,7 +361,6 @@ export default function KyNippoApp() {
     setTimeout(() => setToastMsg(""), 3000);
   };
 
-  // DBから自分の記録とテンプレートを読み込む
   const fetchUserData = async () => {
     const [recRes, tplRes] = await Promise.all([
       fetch("/api/records"),
@@ -370,7 +379,6 @@ export default function KyNippoApp() {
     }
   };
 
-  // 起動時セッション確認
   useEffect(() => {
     (async () => {
       try {
@@ -397,6 +405,7 @@ export default function KyNippoApp() {
         {
           name: currentUser.name.replace(/\s+/g, ""),
           jobType: currentUser.defaultJobType || "十工",
+          overtimeHours: 0,
         },
       ]);
       setEditCompanyName(currentUser.companyName || "");
@@ -406,7 +415,6 @@ export default function KyNippoApp() {
     }
   }, [currentUser]);
 
-  // ログイン / 新規登録 / デモ
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
@@ -505,7 +513,6 @@ export default function KyNippoApp() {
     }
   };
 
-  // 前回コピー
   const handleCopyFromRecord = (rec: KyRecord) => {
     setCustomerName(rec.customerName);
     setSiteName(rec.siteName);
@@ -514,9 +521,13 @@ export default function KyNippoApp() {
     setSafetyGoal(rec.safetyGoal);
     setDetails(rec.details.map((d, i) => ({ ...d, id: `copy-${Date.now()}-${i}` })));
     setWorkersList(
-      rec.workersList.length > 0 ? [...rec.workersList] : [{ name: workerName, jobType: rec.jobType }]
+      rec.workersList.length > 0
+        ? rec.workersList.map((w) => ({ ...w }))
+        : [{ name: workerName, jobType: rec.jobType, overtimeHours: 0 }]
     );
     setUnitPrice(rec.unitPrice);
+    setOvertimeUnitPrice(rec.overtimeUnitPrice || 0);
+    setBillingMode(rec.billingMode || "team");
     setDriverName(rec.driverName);
     setCarFee(rec.carFee);
     setTrainFee(rec.trainFee);
@@ -590,7 +601,6 @@ export default function KyNippoApp() {
     }
   };
 
-  // 記録をVPS(SQLite)へ保存
   const handleSaveRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName || !siteName) {
@@ -615,8 +625,10 @@ export default function KyNippoApp() {
         workersList:
           cleanWorkers.length > 0
             ? cleanWorkers
-            : [{ name: workerName.replace(/\s+/g, ""), jobType }],
+            : [{ name: workerName.replace(/\s+/g, ""), jobType, overtimeHours: 0 }],
         unitPrice,
+        overtimeUnitPrice,
+        billingMode,
         driverName,
         carFee,
         trainFee,
@@ -632,6 +644,7 @@ export default function KyNippoApp() {
         const { record } = await res.json();
         setRecords([record, ...records]);
         setSelectedRecordId(record.id);
+        setSelectedIndividualIdx(0);
         setActiveTab("report");
         setReportFormat("slip");
         showToast("VPSデータベースに保存しました！");
@@ -641,7 +654,19 @@ export default function KyNippoApp() {
     }
   };
 
-  // CSV出力
+  const handleDeleteRecord = async (recId: string) => {
+    if (!window.confirm("このKY・作業検収書の記録を削除しますか？（元に戻せません）")) return;
+    const res = await fetch(`/api/records/${recId}`, { method: "DELETE" });
+    if (res.ok) {
+      const next = records.filter((r) => r.id !== recId);
+      setRecords(next);
+      if (selectedRecordId === recId) {
+        setSelectedRecordId(next[0]?.id || "");
+      }
+      showToast("記録を削除しました");
+    }
+  };
+
   const handleExportCsv = (targetList: KyRecord[]) => {
     if (targetList.length === 0) {
       showToast("出力するデータがありません");
@@ -652,17 +677,22 @@ export default function KyNippoApp() {
       "作業日",
       "顧客名",
       "現場名",
+      "請求区分",
       "作業員代表",
       "職種",
       "人工数",
       "作業員一覧",
-      "単価",
-      "金額",
-      "運転者名",
+      "基本単価",
+      "基本人工代",
+      "合計残業(h)",
+      "残業単価",
+      "残業代計",
       "車代(課)",
       "電車代(非)",
       "高速代(非)",
       "駐車場代(非)",
+      "請求総額",
+      "運転者名",
       "危険予知",
       "対策",
       "顧客サイン有無",
@@ -670,25 +700,39 @@ export default function KyNippoApp() {
     const rows: string[][] = [];
     targetList.forEach((r) => {
       const qty = Math.max(r.workersList.length, 1);
-      const amount = qty * (r.unitPrice || 0);
-      const workersStr = r.workersList.map((w) => `${w.name}(${w.jobType})`).join(" / ");
+      const baseAmt =
+        r.billingMode === "individual"
+          ? r.workersList.reduce((acc, w) => acc + (w.customUnitPrice ?? r.unitPrice ?? 0), 0)
+          : qty * (r.unitPrice || 0);
+      const totalOt = r.workersList.reduce((acc, w) => acc + Number(w.overtimeHours || 0), 0);
+      const otAmt = Math.round(totalOt * (r.overtimeUnitPrice || 0));
+      const expAmt = (r.carFee || 0) + (r.trainFee || 0) + (r.highwayFee || 0) + (r.parkingFee || 0);
+      const totalAmt = baseAmt + otAmt + expAmt;
+      const workersStr = r.workersList
+        .map((w) => `${w.name}(${w.jobType}${w.overtimeHours ? `/残${w.overtimeHours}h` : ""})`)
+        .join(" / ");
       const mainDetail = r.details[0];
       rows.push([
         r.slipNo,
         r.workDate,
         r.customerName,
         r.siteName,
+        r.billingMode === "individual" ? "個別請求" : "班別請求",
         r.workerName,
         r.jobType,
         String(qty),
         workersStr,
         String(r.unitPrice || 0),
-        String(amount),
-        r.driverName || "",
+        String(baseAmt),
+        String(totalOt),
+        String(r.overtimeUnitPrice || 0),
+        String(otAmt),
         String(r.carFee || 0),
         String(r.trainFee || 0),
         String(r.highwayFee || 0),
         String(r.parkingFee || 0),
+        String(totalAmt),
+        r.driverName || "",
         mainDetail?.hazard || "",
         mainDetail?.measure || "",
         r.signatureDataUrl ? "受領済" : "未受領",
@@ -705,13 +749,12 @@ export default function KyNippoApp() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `作業検収_KY記録_${getTodayStr()}.csv`;
+    a.download = `作業検収_請求集計_${getTodayStr()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     showToast("Excel対応CSVをダウンロードしました");
   };
 
-  // お客様サインのDB保存・クリア
   const handleSaveSignature = async (recId: string, dataUrl: string) => {
     const res = await fetch(`/api/records/${recId}/signature`, {
       method: "PATCH",
@@ -722,19 +765,6 @@ export default function KyNippoApp() {
       const { record } = await res.json();
       setRecords(records.map((r) => (r.id === recId ? record : r)));
       showToast("受領サインをVPSデータベースに保存しました！");
-    }
-  };
-
-  const handleDeleteRecord = async (recId: string) => {
-    if (!window.confirm("このKY・作業検収書の記録を削除しますか？（元に戻せません）")) return;
-    const res = await fetch(`/api/records/${recId}`, { method: "DELETE" });
-    if (res.ok) {
-      const next = records.filter((r) => r.id !== recId);
-      setRecords(next);
-      if (selectedRecordId === recId) {
-        setSelectedRecordId(next[0]?.id || "");
-      }
-      showToast("記録を削除しました");
     }
   };
 
@@ -922,13 +952,36 @@ export default function KyNippoApp() {
     return true;
   });
 
-  const reiwa = targetRecord ? formatReiwaDate(targetRecord.workDate) : { rYear: "", month: "", day: "" };
+  const reiwa = targetRecord
+    ? formatReiwaDate(targetRecord.workDate)
+    : { rYear: "", month: "", day: "" };
   const workerSlots: (WorkerEntry | null)[] = Array.from({ length: 8 }, (_, idx) => {
     if (!targetRecord) return null;
     return targetRecord.workersList[idx] || null;
   });
-  const totalQuantity = targetRecord ? Math.max(targetRecord.workersList.length, 1) : 1;
-  const totalAmount = targetRecord ? totalQuantity * (targetRecord.unitPrice || 0) : 0;
+
+  const isIndividualMode = targetRecord?.billingMode === "individual";
+  const activeWorker =
+    isIndividualMode && targetRecord
+      ? targetRecord.workersList[selectedIndividualIdx] ||
+        targetRecord.workersList[0] || {
+          name: targetRecord.workerName,
+          jobType: targetRecord.jobType,
+          overtimeHours: 0,
+        }
+      : null;
+
+  const totalQuantity = targetRecord
+    ? isIndividualMode
+      ? 1
+      : Math.max(targetRecord.workersList.length, 1)
+    : 1;
+
+  const totalOvertimeHours = targetRecord
+    ? isIndividualMode
+      ? Number(activeWorker?.overtimeHours || 0)
+      : targetRecord.workersList.reduce((sum, w) => sum + Number(w.overtimeHours || 0), 0)
+    : 0;
 
   return (
     <div className="min-h-screen bg-slate-100 pb-24 font-sans text-slate-800">
@@ -1102,7 +1155,7 @@ export default function KyNippoApp() {
                   </label>
                   <input
                     type="text"
-                    placeholder="例：第一ボイラー室周辺 機器解体・搬出補助"
+                    placeholder="例：ボイラー周辺 機器解体・搬出補助"
                     value={workSummary}
                     onChange={(e) => setWorkSummary(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -1417,7 +1470,7 @@ export default function KyNippoApp() {
               </button>
             </div>
 
-            {/* 作業検収書オプション */}
+            {/* 作業時間・請求単価・交通費オプション */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
               <button
                 type="button"
@@ -1433,15 +1486,73 @@ export default function KyNippoApp() {
 
               {showSlipOptions && (
                 <div className="p-3.5 space-y-3 border-t border-slate-200">
+                  <div className="bg-emerald-50/70 p-2.5 rounded-lg border border-emerald-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-emerald-900">請求・残業集計方式</span>
+                      <div className="flex rounded-lg overflow-hidden border border-emerald-600 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setBillingMode("team")}
+                          className={`px-2.5 py-1 ${
+                            billingMode === "team"
+                              ? "bg-emerald-600 text-white"
+                              : "bg-white text-emerald-700"
+                          }`}
+                        >
+                          班別請求（一括）
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBillingMode("individual")}
+                          className={`px-2.5 py-1 ${
+                            billingMode === "individual"
+                              ? "bg-emerald-600 text-white"
+                              : "bg-white text-emerald-700"
+                          }`}
+                        >
+                          個別請求（個人別）
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="text-slate-600 font-bold shrink-0">全員一括残業:</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        value={batchOvertimeHours || ""}
+                        placeholder="例: 2"
+                        onChange={(e) => setBatchOvertimeHours(Number(e.target.value))}
+                        className="w-20 px-2 py-1 border border-slate-300 rounded bg-white text-xs"
+                      />
+                      <span className="text-slate-500">時間</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWorkersList(
+                            workersList.map((w) => ({ ...w, overtimeHours: batchOvertimeHours }))
+                          );
+                          showToast(`全員の残業を ${batchOvertimeHours}h にセットしました`);
+                        }}
+                        className="ml-auto bg-emerald-600 text-white font-bold px-2.5 py-1 rounded text-[11px]"
+                      >
+                        全員に反映
+                      </button>
+                    </div>
+                  </div>
+
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-xs font-bold text-slate-600">
-                        作業員名簿（伝票の人工「計」に自動反映）
+                        作業員名簿 ＆ 個人別残業時間(h)
                       </label>
                       <button
                         type="button"
                         onClick={() =>
-                          setWorkersList([...workersList, { name: "", jobType: jobType || "十工" }])
+                          setWorkersList([
+                            ...workersList,
+                            { name: "", jobType: jobType || "十工", overtimeHours: 0 },
+                          ])
                         }
                         className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-300"
                       >
@@ -1450,68 +1561,122 @@ export default function KyNippoApp() {
                     </div>
                     <div className="space-y-1.5">
                       {workersList.map((w, i) => (
-                        <div key={i} className="flex gap-1.5">
-                          <input
-                            type="text"
-                            placeholder="氏名（例：山田太郎）"
-                            value={w.name}
-                            onChange={(e) => {
-                              const next = [...workersList];
-                              next[i].name = e.target.value;
-                              setWorkersList(next);
-                            }}
-                            className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded text-xs"
-                          />
-                          <input
-                            type="text"
-                            placeholder="職種（例：十工）"
-                            value={w.jobType}
-                            onChange={(e) => {
-                              const next = [...workersList];
-                              next[i].jobType = e.target.value;
-                              setWorkersList(next);
-                            }}
-                            className="w-24 px-2.5 py-1.5 border border-slate-300 rounded text-xs"
-                          />
-                          {workersList.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setWorkersList(workersList.filter((_, idx) => idx !== i))
-                              }
-                              className="px-2 text-slate-400 hover:text-red-500"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                        <div
+                          key={i}
+                          className="space-y-1 bg-slate-50 p-2 rounded border border-slate-200"
+                        >
+                          <div className="flex gap-1.5 items-center">
+                            <input
+                              type="text"
+                              placeholder="氏名（例：山田太郎）"
+                              value={w.name}
+                              onChange={(e) => {
+                                const next = [...workersList];
+                                next[i].name = e.target.value;
+                                setWorkersList(next);
+                              }}
+                              className="flex-1 px-2 py-1 border border-slate-300 rounded text-xs bg-white"
+                            />
+                            <input
+                              type="text"
+                              placeholder="職種"
+                              value={w.jobType}
+                              onChange={(e) => {
+                                const next = [...workersList];
+                                next[i].jobType = e.target.value;
+                                setWorkersList(next);
+                              }}
+                              className="w-16 px-2 py-1 border border-slate-300 rounded text-xs bg-white"
+                            />
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="text-[10px] font-bold text-amber-700">残業</span>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                placeholder="0"
+                                value={w.overtimeHours || ""}
+                                onChange={(e) => {
+                                  const next = [...workersList];
+                                  next[i].overtimeHours = Number(e.target.value);
+                                  setWorkersList(next);
+                                }}
+                                className="w-14 px-1.5 py-1 border border-amber-400 rounded text-xs bg-white text-right font-mono"
+                              />
+                              <span className="text-[10px] text-slate-500">h</span>
+                            </div>
+                            {workersList.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWorkersList(workersList.filter((_, idx) => idx !== i))
+                                }
+                                className="px-1 text-slate-400 hover:text-red-500"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          {billingMode === "individual" && (
+                            <div className="flex items-center justify-end gap-1.5 text-[11px]">
+                              <span className="text-slate-500">
+                                個人別基本単価(請求書用/空欄で共通単価):
+                              </span>
+                              <input
+                                type="number"
+                                placeholder={String(unitPrice || 0)}
+                                value={w.customUnitPrice ?? ""}
+                                onChange={(e) => {
+                                  const next = [...workersList];
+                                  next[i].customUnitPrice =
+                                    e.target.value === "" ? undefined : Number(e.target.value);
+                                  setWorkersList(next);
+                                }}
+                                className="w-24 px-2 py-0.5 border border-slate-300 rounded bg-white text-right font-mono"
+                              />
+                              <span className="text-slate-500">円</span>
+                            </div>
                           )}
                         </div>
                       ))}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">
-                        単価（円 / 空欄で0）
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        基本単価（請求用）
                       </label>
                       <input
                         type="number"
                         value={unitPrice || ""}
                         placeholder="0"
                         onChange={(e) => setUnitPrice(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                        className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">
-                        運転者名（車両No＋氏名）
+                      <label className="block text-[11px] font-bold text-amber-800 mb-1">
+                        残業単価（円/1h）
+                      </label>
+                      <input
+                        type="number"
+                        value={overtimeUnitPrice || ""}
+                        placeholder="0"
+                        onChange={(e) => setOvertimeUnitPrice(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 border border-amber-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        運転者名
                       </label>
                       <input
                         type="text"
-                        placeholder="例：1234 山田太郎"
+                        placeholder="1234 山田"
                         value={driverName}
                         onChange={(e) => setDriverName(e.target.value)}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                        className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
                       />
                     </div>
                   </div>
@@ -1607,7 +1772,7 @@ export default function KyNippoApp() {
                   onClick={() => handleExportCsv(filteredRecords)}
                   className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5"
                 >
-                  <Download className="w-3.5 h-3.5" /> CSV出力
+                  <Download className="w-3.5 h-3.5" /> CSV出力(金額計算済)
                 </button>
               </div>
 
@@ -1644,75 +1809,90 @@ export default function KyNippoApp() {
                 記録がありません。「KY・日報入力」から作成してください。
               </div>
             ) : (
-              filteredRecords.map((rec) => (
-                <div
-                  key={rec.id}
-                  className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-2"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                          {rec.workDate}
-                        </span>
-                        <span className="text-[11px] text-slate-400">No.{rec.slipNo}</span>
-                        {rec.signatureDataUrl ? (
-                          <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
-                            受領印済
+              filteredRecords.map((rec) => {
+                const otSum = rec.workersList.reduce(
+                  (s, w) => s + Number(w.overtimeHours || 0),
+                  0
+                );
+                return (
+                  <div
+                    key={rec.id}
+                    className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-2"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                            {rec.workDate}
                           </span>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                            未受領
+                          <span className="text-[11px] text-slate-400">No.{rec.slipNo}</span>
+                          <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                            {rec.billingMode === "individual" ? "個別" : "班別"}
                           </span>
-                        )}
+                          {otSum > 0 && (
+                            <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                              残業 {otSum}h
+                            </span>
+                          )}
+                          {rec.signatureDataUrl ? (
+                            <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                              受領印済
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
+                              未受領
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-900 mt-1">{rec.siteName}</h3>
+                        <p className="text-xs text-slate-500">
+                          顧客: {rec.customerName} ／ 人工: {Math.max(rec.workersList.length, 1)}名
+                        </p>
                       </div>
-                      <h3 className="text-sm font-bold text-slate-900 mt-1">{rec.siteName}</h3>
-                      <p className="text-xs text-slate-500">
-                        顧客: {rec.customerName} ／ 人工: {Math.max(rec.workersList.length, 1)}名
-                      </p>
                     </div>
-                  </div>
 
-                  <div className="pt-2 border-t border-slate-100 flex justify-between items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteRecord(rec.id)}
-                      className="text-xs text-red-600 hover:bg-red-50 font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> 削除
-                    </button>
-                    <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedRecordId(rec.id);
-                        setReportFormat("slip");
-                        setActiveTab("report");
-                      }}
-                      className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
-                    >
-                      <Receipt className="w-3.5 h-3.5" /> 作業検収書を開く
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedRecordId(rec.id);
-                        setReportFormat("ky_single");
-                        setActiveTab("report");
-                      }}
-                      className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1.5 rounded-lg"
-                    >
-                      KY記録表
-                    </button>
+                    <div className="pt-2 border-t border-slate-100 flex justify-between items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRecord(rec.id)}
+                        className="text-xs text-red-600 hover:bg-red-50 font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> 削除
+                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedRecordId(rec.id);
+                            setSelectedIndividualIdx(0);
+                            setReportFormat("slip");
+                            setActiveTab("report");
+                          }}
+                          className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                        >
+                          <Receipt className="w-3.5 h-3.5" /> 作業検収書を開く
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedRecordId(rec.id);
+                            setReportFormat("ky_single");
+                            setActiveTab("report");
+                          }}
+                          className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1.5 rounded-lg"
+                        >
+                          KY記録表
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
 
-        {/* ================= 3. 帳票・サイン出力タブ ================= */}
+        {/* ================= 3. 帳票・サイン・請求出力タブ ================= */}
         {activeTab === "report" && (
           <div className="space-y-3">
             <div className="no-print bg-white p-3 rounded-xl shadow-sm border border-slate-200 space-y-2.5">
@@ -1777,7 +1957,10 @@ export default function KyNippoApp() {
               {reportFormat !== "monthly" && reportFormat !== "invoice" ? (
                 <select
                   value={targetRecord?.id || ""}
-                  onChange={(e) => setSelectedRecordId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedRecordId(e.target.value);
+                    setSelectedIndividualIdx(0);
+                  }}
                   className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white font-medium"
                 >
                   {records.map((r) => (
@@ -1824,209 +2007,263 @@ export default function KyNippoApp() {
               </div>
             )}
 
-            {/* 書式①：作業検収書 */}
+            {/* 書式①：作業検収書（時間・人工ベース専用：金額非表示） */}
             {reportFormat === "slip" && targetRecord && (
-              <div className="print-sheet bg-white p-4 sm:p-6 rounded-xl shadow-sm border-2 border-slate-400 text-slate-900">
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="border-2 border-slate-700 px-2 py-0.5 text-xs font-bold tracking-widest">
-                    社 ・ 請
-                  </div>
-                  <div className="text-center flex-1">
-                    <h2 className="text-lg sm:text-xl font-bold tracking-[0.25em] border-b border-slate-400 inline-block pb-0.5 px-3">
-                      作業検収書
-                    </h2>
-                    <div className="text-[10px] text-slate-500 mt-0.5">（当社控）</div>
-                  </div>
-                  <div className="text-right text-xs">
-                    <div className="font-mono font-bold text-slate-700 tracking-wider">
-                      {targetRecord.slipNo}
+              <div className="space-y-2">
+                {isIndividualMode && (
+                  <div className="no-print bg-amber-50 border border-amber-300 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-900">
+                      個別モード（作業員別検収書）:
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {targetRecord.workersList.map((w, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setSelectedIndividualIdx(idx)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                            selectedIndividualIdx === idx
+                              ? "bg-amber-600 text-white border-amber-600"
+                              : "bg-white text-amber-900 border-amber-300"
+                          }`}
+                        >
+                          {w.name}（残{w.overtimeHours || 0}h）
+                        </button>
+                      ))}
                     </div>
-                    <div className="mt-1 font-medium">
-                      <span className="border-b border-slate-400 px-1.5">{reiwa.rYear}</span> 年{" "}
-                      <span className="border-b border-slate-400 px-1.5">{reiwa.month}</span> 月{" "}
-                      <span className="border-b border-slate-400 px-1.5">{reiwa.day}</span> 日
-                    </div>
                   </div>
-                </div>
+                )}
 
-                <div className="grid grid-cols-12 gap-2 items-end mb-3">
-                  <div className="col-span-7 space-y-2">
-                    <div className="border-b border-slate-600 pb-0.5 flex items-baseline justify-between">
-                      <span className="text-sm sm:text-base font-bold">
-                        {targetRecord.customerName}
-                      </span>
-                      <span className="text-xs font-bold ml-2">様</span>
+                <div className="print-sheet bg-white p-4 sm:p-6 rounded-xl shadow-sm border-2 border-slate-400 text-slate-900">
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="border-2 border-slate-700 px-2 py-0.5 text-xs font-bold tracking-widest">
+                      社 ・ 請
                     </div>
-                    <div className="border-b border-slate-600 pb-0.5 flex items-baseline gap-2">
-                      <span className="text-[11px] text-slate-600 shrink-0">現場名</span>
-                      <span className="text-sm sm:text-base font-bold">
-                        {targetRecord.siteName}
-                      </span>
+                    <div className="text-center flex-1">
+                      <h2 className="text-lg sm:text-xl font-bold tracking-[0.25em] border-b border-slate-400 inline-block pb-0.5 px-3">
+                        作業検収書
+                      </h2>
+                      <div className="text-[10px] text-slate-500 mt-0.5">（当社控）</div>
+                    </div>
+                    <div className="text-right text-xs">
+                      <div className="font-mono font-bold text-slate-700 tracking-wider">
+                        {targetRecord.slipNo}
+                      </div>
+                      <div className="mt-1 font-medium">
+                        <span className="border-b border-slate-400 px-1.5">{reiwa.rYear}</span> 年{" "}
+                        <span className="border-b border-slate-400 px-1.5">{reiwa.month}</span> 月{" "}
+                        <span className="border-b border-slate-400 px-1.5">{reiwa.day}</span> 日
+                      </div>
                     </div>
                   </div>
-                  <div className="col-span-5 text-right text-[10px] leading-relaxed">
-                    <div className="text-slate-600">{currentUser.postalCode}</div>
-                    <div className="text-slate-600">{currentUser.address}</div>
-                    <div className="text-xs sm:text-sm font-bold tracking-wider mt-0.5">
-                      {currentUser.companyName}
+
+                  <div className="grid grid-cols-12 gap-2 items-end mb-3">
+                    <div className="col-span-7 space-y-2">
+                      <div className="border-b border-slate-600 pb-0.5 flex items-baseline justify-between">
+                        <span className="text-sm sm:text-base font-bold">
+                          {targetRecord.customerName}
+                        </span>
+                        <span className="text-xs font-bold ml-2">様</span>
+                      </div>
+                      <div className="border-b border-slate-600 pb-0.5 flex items-baseline gap-2">
+                        <span className="text-[11px] text-slate-600 shrink-0">現場名</span>
+                        <span className="text-sm sm:text-base font-bold">
+                          {targetRecord.siteName}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="col-span-5 text-right text-[10px] leading-relaxed">
+                      <div className="text-slate-600">{currentUser.postalCode}</div>
+                      <div className="text-slate-600">{currentUser.address}</div>
+                      <div className="text-xs sm:text-sm font-bold tracking-wider mt-0.5">
+                        {currentUser.companyName}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <table className="w-full border-collapse border-2 border-slate-700 text-xs mb-2.5">
-                  <thead>
-                    <tr className="bg-slate-100 border-b border-slate-700">
-                      <th className="border-r border-slate-600 py-1.5 px-2 text-center tracking-[0.4em] w-[62%]">
-                        作業内容
-                      </th>
-                      <th className="border-r border-slate-600 py-1.5 px-1 text-center w-[11%]">
-                        数量
-                      </th>
-                      <th className="border-r border-slate-600 py-1.5 px-1 text-center w-[13%]">
-                        単価
-                      </th>
-                      <th className="py-1.5 px-1 text-center w-[14%]">金額</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-b border-dotted border-slate-400 h-7">
-                      <td className="border-r border-slate-600 px-2 font-medium">
-                        {targetRecord.workSummary ||
-                          targetRecord.details[0]?.workContent ||
-                          "現場作業一式"}
-                      </td>
-                      <td className="border-r border-slate-600 px-1 text-center font-mono">
-                        {totalQuantity}
-                      </td>
-                      <td className="border-r border-slate-600 px-1 text-right font-mono">
-                        {targetRecord.unitPrice > 0
-                          ? targetRecord.unitPrice.toLocaleString()
-                          : ""}
-                      </td>
-                      <td className="px-1 text-right font-mono">
-                        {totalAmount > 0 ? totalAmount.toLocaleString() : ""}
-                      </td>
-                    </tr>
+                  <table className="w-full border-collapse border-2 border-slate-700 text-xs mb-2.5">
+                    <thead>
+                      <tr className="bg-slate-100 border-b border-slate-700">
+                        <th className="border-r border-slate-600 py-1.5 px-2 text-center tracking-[0.4em] w-[62%]">
+                          作業内容
+                        </th>
+                        <th className="border-r border-slate-600 py-1.5 px-1 text-center w-[11%]">
+                          数量
+                        </th>
+                        <th className="border-r border-slate-600 py-1.5 px-1 text-center w-[13%]">
+                          単価
+                        </th>
+                        <th className="py-1.5 px-1 text-center w-[14%]">金額</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b border-dotted border-slate-400 h-7">
+                        <td className="border-r border-slate-600 px-2 font-medium">
+                          {isIndividualMode && activeWorker
+                            ? `${targetRecord.workSummary || "現場作業"}【${activeWorker.name}】`
+                            : targetRecord.workSummary ||
+                              targetRecord.details[0]?.workContent ||
+                              "現場作業一式"}
+                        </td>
+                        <td className="border-r border-slate-600 px-1 text-center font-mono">
+                          {totalQuantity}
+                        </td>
+                        <td className="border-r border-slate-600 px-1 text-right font-mono"></td>
+                        <td className="px-1 text-right font-mono"></td>
+                      </tr>
 
-                    {[0, 1, 2].map((rowIdx) => (
-                      <tr key={rowIdx} className="border-b border-dotted border-slate-400 h-6">
-                        <td className="border-r border-slate-600 px-2 text-[11px] text-slate-700">
-                          {rowIdx === 0 && targetRecord.details[0]?.location
+                      <tr className="border-b border-dotted border-slate-400 h-6">
+                        <td className="border-r border-slate-600 px-2 text-[11px] font-medium text-slate-800">
+                          {totalOvertimeHours > 0
+                            ? `残業作業（${
+                                isIndividualMode && activeWorker ? activeWorker.name : "班合計"
+                              } ${totalOvertimeHours}時間）`
+                            : targetRecord.details[0]?.location
                             ? `（場所：${targetRecord.details[0].location}）`
                             : ""}
+                        </td>
+                        <td className="border-r border-slate-600 px-1 text-center font-mono text-[11px]">
+                          {totalOvertimeHours > 0 ? `${totalOvertimeHours}h` : ""}
+                        </td>
+                        <td className="border-r border-slate-600 px-1 text-right font-mono text-[11px]"></td>
+                        <td className="px-1 text-right font-mono text-[11px]"></td>
+                      </tr>
+
+                      {[0, 1].map((rowIdx) => (
+                        <tr key={rowIdx} className="border-b border-dotted border-slate-400 h-6">
+                          <td className="border-r border-slate-600 px-2 text-[11px] text-slate-700">
+                            {rowIdx === 0 &&
+                            totalOvertimeHours > 0 &&
+                            targetRecord.details[0]?.location
+                              ? `（場所：${targetRecord.details[0].location}）`
+                              : ""}
+                          </td>
+                          <td className="border-r border-slate-600"></td>
+                          <td className="border-r border-slate-600"></td>
+                          <td></td>
+                        </tr>
+                      ))}
+
+                      <tr className="border-b border-dotted border-slate-400 h-7">
+                        <td className="border-r border-slate-600 p-0">
+                          <div className="grid grid-cols-4 divide-x divide-dotted divide-slate-400 h-full items-center text-[10px] sm:text-[11px]">
+                            {(isIndividualMode && activeWorker
+                              ? [activeWorker, null, null, null]
+                              : workerSlots.slice(0, 4)
+                            ).map((w, i) => (
+                              <div key={i} className="px-1 truncate font-medium">
+                                {w
+                                  ? `${w.name} (${w.jobType})${
+                                      w.overtimeHours ? ` 残${w.overtimeHours}h` : ""
+                                    }`
+                                  : ""}
+                              </div>
+                            ))}
+                          </div>
                         </td>
                         <td className="border-r border-slate-600"></td>
                         <td className="border-r border-slate-600"></td>
                         <td></td>
                       </tr>
-                    ))}
 
-                    <tr className="border-b border-dotted border-slate-400 h-7">
-                      <td className="border-r border-slate-600 p-0">
-                        <div className="grid grid-cols-4 divide-x divide-dotted divide-slate-400 h-full items-center text-[10px] sm:text-[11px]">
-                          {workerSlots.slice(0, 4).map((w, i) => (
-                            <div key={i} className="px-1 truncate font-medium">
-                              {w ? `${w.name} (${w.jobType})` : ""}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="border-r border-slate-600"></td>
-                      <td className="border-r border-slate-600"></td>
-                      <td></td>
-                    </tr>
+                      <tr className="border-b border-dotted border-slate-400 h-7">
+                        <td className="border-r border-slate-600 p-0">
+                          <div className="grid grid-cols-4 divide-x divide-dotted divide-slate-400 h-full items-center text-[10px] sm:text-[11px]">
+                            {(isIndividualMode
+                              ? [null, null, null, null]
+                              : workerSlots.slice(4, 8)
+                            ).map((w, i) => (
+                              <div key={i} className="px-1 truncate font-medium">
+                                {w
+                                  ? `${w.name} (${w.jobType})${
+                                      w.overtimeHours ? ` 残${w.overtimeHours}h` : ""
+                                    }`
+                                  : ""}
+                              </div>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="border-r border-slate-600"></td>
+                        <td className="border-r border-slate-600"></td>
+                        <td></td>
+                      </tr>
 
-                    <tr className="border-b border-dotted border-slate-400 h-7">
-                      <td className="border-r border-slate-600 p-0">
-                        <div className="grid grid-cols-4 divide-x divide-dotted divide-slate-400 h-full items-center text-[10px] sm:text-[11px]">
-                          {workerSlots.slice(4, 8).map((w, i) => (
-                            <div key={i} className="px-1 truncate font-medium">
-                              {w ? `${w.name} (${w.jobType})` : ""}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="border-r border-slate-600"></td>
-                      <td className="border-r border-slate-600"></td>
-                      <td></td>
-                    </tr>
+                      <tr className="border-b border-slate-600 h-6">
+                        <td className="border-r border-slate-600"></td>
+                        <td className="border-r border-slate-600"></td>
+                        <td className="border-r border-slate-600"></td>
+                        <td></td>
+                      </tr>
 
-                    <tr className="border-b border-slate-600 h-6">
-                      <td className="border-r border-slate-600"></td>
-                      <td className="border-r border-slate-600"></td>
-                      <td className="border-r border-slate-600"></td>
-                      <td></td>
-                    </tr>
+                      <tr className="h-7 bg-slate-50/70 font-bold">
+                        <td className="border-r border-slate-600 px-2 text-right">
+                          計 {totalOvertimeHours > 0 ? `（残業計 ${totalOvertimeHours}h）` : ""}
+                        </td>
+                        <td className="border-r border-slate-600 px-1 text-center font-mono text-sm">
+                          {totalQuantity}
+                        </td>
+                        <td className="border-r border-slate-600"></td>
+                        <td className="px-1 text-right font-mono"></td>
+                      </tr>
+                    </tbody>
+                  </table>
 
-                    <tr className="h-7 bg-slate-50/70 font-bold">
-                      <td className="border-r border-slate-600 px-2 text-right">
-                        計 {totalOvertimeHours > 0 ? `（残業計 ${totalOvertimeHours}h）` : ""}
-                      </td>
-                      <td className="border-r border-slate-600 px-1 text-center font-mono text-sm">
-                        {totalQuantity}
-                      </td>
-                      <td className="border-r border-slate-600"></td>
-                      <td className="px-1 text-right font-mono"></td>
-                    </tr>
-                  </tbody>
-                </table>
-
-                <div className="grid grid-cols-12 gap-2 items-stretch">
-                  <div className="col-span-8">
-                    <table className="w-full h-full border-collapse border-2 border-slate-700 text-[10px]">
-                      <thead>
-                        <tr className="bg-slate-100 border-b border-slate-600">
-                          <th className="border-r border-slate-600 py-1 px-1 w-[28%]">運転者名</th>
-                          <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">車代(課)</th>
-                          <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">電車代(非)</th>
-                          <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">高速代(非)</th>
-                          <th className="py-1 px-0.5 w-[18%]">駐車場代(非)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr className="h-14 text-center align-top">
-                          <td className="border-r border-slate-600 p-1 font-bold text-[11px]">
-                            {targetRecord.driverName}
-                          </td>
-                          <td className="border-r border-slate-600 p-1 font-mono">
-                            {targetRecord.carFee > 0 ? targetRecord.carFee.toLocaleString() : ""}
-                          </td>
-                          <td className="border-r border-slate-600 p-1 font-mono">
-                            {targetRecord.trainFee > 0 ? targetRecord.trainFee.toLocaleString() : ""}
-                          </td>
-                          <td className="border-r border-slate-600 p-1 font-mono">
-                            {targetRecord.highwayFee > 0
-                              ? targetRecord.highwayFee.toLocaleString()
-                              : ""}
-                          </td>
-                          <td className="p-1 font-mono">
-                            {targetRecord.parkingFee > 0
-                              ? targetRecord.parkingFee.toLocaleString()
-                              : ""}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="col-span-4 border-2 border-slate-700 flex flex-col">
-                    <div className="bg-slate-100 border-b border-slate-600 py-1 text-center text-[10px] font-bold tracking-[0.3em]">
-                      受領印
+                  <div className="grid grid-cols-12 gap-2 items-stretch">
+                    <div className="col-span-8">
+                      <table className="w-full h-full border-collapse border-2 border-slate-700 text-[10px]">
+                        <thead>
+                          <tr className="bg-slate-100 border-b border-slate-600">
+                            <th className="border-r border-slate-600 py-1 px-1 w-[28%]">運転者名</th>
+                            <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">車代(課)</th>
+                            <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">電車代(非)</th>
+                            <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">高速代(非)</th>
+                            <th className="py-1 px-0.5 w-[18%]">駐車場代(非)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className="h-14 text-center align-top">
+                            <td className="border-r border-slate-600 p-1 font-bold text-[11px]">
+                              {targetRecord.driverName}
+                            </td>
+                            <td className="border-r border-slate-600 p-1 font-mono">
+                              {targetRecord.carFee > 0 ? targetRecord.carFee.toLocaleString() : ""}
+                            </td>
+                            <td className="border-r border-slate-600 p-1 font-mono">
+                              {targetRecord.trainFee > 0 ? targetRecord.trainFee.toLocaleString() : ""}
+                            </td>
+                            <td className="border-r border-slate-600 p-1 font-mono">
+                              {targetRecord.highwayFee > 0
+                                ? targetRecord.highwayFee.toLocaleString()
+                                : ""}
+                            </td>
+                            <td className="p-1 font-mono">
+                              {targetRecord.parkingFee > 0
+                                ? targetRecord.parkingFee.toLocaleString()
+                                : ""}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
                     </div>
-                    <div className="flex-1 p-1 flex flex-col justify-center">
-                      <SignaturePad
-                        compact
-                        existingSignature={targetRecord.signatureDataUrl}
-                        onSave={(url) => handleSaveSignature(targetRecord.id, url)}
-                        onClear={() => handleClearSignature(targetRecord.id)}
-                      />
+
+                    <div className="col-span-4 border-2 border-slate-700 flex flex-col">
+                      <div className="bg-slate-100 border-b border-slate-600 py-1 text-center text-[10px] font-bold tracking-[0.3em]">
+                        受領印
+                      </div>
+                      <div className="flex-1 p-1 flex flex-col justify-center">
+                        <SignaturePad
+                          compact
+                          existingSignature={targetRecord.signatureDataUrl}
+                          onSave={(url) => handleSaveSignature(targetRecord.id, url)}
+                          onClear={() => handleClearSignature(targetRecord.id)}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
             )}
 
-            
             {/* 書式⑤：請求書明細（金額ベース集計） */}
             {reportFormat === "invoice" && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
@@ -2044,7 +2281,10 @@ export default function KyNippoApp() {
                   </div>
                   <div className="text-right text-xs">
                     <p className="font-bold">{currentUser.companyName}</p>
-                    <p className="text-slate-500">検収受領済：{monthlyRecords.filter(r => r.signatureDataUrl).length} / {monthlyRecords.length} 件</p>
+                    <p className="text-slate-500">
+                      検収受領済：{monthlyRecords.filter((r) => r.signatureDataUrl).length} /{" "}
+                      {monthlyRecords.length} 件
+                    </p>
                   </div>
                 </div>
 
@@ -2052,7 +2292,7 @@ export default function KyNippoApp() {
                   <thead>
                     <tr className="bg-slate-100">
                       <th className="border border-slate-400 px-1.5 py-1.5 text-left">日付 / 現場</th>
-                      <th className="border border-slate-400 px-1.5 py-1.5 text-center">区分</th>
+                      <th className="border border-slate-400 px-1 py-1.5 text-center">区分</th>
                       <th className="border border-slate-400 px-1.5 py-1.5 text-right">基本人工代</th>
                       <th className="border border-slate-400 px-1.5 py-1.5 text-right">残業代</th>
                       <th className="border border-slate-400 px-1.5 py-1.5 text-right">交通・経費</th>
@@ -2062,24 +2302,40 @@ export default function KyNippoApp() {
                   <tbody>
                     {monthlyRecords.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="border border-slate-400 p-4 text-center text-slate-400">
+                        <td
+                          colSpan={6}
+                          className="border border-slate-400 p-4 text-center text-slate-400"
+                        >
                           該当月の記録がありません
                         </td>
                       </tr>
                     ) : (
                       monthlyRecords.map((mr) => {
                         const qty = Math.max(mr.workersList.length, 1);
-                        const base = mr.billingMode === "individual"
-                          ? mr.workersList.reduce((s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0), 0)
-                          : qty * (mr.unitPrice || 0);
-                        const otHrs = mr.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
+                        const base =
+                          mr.billingMode === "individual"
+                            ? mr.workersList.reduce(
+                                (s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0),
+                                0
+                              )
+                            : qty * (mr.unitPrice || 0);
+                        const otHrs = mr.workersList.reduce(
+                          (s, w) => s + Number(w.overtimeHours || 0),
+                          0
+                        );
                         const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
-                        const exp = (mr.carFee || 0) + (mr.trainFee || 0) + (mr.highwayFee || 0) + (mr.parkingFee || 0);
+                        const exp =
+                          (mr.carFee || 0) +
+                          (mr.trainFee || 0) +
+                          (mr.highwayFee || 0) +
+                          (mr.parkingFee || 0);
                         const sub = base + ot + exp;
                         return (
                           <tr key={mr.id}>
                             <td className="border border-slate-400 px-1.5 py-1.5">
-                              <div className="font-bold">{mr.workDate} {mr.siteName}</div>
+                              <div className="font-bold">
+                                {mr.workDate} {mr.siteName}
+                              </div>
                               <div className="text-[10px] text-slate-500">{mr.customerName}</div>
                             </td>
                             <td className="border border-slate-400 px-1 py-1.5 text-center">
@@ -2108,19 +2364,33 @@ export default function KyNippoApp() {
                     <tfoot>
                       <tr className="bg-blue-50 font-bold text-xs">
                         <td colSpan={5} className="border border-slate-400 px-2 py-2 text-right">
-                          請求合計金額（税込・経費込）
+                          請求合計金額（経費込）
                         </td>
                         <td className="border border-slate-400 px-1.5 py-2 text-right font-mono text-blue-900">
-                          ¥{monthlyRecords.reduce((sum, mr) => {
-                            const qty = Math.max(mr.workersList.length, 1);
-                            const base = mr.billingMode === "individual"
-                              ? mr.workersList.reduce((s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0), 0)
-                              : qty * (mr.unitPrice || 0);
-                            const otHrs = mr.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
-                            const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
-                            const exp = (mr.carFee || 0) + (mr.trainFee || 0) + (mr.highwayFee || 0) + (mr.parkingFee || 0);
-                            return sum + base + ot + exp;
-                          }, 0).toLocaleString()}
+                          ¥
+                          {monthlyRecords
+                            .reduce((sum, mr) => {
+                              const qty = Math.max(mr.workersList.length, 1);
+                              const base =
+                                mr.billingMode === "individual"
+                                  ? mr.workersList.reduce(
+                                      (s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0),
+                                      0
+                                    )
+                                  : qty * (mr.unitPrice || 0);
+                              const otHrs = mr.workersList.reduce(
+                                (s, w) => s + Number(w.overtimeHours || 0),
+                                0
+                              );
+                              const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
+                              const exp =
+                                (mr.carFee || 0) +
+                                (mr.trainFee || 0) +
+                                (mr.highwayFee || 0) +
+                                (mr.parkingFee || 0);
+                              return sum + base + ot + exp;
+                            }, 0)
+                            .toLocaleString()}
                         </td>
                       </tr>
                     </tfoot>
@@ -2345,7 +2615,9 @@ export default function KyNippoApp() {
                     <tr className="bg-slate-100">
                       <th className="border border-slate-400 px-1.5 py-1.5 text-left w-20">日付</th>
                       <th className="border border-slate-400 px-1.5 py-1.5 text-left">顧客 / 現場</th>
-                      <th className="border border-slate-400 px-1.5 py-1.5 text-center w-12">人工</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-center w-16">
+                        人工/残業
+                      </th>
                       <th className="border border-slate-400 px-1.5 py-1.5 text-left">主な対策</th>
                       <th className="border border-slate-400 px-1.5 py-1.5 text-center w-14">受領</th>
                     </tr>
@@ -2361,26 +2633,33 @@ export default function KyNippoApp() {
                         </td>
                       </tr>
                     ) : (
-                      monthlyRecords.map((mr) => (
-                        <tr key={mr.id}>
-                          <td className="border border-slate-400 px-1.5 py-1.5 font-medium">
-                            {mr.workDate}
-                          </td>
-                          <td className="border border-slate-400 px-1.5 py-1.5">
-                            <div className="font-bold">{mr.siteName}</div>
-                            <div className="text-slate-500 text-[10px]">{mr.customerName}</div>
-                          </td>
-                          <td className="border border-slate-400 px-1.5 py-1.5 text-center font-bold">
-                            {Math.max(mr.workersList.length, 1)}
-                          </td>
-                          <td className="border border-slate-400 px-1.5 py-1.5">
-                            {mr.details[0]?.measure || "-"}
-                          </td>
-                          <td className="border border-slate-400 px-1.5 py-1.5 text-center font-bold">
-                            {mr.signatureDataUrl ? "済" : "-"}
-                          </td>
-                        </tr>
-                      ))
+                      monthlyRecords.map((mr) => {
+                        const ot = mr.workersList.reduce(
+                          (s, w) => s + Number(w.overtimeHours || 0),
+                          0
+                        );
+                        return (
+                          <tr key={mr.id}>
+                            <td className="border border-slate-400 px-1.5 py-1.5 font-medium">
+                              {mr.workDate}
+                            </td>
+                            <td className="border border-slate-400 px-1.5 py-1.5">
+                              <div className="font-bold">{mr.siteName}</div>
+                              <div className="text-slate-500 text-[10px]">{mr.customerName}</div>
+                            </td>
+                            <td className="border border-slate-400 px-1.5 py-1.5 text-center font-bold">
+                              {Math.max(mr.workersList.length, 1)}人工
+                              {ot > 0 && <div className="text-[10px] text-amber-700">残{ot}h</div>}
+                            </td>
+                            <td className="border border-slate-400 px-1.5 py-1.5">
+                              {mr.details[0]?.measure || "-"}
+                            </td>
+                            <td className="border border-slate-400 px-1.5 py-1.5 text-center font-bold">
+                              {mr.signatureDataUrl ? "済" : "-"}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -2521,7 +2800,7 @@ export default function KyNippoApp() {
           {[
             { id: "input", label: "KY・日報入力", icon: ClipboardCheck },
             { id: "history", label: "記録一覧", icon: History },
-            { id: "report", label: "検収書・帳票", icon: Receipt },
+            { id: "report", label: "検収書・請求", icon: Receipt },
             { id: "settings", label: "設定・退会", icon: Settings },
           ].map((tab) => {
             const Icon = tab.icon;
