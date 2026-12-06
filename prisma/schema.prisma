@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  passwordHash String
+  companyName  String?
+  postalCode   String?
+  address      String?
+  defaultDriver String?
+  createdAt    DateTime     @default(now())
+  records      KyRecord[]
+  templates    KyTemplate[]
+}
+
+model KyRecord {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slipNo           String
+  customerName     String
+  siteName         String
+  workDate         String
+  workerName       String
+  jobType          String
+  workSummary      String
+  temperature      String
+  checksJson       String   // チェック項目のJSON
+  detailsJson      String   // 危険予知明細のJSON
+  safetyGoal       String
+  workersListJson  String   // 検収書用・作業員リストのJSON
+  unitPrice        Int      @default(0)
+  driverName       String?
+  carFee           Int      @default(0)
+  trainFee         Int      @default(0)
+  highwayFee       Int      @default(0)
+  parkingFee       Int      @default(0)
+  signatureDataUrl String?  // 受領印サイン画像データ
+  createdAt        DateTime @default(now())
+}
+
+model KyTemplate {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  location    String
+  workContent String
+  hazard      String
+  probBefore  Int
+  sevBefore   Int
+  measure     String
+  probAfter   Int
+  sevAfter    Int
+}
