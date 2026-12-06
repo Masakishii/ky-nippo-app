@@ -24,9 +24,9 @@ import {
   Sparkles,
   Receipt,
   Truck,
+  Loader2,
 } from "lucide-react";
 
-// --- 型定義 ---
 interface DetailItem {
   id: string;
   shift: string;
@@ -66,7 +66,6 @@ interface KyRecord {
   };
   details: DetailItem[];
   safetyGoal: string;
-  // 作業検収書（伝票）用データ
   workersList: WorkerEntry[];
   unitPrice: number;
   driverName: string;
@@ -74,13 +73,12 @@ interface KyRecord {
   trainFee: number;
   highwayFee: number;
   parkingFee: number;
-  signatureDataUrl?: string;
-  signedAt?: string;
+  signatureDataUrl?: string | null;
+  signedAt?: string | null;
 }
 
 interface KyTemplate {
   id: string;
-  userId: string;
   title: string;
   location: string;
   workContent: string;
@@ -93,8 +91,8 @@ interface KyTemplate {
 }
 
 interface UserProfile {
+  id: string;
   email: string;
-  password: string;
   name: string;
   companyName: string;
   postalCode: string;
@@ -103,7 +101,6 @@ interface UserProfile {
   defaultJobType: string;
 }
 
-// --- 評価点・優先度計算 ---
 const calcPriority = (score: number) => {
   if (score >= 6) return { label: "A", color: "bg-red-100 text-red-700 border-red-300" };
   if (score >= 3) return { label: "B", color: "bg-amber-100 text-amber-800 border-amber-300" };
@@ -112,10 +109,9 @@ const calcPriority = (score: number) => {
 
 const getTodayStr = () => {
   const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
 };
 
 const formatReiwaDate = (dateStr: string) => {
@@ -125,158 +121,15 @@ const formatReiwaDate = (dateStr: string) => {
   return { rYear: String(rYear), month: String(m), day: String(d) };
 };
 
-const generateSlipNo = () => {
-  return String(Math.floor(10000000 + Math.random() * 90000000));
-};
+const generateSlipNo = () => String(Math.floor(10000000 + Math.random() * 90000000));
 
-// --- 初期デモデータ ---
-const DEMO_EMAIL = "demo@example.com";
-
-const INITIAL_USERS: UserProfile[] = [
-  {
-    email: DEMO_EMAIL,
-    password: "password123",
-    name: "椎名 正樹",
-    companyName: "株式会社 バイセップス",
-    postalCode: "〒530-0047",
-    address: "大阪市北区西天満5-2-18 三井ビル東館",
-    defaultDriver: "8112 椎名正樹",
-    defaultJobType: "十工",
-  },
-];
-
-const INITIAL_TEMPLATES: KyTemplate[] = [
-  {
-    id: "tpl-1",
-    userId: DEMO_EMAIL,
-    title: "手作業・手運び中の挟まれ防止",
-    location: "焼却炉・作業エリア",
-    workContent: "手作業（手元・手運び・解体・斫り）中の手元作業時",
-    hazard: "作業時、慌てて作業を行い指を挟んで怪我をする。",
-    probBefore: 3,
-    sevBefore: 1,
-    measure: "手元作業時は慌てて作業せず、周囲と手元を確認して作業を行う。",
-    probAfter: 1,
-    sevAfter: 1,
-  },
-  {
-    id: "tpl-2",
-    userId: DEMO_EMAIL,
-    title: "脚立・高所作業の転落防止",
-    location: "ピット内・架台周辺",
-    workContent: "脚立を使用した配管・機器点検作業",
-    hazard: "脚立の天板に乗ってバランスを崩し、転落する。",
-    probBefore: 3,
-    sevBefore: 2,
-    measure: "天板には乗らず、昇降時は三点支持を徹底し補助者が脚立を支える。",
-    probAfter: 1,
-    sevAfter: 2,
-  },
-];
-
-const INITIAL_RECORDS: KyRecord[] = [
-  {
-    id: "rec-1",
-    userId: DEMO_EMAIL,
-    slipNo: "12260534",
-    customerName: "東海ビコー（株）",
-    siteName: "江戸川清掃工場",
-    workDate: getTodayStr(),
-    workerName: "椎名 正樹",
-    jobType: "十工",
-    workSummary: "焼却炉周辺 機器解体・搬出補助作業",
-    temperature: "36.1",
-    checks: {
-      procedure: true,
-      site: true,
-      equipment: true,
-      health: true,
-      breakfast: true,
-    },
-    details: [
-      {
-        id: "d-1",
-        shift: "終日",
-        location: "焼却炉",
-        workContent: "手作業（手元・手運び・解体・斫り）中の手元作業時",
-        hazard: "作業時、慌てて作業を行い指を挟んで怪我をする。",
-        probBefore: 3,
-        sevBefore: 1,
-        measure: "手元作業時は慌てて作業せず、周囲と手元を確認して作業を行う。",
-        probAfter: 1,
-        sevAfter: 1,
-        isFocus: true,
-      },
-    ],
-    safetyGoal: "周囲の確認よいか！周囲の確認よし！",
-    workersList: [
-      { name: "椎名正樹", jobType: "十工" },
-      { name: "渡邊茂樹", jobType: "十工" },
-      { name: "山田昌幸", jobType: "十工" },
-      { name: "松田和文", jobType: "十工" },
-    ],
-    unitPrice: 0,
-    driverName: "8112 椎名正樹",
-    carFee: 0,
-    trainFee: 0,
-    highwayFee: 0,
-    parkingFee: 0,
-  },
-  {
-    id: "rec-2",
-    userId: DEMO_EMAIL,
-    slipNo: "12260498",
-    customerName: "月島JFEアクアソリューション㈱",
-    siteName: "川崎市上下水道局入江崎総合スラッジセンター",
-    workDate: "2026-12-05",
-    workerName: "椎名 正樹",
-    jobType: "解体工",
-    workSummary: "汚泥処理施設更新工事 機器撤去",
-    temperature: "36.3",
-    checks: {
-      procedure: true,
-      site: true,
-      equipment: true,
-      health: true,
-      breakfast: true,
-    },
-    details: [
-      {
-        id: "d-2",
-        shift: "終日",
-        location: "汚泥処理棟1F",
-        workContent: "重量物（ポンプ架台）の玉掛け・移動作業",
-        hazard: "合図不徹底により荷が振れ、作業員と接触する。",
-        probBefore: 3,
-        sevBefore: 2,
-        measure: "合図者を1名に限定し、吊り荷の下には絶対に入らない。",
-        probAfter: 1,
-        sevAfter: 2,
-        isFocus: true,
-      },
-    ],
-    safetyGoal: "指差呼称でゼロ災害！",
-    workersList: [
-      { name: "椎名正樹", jobType: "解体工" },
-      { name: "渡邊賢一", jobType: "職長" },
-    ],
-    unitPrice: 0,
-    driverName: "8112 椎名正樹",
-    carFee: 0,
-    trainFee: 0,
-    highwayFee: 1320,
-    parkingFee: 0,
-  },
-];
-
-// --- 手書きサイン用Canvasコンポーネント ---
 function SignaturePad({
   existingSignature,
   onSave,
   onClear,
   compact = false,
 }: {
-  existingSignature?: string;
+  existingSignature?: string | null;
   onSave: (dataUrl: string) => void;
   onClear: () => void;
   compact?: boolean;
@@ -294,14 +147,13 @@ function SignaturePad({
     ctx.lineWidth = 2.5;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-  }, []);
+  }, [existingSignature]);
 
   const getCoords = (e: React.MouseEvent | React.TouchEvent) => {
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
-
     if ("touches" in e) {
       return {
         x: (e.touches[0].clientX - rect.left) * scaleX,
@@ -339,9 +191,7 @@ function SignaturePad({
     ctx.stroke();
   };
 
-  const endDraw = () => {
-    setIsDrawing(false);
-  };
+  const endDraw = () => setIsDrawing(false);
 
   const handleClear = () => {
     const canvas = canvasRef.current;
@@ -421,10 +271,11 @@ function SignaturePad({
   );
 }
 
-// --- メインアプリ ---
 export default function KyNippoApp() {
-  const [users, setUsers] = useState<UserProfile[]>(INITIAL_USERS);
+  const [bootLoading, setBootLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
@@ -432,8 +283,8 @@ export default function KyNippoApp() {
   const [companyInput, setCompanyInput] = useState("");
   const [authError, setAuthError] = useState("");
 
-  const [records, setRecords] = useState<KyRecord[]>(INITIAL_RECORDS);
-  const [templates, setTemplates] = useState<KyTemplate[]>(INITIAL_TEMPLATES);
+  const [records, setRecords] = useState<KyRecord[]>([]);
+  const [templates, setTemplates] = useState<KyTemplate[]>([]);
   const [activeTab, setActiveTab] = useState<"input" | "history" | "report" | "settings">("input");
   const [toastMsg, setToastMsg] = useState("");
 
@@ -469,7 +320,7 @@ export default function KyNippoApp() {
   ]);
   const [safetyGoal, setSafetyGoal] = useState("周囲の確認よいか！周囲の確認よし！");
 
-  // 作業検収書用追加入力
+  // 検収書用追加入力
   const [showSlipOptions, setShowSlipOptions] = useState(false);
   const [workersList, setWorkersList] = useState<WorkerEntry[]>([]);
   const [unitPrice, setUnitPrice] = useState<number>(0);
@@ -479,21 +330,17 @@ export default function KyNippoApp() {
   const [highwayFee, setHighwayFee] = useState<number>(0);
   const [parkingFee, setParkingFee] = useState<number>(0);
 
-  // モーダル類
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [showTplModalForIdx, setShowTplModalForIdx] = useState<number | null>(null);
 
-  // 履歴フィルター
   const [filterSite, setFilterSite] = useState("ALL");
   const [filterMonth, setFilterMonth] = useState("ALL");
 
-  // 帳票プレビュー設定
   const [reportFormat, setReportFormat] = useState<"slip" | "ky_single" | "team" | "monthly">("slip");
-  const [selectedRecordId, setSelectedRecordId] = useState<string>("rec-1");
+  const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
   const [reportSiteForMonthly, setReportSiteForMonthly] = useState<string>("ALL");
 
-  // 設定フォーム状態
   const [editCompanyName, setEditCompanyName] = useState("");
   const [editPostalCode, setEditPostalCode] = useState("");
   const [editAddress, setEditAddress] = useState("");
@@ -504,12 +351,54 @@ export default function KyNippoApp() {
     setTimeout(() => setToastMsg(""), 3000);
   };
 
+  // DBから自分の記録とテンプレートを読み込む
+  const fetchUserData = async () => {
+    const [recRes, tplRes] = await Promise.all([
+      fetch("/api/records"),
+      fetch("/api/templates"),
+    ]);
+    if (recRes.ok) {
+      const { records: loadedRecs } = await recRes.json();
+      setRecords(loadedRecs);
+      if (loadedRecs.length > 0) {
+        setSelectedRecordId(loadedRecs[0].id);
+      }
+    }
+    if (tplRes.ok) {
+      const { templates: loadedTpls } = await tplRes.json();
+      setTemplates(loadedTpls);
+    }
+  };
+
+  // 起動時セッション確認
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch("/api/me");
+        if (res.ok) {
+          const { user } = await res.json();
+          if (user) {
+            setCurrentUser(user);
+            await fetchUserData();
+          }
+        }
+      } finally {
+        setBootLoading(false);
+      }
+    })();
+  }, []);
+
   useEffect(() => {
     if (currentUser) {
       setWorkerName(currentUser.name);
       setJobType(currentUser.defaultJobType || "十工");
       setDriverName(currentUser.defaultDriver || "");
-      setWorkersList([{ name: currentUser.name.replace(/\s+/g, ""), jobType: currentUser.defaultJobType || "十工" }]);
+      setWorkersList([
+        {
+          name: currentUser.name.replace(/\s+/g, ""),
+          jobType: currentUser.defaultJobType || "十工",
+        },
+      ]);
       setEditCompanyName(currentUser.companyName || "");
       setEditPostalCode(currentUser.postalCode || "");
       setEditAddress(currentUser.address || "");
@@ -517,81 +406,103 @@ export default function KyNippoApp() {
     }
   }, [currentUser]);
 
-  const userRecords = records.filter((r) => r.userId === currentUser?.email);
-  const userTemplates = templates.filter((t) => t.userId === currentUser?.email);
-
-  // 認証ハンドラ
-  const handleAuth = (e: React.FormEvent) => {
+  // ログイン / 新規登録 / デモ
+  const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
-    if (!emailInput || !passwordInput) {
-      setAuthError("メールアドレスとパスワードを入力してください");
-      return;
-    }
-
-    if (authMode === "login") {
-      const found = users.find((u) => u.email === emailInput && u.password === passwordInput);
-      if (!found) {
-        setAuthError("メールアドレスまたはパスワードが正しくありません");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: authMode,
+          email: emailInput,
+          password: passwordInput,
+          name: nameInput,
+          companyName: companyInput,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || "認証に失敗しました");
         return;
       }
-      setCurrentUser(found);
-    } else {
-      if (users.some((u) => u.email === emailInput)) {
-        setAuthError("このメールアドレスは既に登録されています");
-        return;
+      setCurrentUser(data.user);
+      await fetchUserData();
+      if (authMode === "register") {
+        showToast("新規アカウントをDBに作成しました");
       }
-      const newUser: UserProfile = {
-        email: emailInput,
-        password: passwordInput,
-        name: nameInput || emailInput.split("@")[0],
-        companyName: companyInput || "株式会社 バイセップス",
-        postalCode: "〒530-0047",
-        address: "大阪市北区西天満5-2-18",
-        defaultDriver: nameInput || emailInput.split("@")[0],
-        defaultJobType: "十工",
-      };
-      setUsers([...users, newUser]);
-      setCurrentUser(newUser);
-      showToast("新規アカウントを作成しました（データ完全分離済み）");
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleDemoLogin = () => {
-    const demo = users.find((u) => u.email === DEMO_EMAIL)!;
-    setCurrentUser(demo);
+  const handleDemoLogin = async () => {
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "demo" }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCurrentUser(data.user);
+        await fetchUserData();
+        showToast("デモアカウントでDB接続しました");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleSaveProfile = () => {
-    if (!currentUser) return;
-    const updated: UserProfile = {
-      ...currentUser,
-      companyName: editCompanyName,
-      postalCode: editPostalCode,
-      address: editAddress,
-      defaultDriver: editDefaultDriver,
-    };
-    setUsers(users.map((u) => (u.email === currentUser.email ? updated : u)));
-    setCurrentUser(updated);
-    showToast("自社情報（伝票印字用）を保存しました");
+  const handleLogout = async () => {
+    await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "logout" }),
+    });
+    setCurrentUser(null);
+    setRecords([]);
+    setTemplates([]);
   };
 
-  const handleDeleteAccount = () => {
+  const handleSaveProfile = async () => {
+    const res = await fetch("/api/me", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        companyName: editCompanyName,
+        postalCode: editPostalCode,
+        address: editAddress,
+        defaultDriver: editDefaultDriver,
+      }),
+    });
+    if (res.ok) {
+      const { user } = await res.json();
+      setCurrentUser(user);
+      showToast("自社情報をVPSのデータベースに保存しました");
+    }
+  };
+
+  const handleDeleteAccount = async () => {
     if (!currentUser) return;
     if (
       !window.confirm(
-        `アカウント（${currentUser.email}）と、紐づく全てのKY・検収書データを完全に削除しますか？`
+        `アカウント（${currentUser.email}）と、VPSに保存された全てのKY・検収書データを完全に物理削除しますか？`
       )
     ) {
       return;
     }
-    const targetEmail = currentUser.email;
-    setRecords(records.filter((r) => r.userId !== targetEmail));
-    setTemplates(templates.filter((t) => t.userId !== targetEmail));
-    setUsers(users.filter((u) => u.email !== targetEmail));
-    setCurrentUser(null);
-    setEmailInput("");
-    setPasswordInput("");
+    const res = await fetch("/api/auth", { method: "DELETE" });
+    if (res.ok) {
+      setCurrentUser(null);
+      setRecords([]);
+      setTemplates([]);
+      setEmailInput("");
+      setPasswordInput("");
+    }
   };
 
   // 前回コピー
@@ -602,7 +513,9 @@ export default function KyNippoApp() {
     setWorkSummary(rec.workSummary);
     setSafetyGoal(rec.safetyGoal);
     setDetails(rec.details.map((d, i) => ({ ...d, id: `copy-${Date.now()}-${i}` })));
-    setWorkersList(rec.workersList.length > 0 ? [...rec.workersList] : [{ name: workerName, jobType: rec.jobType }]);
+    setWorkersList(
+      rec.workersList.length > 0 ? [...rec.workersList] : [{ name: workerName, jobType: rec.jobType }]
+    );
     setUnitPrice(rec.unitPrice);
     setDriverName(rec.driverName);
     setCarFee(rec.carFee);
@@ -610,7 +523,6 @@ export default function KyNippoApp() {
     setHighwayFee(rec.highwayFee);
     setParkingFee(rec.parkingFee);
 
-    // 日付と体調系だけリセット
     setWorkDate(getTodayStr());
     setTemperature("");
     setChecks({
@@ -643,70 +555,93 @@ export default function KyNippoApp() {
     showToast(`テンプレート「${tpl.title}」を挿入しました`);
   };
 
-  const handleSaveAsTemplate = (d: DetailItem) => {
-    if (!currentUser) return;
+  const handleSaveAsTemplate = async (d: DetailItem) => {
     if (!d.hazard || !d.measure) {
       showToast("危険予知と対策を入力してから登録してください");
       return;
     }
-    const newTpl: KyTemplate = {
-      id: `tpl-${Date.now()}`,
-      userId: currentUser.email,
-      title: d.workContent ? d.workContent.slice(0, 18) : d.hazard.slice(0, 18),
-      location: d.location,
-      workContent: d.workContent,
-      hazard: d.hazard,
-      probBefore: d.probBefore,
-      sevBefore: d.sevBefore,
-      measure: d.measure,
-      probAfter: d.probAfter,
-      sevAfter: d.sevAfter,
-    };
-    setTemplates([newTpl, ...templates]);
-    showToast("マイテンプレートに保存しました！");
+    const res = await fetch("/api/templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: d.workContent ? d.workContent.slice(0, 18) : d.hazard.slice(0, 18),
+        location: d.location,
+        workContent: d.workContent,
+        hazard: d.hazard,
+        probBefore: d.probBefore,
+        sevBefore: d.sevBefore,
+        measure: d.measure,
+        probAfter: d.probAfter,
+        sevAfter: d.sevAfter,
+      }),
+    });
+    if (res.ok) {
+      const { template } = await res.json();
+      setTemplates([template, ...templates]);
+      showToast("マイテンプレートをDBに保存しました！");
+    }
   };
 
-  const handleSaveRecord = (e: React.FormEvent) => {
+  const handleDeleteTemplate = async (id: string) => {
+    const res = await fetch(`/api/templates?id=${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setTemplates(templates.filter((t) => t.id !== id));
+      showToast("テンプレートを削除しました");
+    }
+  };
+
+  // 記録をVPS(SQLite)へ保存
+  const handleSaveRecord = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser) return;
     if (!customerName || !siteName) {
       showToast("顧客名と現場名は必須です");
       return;
     }
-    const cleanWorkers = workersList.filter((w) => w.name.trim() !== "");
-    const newRec: KyRecord = {
-      id: `rec-${Date.now()}`,
-      userId: currentUser.email,
-      slipNo: generateSlipNo(),
-      customerName,
-      siteName,
-      workDate,
-      workerName,
-      jobType,
-      workSummary,
-      temperature: temperature || "未検温",
-      checks,
-      details,
-      safetyGoal,
-      workersList:
-        cleanWorkers.length > 0
-          ? cleanWorkers
-          : [{ name: workerName.replace(/\s+/g, ""), jobType }],
-      unitPrice,
-      driverName,
-      carFee,
-      trainFee,
-      highwayFee,
-      parkingFee,
-    };
-    setRecords([newRec, ...records]);
-    setSelectedRecordId(newRec.id);
-    setActiveTab("report");
-    setReportFormat("slip");
-    showToast("保存しました！検収書・帳票のプレビュー画面へ移動します");
+    setSubmitting(true);
+    try {
+      const cleanWorkers = workersList.filter((w) => w.name.trim() !== "");
+      const payload = {
+        slipNo: generateSlipNo(),
+        customerName,
+        siteName,
+        workDate,
+        workerName,
+        jobType,
+        workSummary,
+        temperature: temperature || "未検温",
+        checks,
+        details,
+        safetyGoal,
+        workersList:
+          cleanWorkers.length > 0
+            ? cleanWorkers
+            : [{ name: workerName.replace(/\s+/g, ""), jobType }],
+        unitPrice,
+        driverName,
+        carFee,
+        trainFee,
+        highwayFee,
+        parkingFee,
+      };
+      const res = await fetch("/api/records", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const { record } = await res.json();
+        setRecords([record, ...records]);
+        setSelectedRecordId(record.id);
+        setActiveTab("report");
+        setReportFormat("slip");
+        showToast("VPSデータベースに保存しました！");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  // CSVダウンロード
+  // CSV出力
   const handleExportCsv = (targetList: KyRecord[]) => {
     if (targetList.length === 0) {
       showToast("出力するデータがありません");
@@ -732,10 +667,9 @@ export default function KyNippoApp() {
       "対策",
       "顧客サイン有無",
     ];
-
     const rows: string[][] = [];
     targetList.forEach((r) => {
-      const qty = r.workersList.length || 1;
+      const qty = Math.max(r.workersList.length, 1);
       const amount = qty * (r.unitPrice || 0);
       const workersStr = r.workersList.map((w) => `${w.name}(${w.jobType})`).join(" / ");
       const mainDetail = r.details[0];
@@ -777,26 +711,41 @@ export default function KyNippoApp() {
     showToast("Excel対応CSVをダウンロードしました");
   };
 
-  const handleSaveSignature = (recId: string, dataUrl: string) => {
-    setRecords(
-      records.map((r) =>
-        r.id === recId
-          ? { ...r, signatureDataUrl: dataUrl, signedAt: new Date().toLocaleString("ja-JP") }
-          : r
-      )
-    );
-    showToast("受領サインを保存しました！");
+  // お客様サインのDB保存・クリア
+  const handleSaveSignature = async (recId: string, dataUrl: string) => {
+    const res = await fetch(`/api/records/${recId}/signature`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ signatureDataUrl: dataUrl }),
+    });
+    if (res.ok) {
+      const { record } = await res.json();
+      setRecords(records.map((r) => (r.id === recId ? record : r)));
+      showToast("受領サインをVPSデータベースに保存しました！");
+    }
   };
 
-  const handleClearSignature = (recId: string) => {
-    setRecords(
-      records.map((r) =>
-        r.id === recId ? { ...r, signatureDataUrl: undefined, signedAt: undefined } : r
-      )
-    );
+  const handleClearSignature = async (recId: string) => {
+    const res = await fetch(`/api/records/${recId}/signature`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ signatureDataUrl: null }),
+    });
+    if (res.ok) {
+      const { record } = await res.json();
+      setRecords(records.map((r) => (r.id === recId ? record : r)));
+    }
   };
 
-  // --- ログイン画面 ---
+  if (bootLoading) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
+      </div>
+    );
+  }
+
+  // --- ログイン・新規登録画面 ---
   if (!currentUser) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans text-slate-800">
@@ -807,18 +756,19 @@ export default function KyNippoApp() {
             </div>
             <h1 className="text-xl font-bold tracking-wide">KY活動記録 ＆ 作業検収書</h1>
             <p className="text-emerald-100 text-xs mt-1">
-              個人用クラウド管理（アカウント別データ完全分離）
+              VPS SQLite直結（アカウント別データ完全分離）
             </p>
           </div>
 
           <div className="p-6">
             <button
               type="button"
+              disabled={submitting}
               onClick={handleDemoLogin}
               className="w-full mb-5 py-3 px-4 bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-500 text-emerald-800 font-bold rounded-xl flex items-center justify-center gap-2 transition"
             >
               <Sparkles className="w-5 h-5 text-emerald-600" />
-              デモアカウントで即体験する
+              デモアカウントで体験する
             </button>
 
             <div className="flex border-b border-slate-200 mb-5">
@@ -916,9 +866,14 @@ export default function KyNippoApp() {
 
               <button
                 type="submit"
-                className="w-full py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-sm transition"
+                disabled={submitting}
+                className="w-full py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-sm transition disabled:opacity-50"
               >
-                {authMode === "login" ? "ログインする" : "新規登録して始める"}
+                {submitting
+                  ? "処理中..."
+                  : authMode === "login"
+                  ? "ログインする"
+                  : "新規登録して始める"}
               </button>
             </form>
           </div>
@@ -927,21 +882,20 @@ export default function KyNippoApp() {
     );
   }
 
-  // --- ログイン後データ整理 ---
-  const uniqueCustomers = Array.from(new Set(userRecords.map((r) => r.customerName)));
-  const uniqueSites = Array.from(new Set(userRecords.map((r) => r.siteName)));
-  const uniqueMonths = Array.from(new Set(userRecords.map((r) => r.workDate.slice(0, 7))));
+  const uniqueCustomers = Array.from(new Set(records.map((r) => r.customerName)));
+  const uniqueSites = Array.from(new Set(records.map((r) => r.siteName)));
+  const uniqueMonths = Array.from(new Set(records.map((r) => r.workDate.slice(0, 7))));
 
-  const filteredRecords = userRecords.filter((r) => {
+  const filteredRecords = records.filter((r) => {
     if (filterSite !== "ALL" && r.siteName !== filterSite) return false;
     if (filterMonth !== "ALL" && !r.workDate.startsWith(filterMonth)) return false;
     return true;
   });
 
-  const targetRecord = userRecords.find((r) => r.id === selectedRecordId) || userRecords[0];
+  const targetRecord = records.find((r) => r.id === selectedRecordId) || records[0];
 
   const teamRecords = targetRecord
-    ? userRecords.filter(
+    ? records.filter(
         (r) =>
           r.workDate === targetRecord.workDate &&
           r.customerName === targetRecord.customerName &&
@@ -949,7 +903,7 @@ export default function KyNippoApp() {
       )
     : [];
 
-  const monthlyRecords = userRecords.filter((r) => {
+  const monthlyRecords = records.filter((r) => {
     if (!r.workDate.startsWith(reportMonth)) return false;
     if (reportSiteForMonthly !== "ALL" && r.siteName !== reportSiteForMonthly) return false;
     return true;
@@ -987,7 +941,6 @@ export default function KyNippoApp() {
         </div>
       )}
 
-      {/* ヘッダー */}
       <header className="no-print sticky top-0 z-30 bg-emerald-600 text-white px-4 py-3 shadow-sm flex items-center justify-between">
         <div>
           <h1 className="text-base font-bold leading-tight">KY活動記録 ＆ 作業検収書</h1>
@@ -997,7 +950,7 @@ export default function KyNippoApp() {
         </div>
         <button
           type="button"
-          onClick={() => setCurrentUser(null)}
+          onClick={handleLogout}
           className="text-xs bg-emerald-700 hover:bg-emerald-800 px-2.5 py-1.5 rounded-lg flex items-center gap-1"
         >
           <LogOut className="w-3.5 h-3.5" /> ログアウト
@@ -1015,14 +968,14 @@ export default function KyNippoApp() {
               </div>
               <button
                 type="button"
+                disabled={records.length === 0}
                 onClick={() => setShowCopyModal(true)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm"
+                className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm"
               >
                 <Copy className="w-3.5 h-3.5" /> 前回コピー
               </button>
             </div>
 
-            {/* 基本情報 */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
               <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-xs text-slate-700">
                 1. 基本情報（顧客・現場・体調）
@@ -1079,22 +1032,31 @@ export default function KyNippoApp() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">
-                      体温 (℃)
-                    </label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">体温 (℃)</label>
                     <select
                       value={temperature}
                       onChange={(e) => setTemperature(e.target.value)}
                       className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm bg-white"
                     >
                       <option value="">-- 未検温 --</option>
-                      {["35.8", "35.9", "36.0", "36.1", "36.2", "36.3", "36.4", "36.5", "36.6", "36.7", "36.8", "37.0"].map(
-                        (t) => (
-                          <option key={t} value={t}>
-                            {t} ℃
-                          </option>
-                        )
-                      )}
+                      {[
+                        "35.8",
+                        "35.9",
+                        "36.0",
+                        "36.1",
+                        "36.2",
+                        "36.3",
+                        "36.4",
+                        "36.5",
+                        "36.6",
+                        "36.7",
+                        "36.8",
+                        "37.0",
+                      ].map((t) => (
+                        <option key={t} value={t}>
+                          {t} ℃
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1203,15 +1165,15 @@ export default function KyNippoApp() {
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
+                          disabled={templates.length === 0}
                           onClick={() => setShowTplModalForIdx(idx)}
-                          className="text-[11px] bg-white text-emerald-800 font-bold px-2 py-1 rounded flex items-center gap-1"
+                          className="text-[11px] bg-white text-emerald-800 font-bold px-2 py-1 rounded flex items-center gap-1 disabled:opacity-50"
                         >
                           <FileText className="w-3 h-3" /> テンプレ挿入
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSaveAsTemplate(d)}
-                          title="この明細をマイテンプレートに保存"
                           className="text-[11px] bg-amber-400 text-slate-900 font-bold px-2 py-1 rounded flex items-center gap-0.5"
                         >
                           <Star className="w-3 h-3" /> 保存
@@ -1442,7 +1404,7 @@ export default function KyNippoApp() {
               </button>
             </div>
 
-            {/* 作業検収書（伝票）用オプション */}
+            {/* 作業検収書オプション */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
               <button
                 type="button"
@@ -1595,7 +1557,6 @@ export default function KyNippoApp() {
               )}
             </div>
 
-            {/* 最重点安全目標 ＆ 保存ボタン */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 space-y-3">
               <div>
                 <label className="block text-xs font-bold text-emerald-700 mb-1">
@@ -1611,9 +1572,10 @@ export default function KyNippoApp() {
 
               <button
                 type="submit"
-                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md transition"
+                disabled={submitting}
+                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md transition disabled:opacity-50"
               >
-                記録を保存して作業検収書・帳票を開く
+                {submitting ? "VPSに保存中..." : "記録をDBに保存して作業検収書を開く"}
               </button>
             </div>
           </form>
@@ -1664,68 +1626,73 @@ export default function KyNippoApp() {
               </div>
             </div>
 
-            {filteredRecords.map((rec) => (
-              <div
-                key={rec.id}
-                className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-2"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                        {rec.workDate}
-                      </span>
-                      <span className="text-[11px] text-slate-400">No.{rec.slipNo}</span>
-                      {rec.signatureDataUrl ? (
-                        <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
-                          受領印済
+            {filteredRecords.length === 0 ? (
+              <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
+                記録がありません。「KY・日報入力」から作成してください。
+              </div>
+            ) : (
+              filteredRecords.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-2"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                          {rec.workDate}
                         </span>
-                      ) : (
-                        <span className="text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                          未受領
-                        </span>
-                      )}
+                        <span className="text-[11px] text-slate-400">No.{rec.slipNo}</span>
+                        {rec.signatureDataUrl ? (
+                          <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                            受領印済
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
+                            未受領
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-900 mt-1">{rec.siteName}</h3>
+                      <p className="text-xs text-slate-500">
+                        顧客: {rec.customerName} ／ 人工: {Math.max(rec.workersList.length, 1)}名
+                      </p>
                     </div>
-                    <h3 className="text-sm font-bold text-slate-900 mt-1">{rec.siteName}</h3>
-                    <p className="text-xs text-slate-500">
-                      顧客: {rec.customerName} ／ 人工: {Math.max(rec.workersList.length, 1)}名
-                    </p>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRecordId(rec.id);
+                        setReportFormat("slip");
+                        setActiveTab("report");
+                      }}
+                      className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                    >
+                      <Receipt className="w-3.5 h-3.5" /> 作業検収書を開く
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRecordId(rec.id);
+                        setReportFormat("ky_single");
+                        setActiveTab("report");
+                      }}
+                      className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1.5 rounded-lg"
+                    >
+                      KY記録表
+                    </button>
                   </div>
                 </div>
-
-                <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRecordId(rec.id);
-                      setReportFormat("slip");
-                      setActiveTab("report");
-                    }}
-                    className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
-                  >
-                    <Receipt className="w-3.5 h-3.5" /> 作業検収書を開く
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRecordId(rec.id);
-                      setReportFormat("ky_single");
-                      setActiveTab("report");
-                    }}
-                    className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1.5 rounded-lg"
-                  >
-                    KY記録表
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         )}
 
         {/* ================= 3. 帳票・サイン出力タブ ================= */}
         {activeTab === "report" && (
           <div className="space-y-3">
-            {/* 書式選択コントロール */}
             <div className="no-print bg-white p-3 rounded-xl shadow-sm border border-slate-200 space-y-2.5">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button
@@ -1780,7 +1747,7 @@ export default function KyNippoApp() {
                   onChange={(e) => setSelectedRecordId(e.target.value)}
                   className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white font-medium"
                 >
-                  {userRecords.map((r) => (
+                  {records.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.workDate} ｜ {r.customerName}（{r.siteName}）
                     </option>
@@ -1818,10 +1785,15 @@ export default function KyNippoApp() {
               </button>
             </div>
 
-            {/* ================= 書式①：作業検収書（紙伝票スタイル） ================= */}
+            {!targetRecord && reportFormat !== "monthly" && (
+              <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
+                表示できる帳票データがありません
+              </div>
+            )}
+
+            {/* 書式①：作業検収書 */}
             {reportFormat === "slip" && targetRecord && (
               <div className="print-sheet bg-white p-4 sm:p-6 rounded-xl shadow-sm border-2 border-slate-400 text-slate-900">
-                {/* 伝票ヘッダー */}
                 <div className="flex items-start justify-between gap-2 mb-3">
                   <div className="border-2 border-slate-700 px-2 py-0.5 text-xs font-bold tracking-widest">
                     社 ・ 請
@@ -1844,7 +1816,6 @@ export default function KyNippoApp() {
                   </div>
                 </div>
 
-                {/* 宛先（顧客・現場）＆ 自社情報 */}
                 <div className="grid grid-cols-12 gap-2 items-end mb-3">
                   <div className="col-span-7 space-y-2">
                     <div className="border-b border-slate-600 pb-0.5 flex items-baseline justify-between">
@@ -1869,7 +1840,6 @@ export default function KyNippoApp() {
                   </div>
                 </div>
 
-                {/* 作業内容・数量・単価・金額テーブル */}
                 <table className="w-full border-collapse border-2 border-slate-700 text-xs mb-2.5">
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-700">
@@ -1886,7 +1856,6 @@ export default function KyNippoApp() {
                     </tr>
                   </thead>
                   <tbody>
-                    {/* 1行目：本日の作業概要 */}
                     <tr className="border-b border-dotted border-slate-400 h-7">
                       <td className="border-r border-slate-600 px-2 font-medium">
                         {targetRecord.workSummary ||
@@ -1906,7 +1875,6 @@ export default function KyNippoApp() {
                       </td>
                     </tr>
 
-                    {/* 2〜4行目：KY重点作業・空き行 */}
                     {[0, 1, 2].map((rowIdx) => (
                       <tr key={rowIdx} className="border-b border-dotted border-slate-400 h-6">
                         <td className="border-r border-slate-600 px-2 text-[11px] text-slate-700">
@@ -1920,7 +1888,6 @@ export default function KyNippoApp() {
                       </tr>
                     ))}
 
-                    {/* 5行目：作業員名簿 1段目（4名枠） */}
                     <tr className="border-b border-dotted border-slate-400 h-7">
                       <td className="border-r border-slate-600 p-0">
                         <div className="grid grid-cols-4 divide-x divide-dotted divide-slate-400 h-full items-center text-[10px] sm:text-[11px]">
@@ -1936,7 +1903,6 @@ export default function KyNippoApp() {
                       <td></td>
                     </tr>
 
-                    {/* 6行目：作業員名簿 2段目（5〜8名枠） */}
                     <tr className="border-b border-dotted border-slate-400 h-7">
                       <td className="border-r border-slate-600 p-0">
                         <div className="grid grid-cols-4 divide-x divide-dotted divide-slate-400 h-full items-center text-[10px] sm:text-[11px]">
@@ -1952,7 +1918,6 @@ export default function KyNippoApp() {
                       <td></td>
                     </tr>
 
-                    {/* 7行目：空き行 */}
                     <tr className="border-b border-slate-600 h-6">
                       <td className="border-r border-slate-600"></td>
                       <td className="border-r border-slate-600"></td>
@@ -1960,7 +1925,6 @@ export default function KyNippoApp() {
                       <td></td>
                     </tr>
 
-                    {/* 8行目：合計行（計：人工数） */}
                     <tr className="h-7 bg-slate-50/70 font-bold">
                       <td className="border-r border-slate-600 px-2 text-right">計</td>
                       <td className="border-r border-slate-600 px-1 text-center font-mono text-sm">
@@ -1974,7 +1938,6 @@ export default function KyNippoApp() {
                   </tbody>
                 </table>
 
-                {/* 下段：交通費・車両テーブル ＆ 受領印欄 */}
                 <div className="grid grid-cols-12 gap-2 items-stretch">
                   <div className="col-span-8">
                     <table className="w-full h-full border-collapse border-2 border-slate-700 text-[10px]">
@@ -2013,7 +1976,6 @@ export default function KyNippoApp() {
                     </table>
                   </div>
 
-                  {/* 受領印・サイン欄 */}
                   <div className="col-span-4 border-2 border-slate-700 flex flex-col">
                     <div className="bg-slate-100 border-b border-slate-600 py-1 text-center text-[10px] font-bold tracking-[0.3em]">
                       受領印
@@ -2031,7 +1993,7 @@ export default function KyNippoApp() {
               </div>
             )}
 
-            {/* ================= 書式②：KY活動記録表（個人） ================= */}
+            {/* 書式②：KY記録表（個人） */}
             {reportFormat === "ky_single" && targetRecord && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
                 <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between">
@@ -2134,7 +2096,7 @@ export default function KyNippoApp() {
               </div>
             )}
 
-            {/* ================= 書式③：班まとめ日報 ================= */}
+            {/* 書式③：班まとめ日報 */}
             {reportFormat === "team" && targetRecord && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
                 <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between">
@@ -2224,7 +2186,7 @@ export default function KyNippoApp() {
               </div>
             )}
 
-            {/* ================= 書式④：月間実績一覧 ================= */}
+            {/* 書式④：月間実績一覧 */}
             {reportFormat === "monthly" && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
                 <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between">
@@ -2255,7 +2217,10 @@ export default function KyNippoApp() {
                   <tbody>
                     {monthlyRecords.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="border border-slate-400 p-4 text-center text-slate-400">
+                        <td
+                          colSpan={5}
+                          className="border border-slate-400 p-4 text-center text-slate-400"
+                        >
                           該当月の記録がありません
                         </td>
                       </tr>
@@ -2291,7 +2256,6 @@ export default function KyNippoApp() {
         {/* ================= 4. 設定・自社情報・退会タブ ================= */}
         {activeTab === "settings" && (
           <div className="space-y-4">
-            {/* 自社情報設定（作業検収書右上用） */}
             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
               <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
                 <Truck className="w-4 h-4 text-emerald-600" />
@@ -2343,77 +2307,79 @@ export default function KyNippoApp() {
                   onClick={handleSaveProfile}
                   className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
                 >
-                  自社情報を保存する
+                  自社情報をDBに保存する
                 </button>
               </div>
             </div>
 
-            {/* マイテンプレート管理 */}
             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
               <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
                 <Star className="w-4 h-4 text-amber-500" />
-                マイテンプレート管理（{userTemplates.length}件）
+                マイテンプレート管理（{templates.length}件）
               </div>
-              <div className="space-y-2">
-                {userTemplates.map((t) => (
-                  <div
-                    key={t.id}
-                    className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-start justify-between gap-2"
-                  >
-                    <div className="text-xs">
-                      <p className="font-bold text-slate-800">{t.title}</p>
-                      <p className="text-slate-500 mt-0.5 line-clamp-1">{t.measure}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setTemplates(templates.filter((item) => item.id !== t.id))}
-                      className="text-slate-400 hover:text-red-600 p-1"
+              {templates.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  入力画面の明細右上「★保存」から定型文を登録できます
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {templates.map((t) => (
+                    <div
+                      key={t.id}
+                      className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-start justify-between gap-2"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <div className="text-xs">
+                        <p className="font-bold text-slate-800">{t.title}</p>
+                        <p className="text-slate-500 mt-0.5 line-clamp-1">{t.measure}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTemplate(t.id)}
+                        className="text-slate-400 hover:text-red-600 p-1"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* アカウント・VPSストレージ情報 */}
             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-2">
               <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
                 <Building2 className="w-4 h-4 text-emerald-600" />
-                アカウント ＆ データ分離ステータス
+                アカウント ＆ VPS SQLite接続ステータス
               </div>
               <div className="text-xs text-slate-600 space-y-1 bg-slate-50 p-3 rounded-lg">
                 <p>
                   ログイン中：<strong>{currentUser.email}</strong>
                 </p>
-                <p>保存件数：{userRecords.length} 件</p>
+                <p>VPS保存件数：{records.length} 件</p>
                 <p className="text-emerald-700 font-medium">
-                  ※他ユーザーが新規登録しても、このアカウントのデータは一切閲覧できません。
+                  ※このアカウントのデータはVPS上のSQLiteに永続保存され、他ユーザーからは完全に隔離されています。
                 </p>
               </div>
             </div>
 
-            {/* アカウント削除 */}
             <div className="bg-red-50 p-4 rounded-xl border border-red-200 space-y-2">
               <h3 className="text-xs font-bold text-red-800 flex items-center gap-1.5">
                 <UserX className="w-4 h-4" /> 利用終了・アカウント削除
               </h3>
               <p className="text-[11px] text-red-700">
-                不要になった場合、アカウントと過去のKY・検収書データをすべて完全に消去します。
+                不要になった場合、アカウントとVPSに保存されたKY・検収書データをすべて完全に消去します。
               </p>
               <button
                 type="button"
                 onClick={handleDeleteAccount}
                 className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition"
               >
-                アカウントと全データを削除する
+                アカウントと全データを完全削除する
               </button>
             </div>
           </div>
         )}
       </main>
 
-      {/* ボトムナビゲーション */}
       <nav className="no-print fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30">
         <div className="max-w-xl mx-auto grid grid-cols-4">
           {[
@@ -2441,7 +2407,6 @@ export default function KyNippoApp() {
         </div>
       </nav>
 
-      {/* 前回コピー選択モーダル */}
       {showCopyModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-3">
           <div className="bg-white w-full max-w-md rounded-2xl p-4 space-y-3 max-h-[80vh] overflow-y-auto">
@@ -2456,7 +2421,7 @@ export default function KyNippoApp() {
               </button>
             </div>
             <div className="space-y-2">
-              {userRecords.map((r) => (
+              {records.map((r) => (
                 <button
                   key={r.id}
                   type="button"
@@ -2473,7 +2438,6 @@ export default function KyNippoApp() {
         </div>
       )}
 
-      {/* マイテンプレート選択モーダル */}
       {showTplModalForIdx !== null && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-3">
           <div className="bg-white w-full max-w-md rounded-2xl p-4 space-y-3 max-h-[80vh] overflow-y-auto">
@@ -2488,7 +2452,7 @@ export default function KyNippoApp() {
               </button>
             </div>
             <div className="space-y-2">
-              {userTemplates.map((tpl) => (
+              {templates.map((tpl) => (
                 <button
                   key={tpl.id}
                   type="button"
