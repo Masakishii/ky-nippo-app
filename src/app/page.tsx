@@ -98,6 +98,15 @@ interface SiteItem {
   memo: string;
 }
 
+interface PersonalCashItem {
+  id: string;
+  date: string;
+  type: "income" | "expense";
+  category: string;
+  amount: number;
+  memo: string;
+}
+
 interface CardWithdrawRequest {
   id: string;
   date: string;
@@ -396,6 +405,30 @@ export default function KyNippoApp() {
   const [payoutTypeMap, setPayoutTypeMap] = useState<Record<string, "日払い" | "週払い" | "日払＋週払" | "清算額">>({});
   const [payoutAmountMap, setPayoutAmountMap] = useState<Record<string, number>>({});
   const [payoutCheckedMap, setPayoutCheckedMap] = useState<Record<string, boolean>>({});
+
+  // 個人出納帳（完全端末内保存）
+  const [cashbookItems, setCashbookItems] = useState<PersonalCashItem[]>([]);
+  const [cbDate, setCbDate] = useState<string>(getTodayStr());
+  const [cbType, setCbType] = useState<"income" | "expense">("expense");
+  const [cbCategory, setCbCategory] = useState<string>("食費");
+  const [cbAmount, setCbAmount] = useState<number>(0);
+  const [cbMemo, setCbMemo] = useState<string>("");
+  const [cbMonth, setCbMonth] = useState<string>(getTodayStr().slice(0, 7));
+
+  // バーチャル日払いカード ＆ 出金申請
+  const [cardBalance, setCardBalance] = useState<number>(24000);
+  const [cardWithdrawAmount, setCardWithdrawAmount] = useState<number>(5000);
+  const [cardWithdrawMethod, setCardWithdrawMethod] = useState<"現金渡し" | "振込受領" | "そのほか受領">("現金渡し");
+  const [cardWithdrawNote, setCardWithdrawNote] = useState<string>("");
+  const [cardRequests, setCardRequests] = useState<CardWithdrawRequest[]>([]);
+
+  // Discord Webhook（責任者モード限定）
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState<string>("");
+  const [sendingDiscord, setSendingDiscord] = useState<boolean>(false);
+
+  // 月1必須ダウンロード・ゲート
+  const [needsMonthlyBackup, setNeedsMonthlyBackup] = useState<boolean>(false);
+  const [backupTargetMonth, setBackupTargetMonth] = useState<string>("");
   const [payoutSheetTab, setPayoutSheetTab] = useState<"daily" | "weekly_settlement">("weekly_settlement");
   const [dailyPayoutDate, setDailyPayoutDate] = useState<string>(getTodayStr());
   const [extraPayouts, setExtraPayouts] = useState<
@@ -443,7 +476,7 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
-    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "ky_single" | "team" | "monthly"
+    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
@@ -1412,6 +1445,29 @@ const handleSaveRecord = async (e: React.FormEvent) => {
           </button>
         </div>
       </header>
+
+      {needsMonthlyBackup && currentUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-amber-400 space-y-3">
+            <div className="inline-flex items-center gap-1.5 bg-amber-100 text-amber-900 text-xs font-bold px-2.5 py-1 rounded-full">
+              ⚠️ 月1回の必須バックアップ
+            </div>
+            <h2 className="text-lg font-bold text-slate-900">
+              {backupTargetMonth}分のデータを端末に保存してください
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              データ保全ルール（全体3年・KY4年保存）に基づき、月に1回バックアップファイルを端末へダウンロードしてから先へ進む仕組みになっています。
+            </p>
+            <button
+              type="button"
+              onClick={handleDownloadMonthlyBackup}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md"
+            >
+              📥 {backupTargetMonth}分をダウンロードして進む
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-xl mx-auto p-3 sm:p-4">
         {/* ================= 1. KY・日報入力タブ ================= */}
@@ -2563,6 +2619,28 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   <User className="w-3.5 h-3.5" /> 個人受取(日当/残業/手当)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("cashbook")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "cashbook"
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                  }`}
+                >
+                  💰 個人出納帳(私生活)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("daily_card")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "daily_card"
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-amber-50 text-amber-900 border-amber-300"
+                  }`}
+                >
+                  💳 日払いカード
+                </button>
                 {isManagerMode && (
                   <button
                     type="button"
@@ -2638,7 +2716,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 </button>
               </div>
 
-              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" ? (
+              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" ? (
                 <select
                   value={targetRecord?.id || ""}
                   onChange={(e) => {
@@ -2685,7 +2763,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               </button>
             </div>
 
-            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && (
+            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && (
               <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
                 表示できる帳票データがありません
               </div>
@@ -4473,6 +4551,19 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       value={editManagerPin}
                       onChange={(e) => setEditManagerPin(e.target.value)}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                    />
+                    <label className="block font-bold text-indigo-800 mt-3 mb-1">
+                      Discord KY投稿用 Webhook URL（職長・班長用）
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://discord.com/api/webhooks/..."
+                      value={discordWebhookUrl}
+                      onChange={(e) => {
+                        setDiscordWebhookUrl(e.target.value);
+                        localStorage.setItem("ky_nippo_discord_webhook", e.target.value);
+                      }}
+                      className="w-full px-3 py-2 border border-indigo-300 rounded-lg text-xs font-mono"
                     />
                   </div>
                 )}
