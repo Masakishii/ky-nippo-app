@@ -374,6 +374,11 @@ export default function KyNippoApp() {
   const [parkingFee, setParkingFee] = useState<number>(0);
   const [personalDailyWage, setPersonalDailyWage] = useState<number>(0);
   const [personalOtUnitPrice, setPersonalOtUnitPrice] = useState<number>(0);
+  const [skillPoints, setSkillPoints] = useState<number>(0);
+  const [driverAllowance, setDriverAllowance] = useState<number>(0);
+  const [lodgingFeePerDay, setLodgingFeePerDay] = useState<number>(3000);
+  const [personalHeldAmount, setPersonalHeldAmount] = useState<number>(16000);
+  const [payoutRounding1000, setPayoutRounding1000] = useState<boolean>(true);
   const [allowanceTotal, setAllowanceTotal] = useState<number>(0);
   const [gasInputMode, setGasInputMode] = useState<"amount" | "liters">("liters");
   const [gasAmountLiters, setGasAmountLiters] = useState<number>(0);
@@ -401,7 +406,7 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
-    "slip" | "invoice" | "personal_pay" | "ky_single" | "team" | "monthly"
+    "slip" | "invoice" | "pay_statement" | "personal_pay" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
@@ -796,7 +801,39 @@ export default function KyNippoApp() {
     }
   };
 
-  const handleSaveRecord = async (e: React.FormEvent) => {
+  const getSpecialPayCycle = (yearMonth: string) => {
+  const [y, m] = yearMonth.split("-").map(Number);
+  // 16日以降で最初の月曜日を探す
+  let closingDate = new Date(y, m - 1, 16);
+  while (closingDate.getDay() !== 1) {
+    closingDate.setDate(closingDate.getDate() + 1);
+  }
+  // 支払日は締め日と同じ週の土曜日（月曜+5日）
+  const payDate = new Date(closingDate);
+  payDate.setDate(closingDate.getDate() + 5);
+
+  // 前月の締め日翌日を期間開始日とする
+  const prevYM = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+  const [py, pm] = prevYM.split("-").map(Number);
+  let prevClosing = new Date(py, pm - 1, 16);
+  while (prevClosing.getDay() !== 1) {
+    prevClosing.setDate(prevClosing.getDate() + 1);
+  }
+  const startDate = new Date(prevClosing);
+  startDate.setDate(prevClosing.getDate() + 1);
+
+  const fmt = (dt: Date) =>
+    `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+
+  return {
+    startStr: fmt(startDate),
+    endStr: fmt(closingDate),
+    payStr: fmt(payDate),
+    label: `${m}月度（${fmt(startDate)} 〜 ${fmt(closingDate)}月曜締 / ${fmt(payDate)}土払）`,
+  };
+};
+
+const handleSaveRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName || !siteName) {
       showToast("顧客名と現場名は必須です");
@@ -2447,6 +2484,19 @@ export default function KyNippoApp() {
                 {isManagerMode && (
                   <button
                     type="button"
+                    onClick={() => setReportFormat("pay_statement")}
+                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                      reportFormat === "pay_statement"
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-slate-100 text-slate-800 border-slate-300"
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" /> 支払明細書(精算)
+                  </button>
+                )}
+                {isManagerMode && (
+                  <button
+                    type="button"
                     onClick={() => setReportFormat("invoice")}
                     className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "invoice"
@@ -2492,7 +2542,7 @@ export default function KyNippoApp() {
                 </button>
               </div>
 
-              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "personal_pay" ? (
+              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" ? (
                 <select
                   value={targetRecord?.id || ""}
                   onChange={(e) => {
@@ -2539,7 +2589,7 @@ export default function KyNippoApp() {
               </button>
             </div>
 
-            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "personal_pay" && (
+            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && (
               <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
                 表示できる帳票データがありません
               </div>
@@ -3148,6 +3198,280 @@ export default function KyNippoApp() {
                       )}
                     </tbody>
                   </table>
+                </div>
+              );
+            })()}
+
+            
+            {/* 書式⑦：個人支払明細書（特殊締めサイクル・1,000円単位精算・預り金対応） */}
+            {reportFormat === "pay_statement" && isManagerMode && (() => {
+              const cycle = getSpecialPayCycle(reportMonth);
+              const periodRecs = records
+                .filter((r) => r.workDate >= cycle.startStr && r.workDate <= cycle.endStr)
+                .sort((a, b) => a.workDate.localeCompare(b.workDate));
+
+              let totalBasic = 0;
+              let totalSkill = 0;
+              let totalDriver = 0;
+              let totalOvertime = 0;
+              let totalOtherAllow = 0;
+              let totalLodging = 0;
+              let totalWeeklyPaid = 0;
+
+              const rows = periodRecs.map((r) => {
+                const basic = Number(r.unitPrice || 0);
+                const skill = Number(skillPoints || 0) * 500;
+                const drv = Number(driverAllowance || 0) + Number(r.carFee || 0);
+                const otHrs = r.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
+                const otRate =
+                  r.overtimeUnitPrice && r.overtimeUnitPrice > 0
+                    ? r.overtimeUnitPrice
+                    : basic > 0
+                    ? Math.round((basic / 8) * 1.25)
+                    : 0;
+                const ot = Math.round(otHrs * otRate);
+                const other = Number(r.allowanceTotal || 0);
+                const paySum = basic + skill + drv + ot + other;
+
+                const lodging = Number(lodgingFeePerDay || 0);
+                const weekly = Number(r.trainFee || 0) + Number(r.highwayFee || 0) + Number(r.parkingFee || 0);
+                const deductSum = lodging + weekly;
+
+                totalBasic += basic;
+                totalSkill += skill;
+                totalDriver += drv;
+                totalOvertime += ot;
+                totalOtherAllow += other;
+                totalLodging += lodging;
+                totalWeeklyPaid += weekly;
+
+                return {
+                  id: r.id,
+                  workDate: r.workDate,
+                  siteName: r.siteName,
+                  basic,
+                  skill,
+                  drv,
+                  ot,
+                  other,
+                  paySum,
+                  lodging,
+                  weekly,
+                  deductSum,
+                  netDelta: paySum - deductSum,
+                };
+              });
+
+              const gross支給計 = totalBasic + totalSkill + totalDriver + totalOvertime + totalOtherAllow;
+              const gross控除計 = totalLodging + totalWeeklyPaid;
+              const closingBalance = gross支給計 - gross控除計;
+              const payoutAmount = payoutRounding1000
+                ? Math.max(0, Math.floor(closingBalance / 1000) * 1000)
+                : Math.max(0, closingBalance);
+              const carryOverBalance = closingBalance - payoutAmount;
+
+              let running = 0;
+              const rowsWithBalance = rows.map((row) => {
+                running += row.netDelta;
+                return { ...row, runningBalance: running };
+              });
+
+              return (
+                <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
+                  <div className="border-b-2 border-slate-800 pb-2 flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-bold bg-slate-800 text-white px-2 py-0.5 rounded">
+                        特殊サイクル・1,000円単位精算対応
+                      </span>
+                      <h2 className="text-lg font-bold tracking-wider mt-1">
+                        支払明細書【{cycle.endStr}】
+                      </h2>
+                      <p className="text-[11px] text-slate-600">
+                        氏名：{currentUser.name} ／ 集計期間：{cycle.startStr} 〜 {cycle.endStr} ／ 支払日：{cycle.payStr}
+                      </p>
+                    </div>
+                    <div className="text-right text-[11px]">
+                      <p className="font-bold">{currentUser.companyName}</p>
+                      <p className="text-slate-500">作成日：{getTodayStr()}</p>
+                      <label className="no-print inline-flex items-center gap-1 mt-1 font-bold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={payoutRounding1000}
+                          onChange={(e) => setPayoutRounding1000(e.target.checked)}
+                        />
+                        1,000円単位で支給（端数繰越）
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="no-print grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        技能ポイント(500円/pt)
+                      </label>
+                      <input
+                        type="number"
+                        value={skillPoints || ""}
+                        placeholder="0"
+                        onChange={(e) => setSkillPoints(Number(e.target.value))}
+                        className="w-full px-2 py-1 border border-slate-300 rounded bg-white font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        宿泊費(寮費/日額)
+                      </label>
+                      <input
+                        type="number"
+                        value={lodgingFeePerDay || ""}
+                        placeholder="3000"
+                        onChange={(e) => setLodgingFeePerDay(Number(e.target.value))}
+                        className="w-full px-2 py-1 border border-slate-300 rounded bg-white font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-amber-900 mb-0.5">
+                        個人預かり金(メモ)
+                      </label>
+                      <input
+                        type="number"
+                        value={personalHeldAmount || ""}
+                        placeholder="16000"
+                        onChange={(e) => setPersonalHeldAmount(Number(e.target.value))}
+                        className="w-full px-2 py-1 border border-amber-300 rounded bg-white font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse border border-slate-600 text-[10px]">
+                      <thead>
+                        <tr className="bg-slate-100">
+                          <th className="border border-slate-600 px-1 py-1 text-left">日</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right">基本</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right">技能(500円)</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right">運転</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right">時間外</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right">その他</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right bg-slate-200/60">支給計</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right">宿泊費</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right">週払/他</th>
+                          <th className="border border-slate-600 px-1 py-1 text-right">累計残金</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rowsWithBalance.length === 0 ? (
+                          <tr>
+                            <td colSpan={10} className="border border-slate-600 p-4 text-center text-slate-400">
+                              この締め期間（{cycle.startStr} 〜 {cycle.endStr}）の記録がありません
+                            </td>
+                          </tr>
+                        ) : (
+                          rowsWithBalance.map((row) => (
+                            <tr key={row.id}>
+                              <td className="border border-slate-600 px-1 py-1 whitespace-nowrap font-medium">
+                                {row.workDate.slice(5)}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono">
+                                {row.basic ? row.basic.toLocaleString() : ""}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono">
+                                {row.skill ? row.skill.toLocaleString() : ""}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono">
+                                {row.drv ? row.drv.toLocaleString() : ""}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono">
+                                {row.ot ? row.ot.toLocaleString() : ""}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono">
+                                {row.other ? row.other.toLocaleString() : ""}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono font-bold bg-slate-50">
+                                {row.paySum ? row.paySum.toLocaleString() : ""}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono text-red-700">
+                                {row.lodging ? `▲${row.lodging.toLocaleString()}` : ""}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono text-red-700">
+                                {row.weekly ? `▲${row.weekly.toLocaleString()}` : ""}
+                              </td>
+                              <td className="border border-slate-600 px-1 py-1 text-right font-mono font-bold">
+                                {row.runningBalance.toLocaleString()}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                      {rowsWithBalance.length > 0 && (
+                        <tfoot>
+                          <tr className="bg-slate-100 font-bold">
+                            <td className="border border-slate-600 px-1 py-1.5">合計</td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono">
+                              {totalBasic.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono">
+                              {totalSkill.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono">
+                              {totalDriver.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono">
+                              {totalOvertime.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono">
+                              {totalOtherAllow.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono">
+                              {gross支給計.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono text-red-700">
+                              ▲{totalLodging.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono text-red-700">
+                              ▲{totalWeeklyPaid.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-600 px-1 py-1.5 text-right font-mono">
+                              {closingBalance.toLocaleString()}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      )}
+                    </table>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-xs">
+                    <div className="bg-slate-50 border border-slate-300 rounded p-2">
+                      <span className="text-[10px] text-slate-500 block">締め残高（差引）</span>
+                      <span className="font-bold font-mono text-sm">
+                        ¥{closingBalance.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="bg-emerald-50 border border-emerald-300 rounded p-2">
+                      <span className="text-[10px] text-emerald-800 font-bold block">
+                        今回払い出し額（{payoutRounding1000 ? "1,000円単位" : "全額"}）
+                      </span>
+                      <span className="font-bold font-mono text-sm text-emerald-950">
+                        ¥{payoutAmount.toLocaleString()}
+                      </span>
+                      {payoutRounding1000 && (
+                        <span className="text-[10px] text-slate-600 block">
+                          翌期持ち越し端数：¥{carryOverBalance.toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                    <div className="bg-amber-50 border border-amber-300 rounded p-2">
+                      <span className="text-[10px] text-amber-900 font-bold block">
+                        個人預かり金（使いすぎ防止メモ）
+                      </span>
+                      <span className="font-bold font-mono text-sm text-amber-950">
+                        ¥{(personalHeldAmount || 0).toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-amber-800 block">
+                        ※給与精算とは別枠の個人預かり
+                      </span>
+                    </div>
+                  </div>
                 </div>
               );
             })()}
