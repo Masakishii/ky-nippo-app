@@ -359,6 +359,189 @@ export default function KyNippoApp() {
   const [needsMonthlyBackup, setNeedsMonthlyBackup] = useState<boolean>(false);
   const [backupTargetMonth, setBackupTargetMonth] = useState<string>("");
 
+  useEffect(() => {
+    try {
+      const savedCb = localStorage.getItem("ky_nippo_personal_cashbook_v1");
+      if (savedCb) setCashbookItems(JSON.parse(savedCb));
+
+      const savedCard = localStorage.getItem("ky_nippo_daily_card_v1");
+      if (savedCard) {
+        const parsed = JSON.parse(savedCard);
+        if (typeof parsed.balance === "number") setCardBalance(parsed.balance);
+        if (Array.isArray(parsed.requests)) setCardRequests(parsed.requests);
+      }
+
+      const savedWebhook = localStorage.getItem("ky_nippo_discord_webhook");
+      if (savedWebhook) setDiscordWebhookUrl(savedWebhook);
+
+      const now = new Date();
+      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const prevYM = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+      setBackupTargetMonth(prevYM);
+      const doneYM = localStorage.getItem("ky_nippo_monthly_backup_done");
+      if (doneYM !== prevYM) {
+        setNeedsMonthlyBackup(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const saveCardState = (nextBalance: number, nextRequests: CardWithdrawRequest[]) => {
+    setCardBalance(nextBalance);
+    setCardRequests(nextRequests);
+    try {
+      localStorage.setItem(
+        "ky_nippo_daily_card_v1",
+        JSON.stringify({ balance: nextBalance, requests: nextRequests })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleChargeDailyCard = (amount: number) => {
+    saveCardState(cardBalance + amount, cardRequests);
+    showToast(`日払いカードに ¥${amount.toLocaleString()} をチャージしました`);
+  };
+
+  const handleRequestCardWithdraw = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(cardWithdrawAmount);
+    if (!amt || amt < 1000) {
+      showToast("出金申請は1,000円以上から入力してください");
+      return;
+    }
+    if (amt > cardBalance) {
+      showToast("カード残高が不足しています");
+      return;
+    }
+    const newReq: CardWithdrawRequest = {
+      id: String(Date.now()),
+      date: new Date().toISOString().slice(0, 10),
+      workerName: currentUser?.name || "作業員",
+      amount: amt,
+      method: cardWithdrawMethod,
+      note: cardWithdrawNote.trim() || "カード出金申請",
+      received: false,
+      loggedToCashbook: false,
+    };
+    saveCardState(cardBalance - amt, [newReq, ...cardRequests]);
+    setCardWithdrawNote("");
+    showToast(`¥${amt.toLocaleString()} の出金を申請しました（払い出し一覧へ連動済）`);
+  };
+
+  const handleToggleCardRequestReceived = (id: string, checked: boolean) => {
+    const nextRequests = cardRequests.map((r) =>
+      r.id === id ? { ...r, received: checked } : r
+    );
+    saveCardState(cardBalance, nextRequests);
+  };
+
+  const handleLogCardRequestToCashbook = (req: CardWithdrawRequest) => {
+    if (req.loggedToCashbook) return;
+    const newItem: PersonalCashItem = {
+      id: String(Date.now()),
+      date: req.date,
+      type: "income",
+      category: "日払い・週払い",
+      amount: req.amount,
+      memo: `カード出金（${req.note}）`,
+    };
+    const nextCb = [newItem, ...cashbookItems];
+    setCashbookItems(nextCb);
+    localStorage.setItem("ky_nippo_personal_cashbook_v1", JSON.stringify(nextCb));
+    const nextRequests = cardRequests.map((r) =>
+      r.id === req.id ? { ...r, loggedToCashbook: true } : r
+    );
+    saveCardState(cardBalance, nextRequests);
+    showToast("個人出納帳の収入に記録しました");
+  };
+
+  const handleAddCashbookItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cbAmount || cbAmount <= 0) {
+      showToast("金額を入力してください");
+      return;
+    }
+    const newItem: PersonalCashItem = {
+      id: String(Date.now()),
+      date: cbDate,
+      type: cbType,
+      category: cbCategory,
+      amount: Number(cbAmount),
+      memo: cbMemo.trim(),
+    };
+    const next = [newItem, ...cashbookItems];
+    setCashbookItems(next);
+    localStorage.setItem("ky_nippo_personal_cashbook_v1", JSON.stringify(next));
+    setCbAmount(0);
+    setCbMemo("");
+    showToast("個人出納帳に記録しました（端末内保存）");
+  };
+
+  const handleDeleteCashbookItem = (id: string) => {
+    const next = cashbookItems.filter((it) => it.id !== id);
+    setCashbookItems(next);
+    localStorage.setItem("ky_nippo_personal_cashbook_v1", JSON.stringify(next));
+    showToast("削除しました");
+  };
+
+  const handleDownloadMonthlyBackup = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      targetMonth: backupTargetMonth,
+      companyName: currentUser?.companyName || "",
+      userName: currentUser?.name || "",
+      records,
+      sites,
+      members,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ky_nippo_backup_${backupTargetMonth}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    localStorage.setItem("ky_nippo_monthly_backup_done", backupTargetMonth);
+    setNeedsMonthlyBackup(false);
+    showToast(`${backupTargetMonth}分のバックアップを保存しました`);
+  };
+
+  const handlePostKyToDiscord = async (rec: KyRecord) => {
+    if (!discordWebhookUrl.trim()) {
+      showToast("設定タブ（責任者モード）でDiscord Webhook URLを登録してください");
+      return;
+    }
+    setSendingDiscord(true);
+    try {
+      const membersText = rec.workersList.map((w) => w.name).filter(Boolean).join("・") || rec.workerName;
+      const content = [
+        `🛡️ **【KY活動報告】${rec.workDate}**`,
+        `・現場：${rec.siteName}（${rec.customerName}）`,
+        `・班員：${membersText}`,
+        `・作業内容：${(rec.details?.[0] as any)?.workContent || (rec.details?.[0] as any)?.content || (rec.details?.[0] as any)?.location || "現場作業"}`,
+        `⚠️ **危険ポイント**：${(rec as any).kyHazards || (rec as any).hazardPoint || (rec as any).hazards || "特記事項なし"}`,
+        `✅ **対策**：${(rec as any).kyMeasures || (rec as any).countermeasure || (rec as any).measures || "指差呼称・安全帯着用徹底"}`,
+      ].join("\n");
+
+      const res = await fetch("/api/discord", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ webhookUrl: discordWebhookUrl.trim(), content }),
+      });
+      if (res.ok) {
+        showToast("DiscordへKY内容を投稿しました");
+      } else {
+        const d = await res.json();
+        showToast(d.error || "Discord投稿に失敗しました");
+      }
+    } finally {
+      setSendingDiscord(false);
+    }
+  };
+
   const [bootLoading, setBootLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
@@ -652,188 +835,7 @@ export default function KyNippoApp() {
 
   const handleDeleteAccount = async () => {
     
-  useEffect(() => {
-    try {
-      const savedCb = localStorage.getItem("ky_nippo_personal_cashbook_v1");
-      if (savedCb) setCashbookItems(JSON.parse(savedCb));
 
-      const savedCard = localStorage.getItem("ky_nippo_daily_card_v1");
-      if (savedCard) {
-        const parsed = JSON.parse(savedCard);
-        if (typeof parsed.balance === "number") setCardBalance(parsed.balance);
-        if (Array.isArray(parsed.requests)) setCardRequests(parsed.requests);
-      }
-
-      const savedWebhook = localStorage.getItem("ky_nippo_discord_webhook");
-      if (savedWebhook) setDiscordWebhookUrl(savedWebhook);
-
-      const now = new Date();
-      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const prevYM = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
-      setBackupTargetMonth(prevYM);
-      const doneYM = localStorage.getItem("ky_nippo_monthly_backup_done");
-      if (doneYM !== prevYM) {
-        setNeedsMonthlyBackup(true);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  const saveCardState = (nextBalance: number, nextRequests: CardWithdrawRequest[]) => {
-    setCardBalance(nextBalance);
-    setCardRequests(nextRequests);
-    try {
-      localStorage.setItem(
-        "ky_nippo_daily_card_v1",
-        JSON.stringify({ balance: nextBalance, requests: nextRequests })
-      );
-    } catch {
-      // ignore storage errors
-    }
-  };
-
-  const handleChargeDailyCard = (amount: number) => {
-    saveCardState(cardBalance + amount, cardRequests);
-    showToast(`日払いカードに ¥${amount.toLocaleString()} をチャージしました`);
-  };
-
-  const handleRequestCardWithdraw = (e: React.FormEvent) => {
-    e.preventDefault();
-    const amt = Number(cardWithdrawAmount);
-    if (!amt || amt < 1000) {
-      showToast("出金申請は1,000円以上から入力してください");
-      return;
-    }
-    if (amt > cardBalance) {
-      showToast("カード残高が不足しています");
-      return;
-    }
-    const newReq: CardWithdrawRequest = {
-      id: String(Date.now()),
-      date: new Date().toISOString().slice(0, 10),
-      workerName: currentUser?.name || "作業員",
-      amount: amt,
-      method: cardWithdrawMethod,
-      note: cardWithdrawNote.trim() || "カード出金申請",
-      received: false,
-      loggedToCashbook: false,
-    };
-    saveCardState(cardBalance - amt, [newReq, ...cardRequests]);
-    setCardWithdrawNote("");
-    showToast(`¥${amt.toLocaleString()} の出金を申請しました（払い出し一覧へ連動済）`);
-  };
-
-  const handleToggleCardRequestReceived = (id: string, checked: boolean) => {
-    const nextRequests = cardRequests.map((r) =>
-      r.id === id ? { ...r, received: checked } : r
-    );
-    saveCardState(cardBalance, nextRequests);
-  };
-
-  const handleLogCardRequestToCashbook = (req: CardWithdrawRequest) => {
-    if (req.loggedToCashbook) return;
-    const newItem: PersonalCashItem = {
-      id: String(Date.now()),
-      date: req.date,
-      type: "income",
-      category: "日払い・週払い",
-      amount: req.amount,
-      memo: `カード出金（${req.note}）`,
-    };
-    const nextCb = [newItem, ...cashbookItems];
-    setCashbookItems(nextCb);
-    localStorage.setItem("ky_nippo_personal_cashbook_v1", JSON.stringify(nextCb));
-    const nextRequests = cardRequests.map((r) =>
-      r.id === req.id ? { ...r, loggedToCashbook: true } : r
-    );
-    saveCardState(cardBalance, nextRequests);
-    showToast("個人出納帳の収入に記録しました");
-  };
-
-  const handleAddCashbookItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cbAmount || cbAmount <= 0) {
-      showToast("金額を入力してください");
-      return;
-    }
-    const newItem: PersonalCashItem = {
-      id: String(Date.now()),
-      date: cbDate,
-      type: cbType,
-      category: cbCategory,
-      amount: Number(cbAmount),
-      memo: cbMemo.trim(),
-    };
-    const next = [newItem, ...cashbookItems];
-    setCashbookItems(next);
-    localStorage.setItem("ky_nippo_personal_cashbook_v1", JSON.stringify(next));
-    setCbAmount(0);
-    setCbMemo("");
-    showToast("個人出納帳に記録しました（端末内保存）");
-  };
-
-  const handleDeleteCashbookItem = (id: string) => {
-    const next = cashbookItems.filter((it) => it.id !== id);
-    setCashbookItems(next);
-    localStorage.setItem("ky_nippo_personal_cashbook_v1", JSON.stringify(next));
-    showToast("削除しました");
-  };
-
-  const handleDownloadMonthlyBackup = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      targetMonth: backupTargetMonth,
-      companyName: currentUser?.companyName || "",
-      userName: currentUser?.name || "",
-      records,
-      sites,
-      members,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ky_nippo_backup_${backupTargetMonth}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    localStorage.setItem("ky_nippo_monthly_backup_done", backupTargetMonth);
-    setNeedsMonthlyBackup(false);
-    showToast(`${backupTargetMonth}分のバックアップを保存しました`);
-  };
-
-  const handlePostKyToDiscord = async (rec: KyRecord) => {
-    if (!discordWebhookUrl.trim()) {
-      showToast("設定タブ（責任者モード）でDiscord Webhook URLを登録してください");
-      return;
-    }
-    setSendingDiscord(true);
-    try {
-      const membersText = rec.workersList.map((w) => w.name).filter(Boolean).join("・") || rec.workerName;
-      const content = [
-        `🛡️ **【KY活動報告】${rec.workDate}**`,
-        `・現場：${rec.siteName}（${rec.customerName}）`,
-        `・班員：${membersText}`,
-        `・作業内容：${rec.details?.[0]?.content || "現場作業"}`,
-        `⚠️ **危険ポイント**：${rec.kyHazards || "特記事項なし"}`,
-        `✅ **対策**：${rec.kyMeasures || "指差呼称・安全帯着用徹底"}`,
-      ].join("\n");
-
-      const res = await fetch("/api/discord", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ webhookUrl: discordWebhookUrl.trim(), content }),
-      });
-      if (res.ok) {
-        showToast("DiscordへKY内容を投稿しました");
-      } else {
-        const d = await res.json();
-        showToast(d.error || "Discord投稿に失敗しました");
-      }
-    } finally {
-      setSendingDiscord(false);
-    }
-  };
 
   if (!currentUser) return;
     if (
