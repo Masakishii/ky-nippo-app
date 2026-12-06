@@ -382,6 +382,10 @@ export default function KyNippoApp() {
   const [payoutMethodMap, setPayoutMethodMap] = useState<Record<string, "現金渡し" | "振込受領" | "そのほか受領">>({});
   const [payoutTypeMap, setPayoutTypeMap] = useState<Record<string, "日払い" | "週払い" | "清算額">>({});
   const [payoutAmountMap, setPayoutAmountMap] = useState<Record<string, number>>({});
+  const [payoutCheckedMap, setPayoutCheckedMap] = useState<Record<string, boolean>>({});
+  const [nightShiftPrice, setNightShiftPrice] = useState<number>(0);
+  const [workedDayAndNight, setWorkedDayAndNight] = useState<boolean>(false);
+  const [weeklyRefDate, setWeeklyRefDate] = useState<string>(getTodayStr());
   const [allowanceTotal, setAllowanceTotal] = useState<number>(0);
   const [gasInputMode, setGasInputMode] = useState<"amount" | "liters">("liters");
   const [gasAmountLiters, setGasAmountLiters] = useState<number>(0);
@@ -1614,7 +1618,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </div>
 
                     <div className="p-3.5 space-y-3">
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <div>
                           <label className="block text-[11px] font-bold text-emerald-700 mb-1">
                             シフト
@@ -1632,6 +1636,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                             <option value="午前">午前</option>
                             <option value="午後">午後</option>
                             <option value="夜間">夜間</option>
+                            <option value="日勤＋夜勤">日勤＋夜勤（両方）</option>
                           </select>
                         </div>
                         <div className="col-span-2">
@@ -2002,7 +2007,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <div className="grid grid-cols-3 gap-2">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        基本単価（請求用）
+                        日勤基本単価
                       </label>
                       <input
                         type="number"
@@ -2010,6 +2015,18 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         placeholder="0"
                         onChange={(e) => setUnitPrice(Number(e.target.value))}
                         className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-indigo-800 mb-1">
+                        夜勤単価
+                      </label>
+                      <input
+                        type="number"
+                        value={nightShiftPrice || ""}
+                        placeholder="0"
+                        onChange={(e) => setNightShiftPrice(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 border border-indigo-300 rounded text-xs"
                       />
                     </div>
                     <div>
@@ -2092,9 +2109,19 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   {/* 個人受取（日当・残業代・手当）＆ 経費（作業員・責任者共通で確認・入力可能） */}
                   <div className="bg-emerald-50/50 p-2.5 rounded-lg border border-emerald-200 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-950">
-                        個人の受取内訳（日当・残業代・手当）＆ 経費
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-emerald-950">
+                          個人の受取内訳（日当・残業代・手当）＆ 経費
+                        </span>
+                        <label className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-900 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={workedDayAndNight}
+                            onChange={(e) => setWorkedDayAndNight(e.target.checked)}
+                          />
+                          本日 日勤＋夜勤両方出勤
+                        </label>
+                      </div>
                       <div className="flex rounded border border-slate-300 overflow-hidden text-[10px] font-bold">
                         <button
                           type="button"
@@ -2165,7 +2192,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           ? Math.round((personalDailyWage / 8) * 1.25)
                           : 0;
                       const myOtPay = Math.round(myOtHrs * effOtRate);
-                      const myTakeHome = (personalDailyWage || 0) + myOtPay + (allowanceTotal || 0);
+                      const shiftAdd = workedDayAndNight ? (nightShiftPrice || 0) : 0;
+                      const myTakeHome = (personalDailyWage || 0) + shiftAdd + myOtPay + (allowanceTotal || 0);
                       return (
                         <div className="bg-white border border-emerald-200 rounded-lg px-2.5 py-2 flex items-center justify-between text-xs">
                           <div className="text-[11px] text-slate-600">
@@ -3491,9 +3519,11 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             })()}
 
             
-            {/* 書式⑧：会社管理用 払い出し一覧表（名前・支払い区別・払い出し金額・受領方法・受領サイン欄） */}
+            {/* 書式⑧：会社管理用 払い出し一覧表（日払い・週払い・清算額／受領チェック／Excel・PDF出力） */}
             {reportFormat === "payout_list" && isManagerMode && (() => {
               const cycle = getSpecialPayCycle(reportMonth);
+              const weeklyRange = getWeeklyPayRange(weeklyRefDate);
+
               const candidateNames: string[] = Array.from(
                 new Set([
                   ...members.map((m) => m.name),
@@ -3504,13 +3534,24 @@ const handleSaveRecord = async (e: React.FormEvent) => {
 
               const computedItems = candidateNames.map((personName, idx) => {
                 const matchedMember = members.find((m) => m.name === personName);
-                const personRecs = monthlyRecords.filter((r) =>
-                  r.workersList.some((w) => w.name === personName) || r.workerName === personName
-                );
+                const payType = payoutTypeMap[personName] || "清算額";
+
+                const targetRecs =
+                  payType === "週払い"
+                    ? records.filter(
+                        (r) =>
+                          r.workDate >= weeklyRange.startStr &&
+                          r.workDate <= weeklyRange.endStr &&
+                          (r.workersList.some((w) => w.name === personName) || r.workerName === personName)
+                      )
+                    : monthlyRecords.filter(
+                        (r) =>
+                          r.workersList.some((w) => w.name === personName) || r.workerName === personName
+                      );
 
                 let sumPay = 0;
                 let sumDeduct = 0;
-                personRecs.forEach((r) => {
+                targetRecs.forEach((r) => {
                   const wEntry = r.workersList.find((w) => w.name === personName);
                   const base =
                     r.billingMode === "individual"
@@ -3533,9 +3574,10 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 const defaultPayout = payoutRounding1000
                   ? Math.floor(rawNet / 1000) * 1000
                   : rawNet;
-                const amount = payoutAmountMap[personName] !== undefined ? payoutAmountMap[personName] : defaultPayout;
-                const payType = payoutTypeMap[personName] || "清算額";
+                const amount =
+                  payoutAmountMap[personName] !== undefined ? payoutAmountMap[personName] : defaultPayout;
                 const method = payoutMethodMap[personName] || "現金渡し";
+                const received = Boolean(payoutCheckedMap[personName]);
 
                 return {
                   key: `${personName}-${idx}`,
@@ -3543,22 +3585,34 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   payType,
                   amount,
                   method,
+                  received,
+                  shiftCount: targetRecs.length,
                 };
               });
 
               const totalPayout = computedItems.reduce((s, item) => s + Number(item.amount || 0), 0);
+              const receivedCount = computedItems.filter((i) => i.received).length;
 
-              const exportPayoutCsv = () => {
-                const headers = ["対象月", "名前", "支払い区別", "払い出し金額", "受領方法", "受領確認"];
+              const exportExcelCsv = () => {
+                const headers = [
+                  "対象月",
+                  "週払い集計期間",
+                  "名前",
+                  "支払い区別",
+                  "払い出し金額",
+                  "受領方法",
+                  "受領チェック",
+                ];
                 const rows = computedItems.map((it) => [
                   reportMonth,
+                  it.payType === "週払い" ? weeklyRange.label : `${cycle.startStr}〜${cycle.endStr}`,
                   it.name,
                   it.payType,
                   String(it.amount),
                   it.method,
-                  "",
+                  it.received ? "受領済" : "未受領",
                 ]);
-                rows.push(["合計", "", "", String(totalPayout), "", ""]);
+                rows.push(["合計", "", "", "", String(totalPayout), "", `${receivedCount}/${computedItems.length}名済`]);
                 const csv =
                   "\uFEFF" +
                   [headers, ...rows]
@@ -3568,64 +3622,102 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement("a");
                 a.href = url;
-                a.download = `払い出し一覧_${reportMonth}.csv`;
+                a.download = `払い出し一覧表_${reportMonth}.csv`;
                 a.click();
                 URL.revokeObjectURL(url);
-                showToast("払い出し一覧CSVをダウンロードしました");
+                showToast("Excel用CSVファイルをダウンロードしました");
               };
 
               return (
                 <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
-                  <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between gap-2">
+                  <div className="border-b-2 border-slate-800 pb-2 flex items-start justify-between gap-2 flex-wrap">
                     <div>
                       <span className="text-[10px] font-bold bg-emerald-800 text-white px-2 py-0.5 rounded">
-                        会社管理用・必要キャッシュ＆受領管理
+                        会社管理用・払い出し一覧表（Excel / PDF対応）
                       </span>
                       <h2 className="text-lg font-bold tracking-wider mt-1">
                         払い出し一覧表（{reportMonth}月度）
                       </h2>
                       <p className="text-[11px] text-slate-600">
-                        対象期間：{cycle.startStr} 〜 {cycle.endStr} ／ 支払目安日：{cycle.payStr}
+                        精算期間：{cycle.startStr} 〜 {cycle.endStr} ／ 週払い対象：{weeklyRange.label}
                       </p>
                     </div>
                     <div className="text-right space-y-1">
-                      <div className="text-[10px] text-slate-500">払い出し総額（必要現金）</div>
+                      <div className="text-[10px] text-slate-500">
+                        払い出し総額（受領済 {receivedCount}/{computedItems.length}名）
+                      </div>
                       <div className="text-base font-bold font-mono text-emerald-900">
                         ¥{totalPayout.toLocaleString()}
                       </div>
-                      <button
-                        type="button"
-                        onClick={exportPayoutCsv}
-                        className="no-print inline-flex items-center gap-1 bg-slate-800 text-white text-[10px] font-bold px-2 py-1 rounded"
-                      >
-                        <Download className="w-3 h-3" /> 一覧CSV
-                      </button>
+                      <div className="no-print flex items-center gap-1.5 justify-end">
+                        <button
+                          type="button"
+                          onClick={exportExcelCsv}
+                          className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold px-2.5 py-1 rounded"
+                        >
+                          <Download className="w-3 h-3" /> Excel(CSV)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => window.print()}
+                          className="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold px-2.5 py-1 rounded"
+                        >
+                          <Printer className="w-3 h-3" /> PDF出力
+                        </button>
+                      </div>
                     </div>
+                  </div>
+
+                  <div className="no-print bg-slate-50 border border-slate-200 rounded-lg p-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-slate-700">週払い基準日（前週火曜〜当週月曜を自動集計）:</span>
+                    <input
+                      type="date"
+                      value={weeklyRefDate}
+                      onChange={(e) => setWeeklyRefDate(e.target.value)}
+                      className="px-2 py-1 border border-slate-300 rounded bg-white text-xs"
+                    />
                   </div>
 
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse border border-slate-700 text-[11px]">
                       <thead>
                         <tr className="bg-slate-100">
+                          <th className="border border-slate-700 px-1.5 py-1.5 text-center w-12">受領</th>
                           <th className="border border-slate-700 px-2 py-1.5 text-left">名前</th>
                           <th className="border border-slate-700 px-1.5 py-1.5 text-center w-24">支払い区別</th>
                           <th className="border border-slate-700 px-2 py-1.5 text-right w-28">払い出し金額</th>
                           <th className="border border-slate-700 px-1.5 py-1.5 text-center w-28">受領方法</th>
-                          <th className="border border-slate-700 px-2 py-1.5 text-center w-32">受領サイン欄</th>
+                          <th className="border border-slate-700 px-2 py-1.5 text-center w-28">受領サイン欄</th>
                         </tr>
                       </thead>
                       <tbody>
                         {computedItems.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="border border-slate-700 p-4 text-center text-slate-400">
+                            <td colSpan={6} className="border border-slate-700 p-4 text-center text-slate-400">
                               対象メンバーまたは記録がありません
                             </td>
                           </tr>
                         ) : (
                           computedItems.map((item) => (
-                            <tr key={item.key}>
+                            <tr key={item.key} className={item.received ? "bg-emerald-50/50" : ""}>
+                              <td className="border border-slate-700 px-1.5 py-2 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={item.received}
+                                  onChange={(e) =>
+                                    setPayoutCheckedMap({
+                                      ...payoutCheckedMap,
+                                      [item.name]: e.target.checked,
+                                    })
+                                  }
+                                  className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                                />
+                              </td>
                               <td className="border border-slate-700 px-2 py-2 font-bold">
-                                {item.name}
+                                <div>{item.name}</div>
+                                <div className="text-[9px] text-slate-500 font-normal">
+                                  対象出向: {item.shiftCount}件
+                                </div>
                               </td>
                               <td className="border border-slate-700 px-1 py-1.5 text-center">
                                 <select
@@ -3677,7 +3769,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                               </td>
                               <td className="border border-slate-700 px-2 py-2 h-12 align-bottom">
                                 <div className="border-b border-dotted border-slate-400 text-[9px] text-slate-400 text-right">
-                                  サイン / 印
+                                  {item.received ? "✓ 受領確認" : "サイン / 印"}
                                 </div>
                               </td>
                             </tr>
@@ -3687,8 +3779,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       {computedItems.length > 0 && (
                         <tfoot>
                           <tr className="bg-emerald-50 font-bold text-xs">
-                            <td colSpan={2} className="border border-slate-700 px-2 py-2 text-right">
-                              払い出し合計（用意する現金・振込目安）
+                            <td colSpan={3} className="border border-slate-700 px-2 py-2 text-right">
+                              払い出し合計（受領 {receivedCount}/{computedItems.length}名）
                             </td>
                             <td className="border border-slate-700 px-2 py-2 text-right font-mono text-emerald-950">
                               ¥{totalPayout.toLocaleString()}
