@@ -872,32 +872,49 @@ export default function KyNippoApp() {
       return;
     }
     const headers = [
-      "伝票番号",
+      "対象年月",
       "作業日",
+      "伝票番号",
       "顧客名",
       "現場名",
       "請求区分",
-      "作業員代表",
-      "職種",
       "人工数",
-      "作業員一覧",
+      "作業員・残業内訳",
       "基本単価",
       "基本人工代",
       "合計残業(h)",
       "残業単価",
-      "残業代計",
-      "車代(課)",
-      "電車代(非)",
-      "高速代(非)",
-      "駐車場代(非)",
-      "請求総額",
+      "残業代",
+      "手当計",
+      "車代/ガソリン",
+      "電車代",
+      "高速代",
+      "駐車場代",
+      "材料代",
+      "リース代",
+      "その他諸経費",
+      "交通・諸経費計",
+      "請求小計",
       "運転者名",
-      "危険予知",
-      "対策",
-      "顧客サイン有無",
+      "受領サイン",
     ];
-    const rows: string[][] = [];
-    targetList.forEach((r) => {
+
+    let sumQty = 0;
+    let sumBase = 0;
+    let sumOtHrs = 0;
+    let sumOtAmt = 0;
+    let sumAllowance = 0;
+    let sumCar = 0;
+    let sumTrain = 0;
+    let sumHighway = 0;
+    let sumParking = 0;
+    let sumMaterial = 0;
+    let sumLease = 0;
+    let sumOther = 0;
+    let sumExp = 0;
+    let sumTotal = 0;
+
+    const rows: string[][] = targetList.map((r) => {
       const qty = Math.max(r.workersList.length, 1);
       const baseAmt =
         r.billingMode === "individual"
@@ -905,20 +922,43 @@ export default function KyNippoApp() {
           : qty * (r.unitPrice || 0);
       const totalOt = r.workersList.reduce((acc, w) => acc + Number(w.overtimeHours || 0), 0);
       const otAmt = Math.round(totalOt * (r.overtimeUnitPrice || 0));
-      const expAmt = (r.carFee || 0) + (r.trainFee || 0) + (r.highwayFee || 0) + (r.parkingFee || 0);
-      const totalAmt = baseAmt + otAmt + expAmt;
+      const allowance = Number(r.allowanceTotal || 0);
+      const car = Number(r.carFee || 0);
+      const train = Number(r.trainFee || 0);
+      const highway = Number(r.highwayFee || 0);
+      const parking = Number(r.parkingFee || 0);
+      const material = Number(r.materialFee || 0);
+      const lease = Number(r.leaseFee || 0);
+      const other = Number(r.otherExpense || 0);
+      const expAmt = allowance + car + train + highway + parking + material + lease + other;
+      const subtotal = baseAmt + otAmt + expAmt;
+
+      sumQty += qty;
+      sumBase += baseAmt;
+      sumOtHrs += totalOt;
+      sumOtAmt += otAmt;
+      sumAllowance += allowance;
+      sumCar += car;
+      sumTrain += train;
+      sumHighway += highway;
+      sumParking += parking;
+      sumMaterial += material;
+      sumLease += lease;
+      sumOther += other;
+      sumExp += expAmt;
+      sumTotal += subtotal;
+
       const workersStr = r.workersList
         .map((w) => `${w.name}(${w.jobType}${w.overtimeHours ? `/残${w.overtimeHours}h` : ""})`)
         .join(" / ");
-      const mainDetail = r.details[0];
-      rows.push([
-        r.slipNo,
+
+      return [
+        r.workDate.slice(0, 7),
         r.workDate,
+        r.slipNo,
         r.customerName,
         r.siteName,
         r.billingMode === "individual" ? "個別請求" : "班別請求",
-        r.workerName,
-        r.jobType,
         String(qty),
         workersStr,
         String(r.unitPrice || 0),
@@ -926,21 +966,52 @@ export default function KyNippoApp() {
         String(totalOt),
         String(r.overtimeUnitPrice || 0),
         String(otAmt),
-        String(r.carFee || 0),
-        String(r.trainFee || 0),
-        String(r.highwayFee || 0),
-        String(r.parkingFee || 0),
-        String(totalAmt),
+        String(allowance),
+        String(car),
+        String(train),
+        String(highway),
+        String(parking),
+        String(material),
+        String(lease),
+        String(other),
+        String(expAmt),
+        String(subtotal),
         r.driverName || "",
-        mainDetail?.hazard || "",
-        mainDetail?.measure || "",
         r.signatureDataUrl ? "受領済" : "未受領",
-      ]);
+      ];
     });
+
+    const totalRow = [
+      "合計",
+      "",
+      "",
+      "",
+      "",
+      "",
+      String(sumQty),
+      "",
+      "",
+      String(sumBase),
+      String(sumOtHrs),
+      "",
+      String(sumOtAmt),
+      String(sumAllowance),
+      String(sumCar),
+      String(sumTrain),
+      String(sumHighway),
+      String(sumParking),
+      String(sumMaterial),
+      String(sumLease),
+      String(sumOther),
+      String(sumExp),
+      String(sumTotal),
+      "",
+      "",
+    ];
 
     const csvContent =
       "\uFEFF" +
-      [headers, ...rows]
+      [headers, ...rows, totalRow]
         .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
         .join("\n");
 
@@ -948,10 +1019,10 @@ export default function KyNippoApp() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `作業検収_請求集計_${getTodayStr()}.csv`;
+    a.download = `請求集計_内訳_${getTodayStr()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast("Excel対応CSVをダウンロードしました");
+    showToast("集計・内訳入りのCSVをダウンロードしました");
   };
 
   const handleSaveSignature = async (recId: string, dataUrl: string) => {
@@ -2656,9 +2727,38 @@ export default function KyNippoApp() {
             )}
 
             {/* 書式⑤：請求書明細（金額ベース集計） */}
-            {reportFormat === "invoice" && (
+            {reportFormat === "invoice" && (() => {
+              const invStats = monthlyRecords.reduce(
+                (acc, mr) => {
+                  const qty = Math.max(mr.workersList.length, 1);
+                  const base =
+                    mr.billingMode === "individual"
+                      ? mr.workersList.reduce((s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0), 0)
+                      : qty * (mr.unitPrice || 0);
+                  const otHrs = mr.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
+                  const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
+                  const exp =
+                    (mr.allowanceTotal || 0) +
+                    (mr.carFee || 0) +
+                    (mr.trainFee || 0) +
+                    (mr.highwayFee || 0) +
+                    (mr.parkingFee || 0) +
+                    (mr.materialFee || 0) +
+                    (mr.leaseFee || 0) +
+                    (mr.otherExpense || 0);
+                  acc.base += base;
+                  acc.ot += ot;
+                  acc.otHrs += otHrs;
+                  acc.exp += exp;
+                  acc.total += base + ot + exp;
+                  return acc;
+                },
+                { base: 0, ot: 0, otHrs: 0, exp: 0, total: 0 }
+              );
+
+              return (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
-                <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between gap-2">
                   <div>
                     <span className="text-[10px] font-bold bg-blue-700 text-white px-2 py-0.5 rounded">
                       請求書ベース金額集計
@@ -2670,14 +2770,52 @@ export default function KyNippoApp() {
                       対象現場：{reportSiteForMonthly === "ALL" ? "全現場" : reportSiteForMonthly}
                     </p>
                   </div>
-                  <div className="text-right text-xs">
+                  <div className="text-right text-xs space-y-1">
                     <p className="font-bold">{currentUser.companyName}</p>
                     <p className="text-slate-500">
-                      検収受領済：{monthlyRecords.filter((r) => r.signatureDataUrl).length} /{" "}
+                      受領済：{monthlyRecords.filter((r) => r.signatureDataUrl).length} /{" "}
                       {monthlyRecords.length} 件
                     </p>
+                    {monthlyRecords.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleExportCsv(monthlyRecords)}
+                        className="no-print inline-flex items-center gap-1 bg-slate-800 text-white text-[10px] font-bold px-2 py-1 rounded"
+                      >
+                        <Download className="w-3 h-3" /> この月をCSV出力
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {monthlyRecords.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                      <div className="text-[10px] text-slate-500">基本人工代計</div>
+                      <div className="font-bold font-mono text-slate-900 mt-0.5">
+                        ¥{invStats.base.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-2">
+                      <div className="text-[10px] text-amber-800">残業代計 ({invStats.otHrs}h)</div>
+                      <div className="font-bold font-mono text-amber-900 mt-0.5">
+                        ¥{invStats.ot.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                      <div className="text-[10px] text-slate-500">手当・交通・諸経費</div>
+                      <div className="font-bold font-mono text-slate-900 mt-0.5">
+                        ¥{invStats.exp.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-2">
+                      <div className="text-[10px] text-blue-800 font-bold">月間請求合計</div>
+                      <div className="font-bold font-mono text-blue-950 text-sm mt-0.5">
+                        ¥{invStats.total.toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <table className="w-full border-collapse border border-slate-400 text-[11px]">
                   <thead>
@@ -2715,11 +2853,25 @@ export default function KyNippoApp() {
                           0
                         );
                         const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
+                        const expItems = [
+                          mr.allowanceTotal ? `手当¥${mr.allowanceTotal.toLocaleString()}` : "",
+                          mr.carFee ? `車/燃¥${mr.carFee.toLocaleString()}` : "",
+                          mr.trainFee ? `電¥${mr.trainFee.toLocaleString()}` : "",
+                          mr.highwayFee ? `高¥${mr.highwayFee.toLocaleString()}` : "",
+                          mr.parkingFee ? `駐¥${mr.parkingFee.toLocaleString()}` : "",
+                          mr.materialFee ? `材¥${mr.materialFee.toLocaleString()}` : "",
+                          mr.leaseFee ? `リ¥${mr.leaseFee.toLocaleString()}` : "",
+                          mr.otherExpense ? `他¥${mr.otherExpense.toLocaleString()}` : "",
+                        ].filter(Boolean);
                         const exp =
+                          (mr.allowanceTotal || 0) +
                           (mr.carFee || 0) +
                           (mr.trainFee || 0) +
                           (mr.highwayFee || 0) +
-                          (mr.parkingFee || 0);
+                          (mr.parkingFee || 0) +
+                          (mr.materialFee || 0) +
+                          (mr.leaseFee || 0) +
+                          (mr.otherExpense || 0);
                         const sub = base + ot + exp;
                         return (
                           <tr key={mr.id}>
@@ -2742,6 +2894,11 @@ export default function KyNippoApp() {
                             </td>
                             <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono">
                               ¥{exp.toLocaleString()}
+                              {expItems.length > 0 && (
+                                <div className="text-[9px] text-slate-500 font-sans">
+                                  {expItems.join(" / ")}
+                                </div>
+                              )}
                             </td>
                             <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono font-bold">
                               ¥{sub.toLocaleString()}
@@ -2755,40 +2912,18 @@ export default function KyNippoApp() {
                     <tfoot>
                       <tr className="bg-blue-50 font-bold text-xs">
                         <td colSpan={5} className="border border-slate-400 px-2 py-2 text-right">
-                          請求合計金額（経費込）
+                          請求合計金額（基本＋残業＋手当/交通/諸経費）
                         </td>
                         <td className="border border-slate-400 px-1.5 py-2 text-right font-mono text-blue-900">
-                          ¥
-                          {monthlyRecords
-                            .reduce((sum, mr) => {
-                              const qty = Math.max(mr.workersList.length, 1);
-                              const base =
-                                mr.billingMode === "individual"
-                                  ? mr.workersList.reduce(
-                                      (s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0),
-                                      0
-                                    )
-                                  : qty * (mr.unitPrice || 0);
-                              const otHrs = mr.workersList.reduce(
-                                (s, w) => s + Number(w.overtimeHours || 0),
-                                0
-                              );
-                              const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
-                              const exp =
-                                (mr.carFee || 0) +
-                                (mr.trainFee || 0) +
-                                (mr.highwayFee || 0) +
-                                (mr.parkingFee || 0);
-                              return sum + base + ot + exp;
-                            }, 0)
-                            .toLocaleString()}
+                          ¥{invStats.total.toLocaleString()}
                         </td>
                       </tr>
                     </tfoot>
                   )}
                 </table>
               </div>
-            )}
+              );
+            })()}
 
             {/* 書式②：KY記録表（個人） */}
             {reportFormat === "ky_single" && targetRecord && (
