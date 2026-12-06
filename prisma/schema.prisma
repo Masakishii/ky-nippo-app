@@ -38,7 +38,9 @@ model KyRecord {
   detailsJson      String
   safetyGoal       String
   workersListJson  String
-  unitPrice        Int      @default(0)
+  unitPrice         Int      @default(0)
+  overtimeUnitPrice Int      @default(0)
+  billingMode       String   @default("team")
   driverName       String?
   carFee           Int      @default(0)
   trainFee         Int      @default(0)
