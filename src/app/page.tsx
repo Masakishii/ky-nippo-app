@@ -372,6 +372,8 @@ export default function KyNippoApp() {
   const [trainFee, setTrainFee] = useState<number>(0);
   const [highwayFee, setHighwayFee] = useState<number>(0);
   const [parkingFee, setParkingFee] = useState<number>(0);
+  const [personalDailyWage, setPersonalDailyWage] = useState<number>(0);
+  const [personalOtUnitPrice, setPersonalOtUnitPrice] = useState<number>(0);
   const [allowanceTotal, setAllowanceTotal] = useState<number>(0);
   const [gasInputMode, setGasInputMode] = useState<"amount" | "liters">("liters");
   const [gasAmountLiters, setGasAmountLiters] = useState<number>(0);
@@ -399,7 +401,7 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
-    "slip" | "invoice" | "ky_single" | "team" | "monthly"
+    "slip" | "invoice" | "personal_pay" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
@@ -2047,11 +2049,11 @@ export default function KyNippoApp() {
                     </div>
                   </div>
 
-                  {/* 作業員支給・手当・ガソリン(L)・その他諸経費（作業員・責任者共通で入力可能） */}
-                  <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+                  {/* 個人受取（日当・残業代・手当）＆ 経費（作業員・責任者共通で確認・入力可能） */}
+                  <div className="bg-emerald-50/50 p-2.5 rounded-lg border border-emerald-200 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800">
-                        作業員手当・ガソリン(L)・材料/リース/諸経費
+                      <span className="text-xs font-bold text-emerald-950">
+                        個人の受取内訳（日当・残業代・手当）＆ 経費
                       </span>
                       <div className="flex rounded border border-slate-300 overflow-hidden text-[10px] font-bold">
                         <button
@@ -2071,19 +2073,82 @@ export default function KyNippoApp() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-1.5">
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                          資格・役職・特殊手当(円)
+                        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+                          個人日当(円)
+                        </label>
+                        <input
+                          type="number"
+                          value={personalDailyWage || ""}
+                          placeholder="0"
+                          onChange={(e) => setPersonalDailyWage(Number(e.target.value))}
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-amber-800 mb-1">
+                          個人残業単価/h
+                        </label>
+                        <input
+                          type="number"
+                          value={personalOtUnitPrice || ""}
+                          placeholder="0"
+                          onChange={(e) => setPersonalOtUnitPrice(Number(e.target.value))}
+                          className="w-full px-2 py-1.5 border border-amber-300 rounded text-xs bg-white font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+                          資格・役職手当
                         </label>
                         <input
                           type="number"
                           value={allowanceTotal || ""}
                           placeholder="0"
                           onChange={(e) => setAllowanceTotal(Number(e.target.value))}
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white font-mono"
                         />
                       </div>
+                    </div>
+
+                    {(() => {
+                      const myNameClean = workerName.replace(/\s+/g, "");
+                      const matchedWorker =
+                        workersList.find((w) => w.name.replace(/\s+/g, "") === myNameClean) ||
+                        workersList[0];
+                      const myOtHrs = Number(matchedWorker?.overtimeHours || 0);
+                      const effOtRate =
+                        personalOtUnitPrice > 0
+                          ? personalOtUnitPrice
+                          : personalDailyWage > 0
+                          ? Math.round((personalDailyWage / 8) * 1.25)
+                          : 0;
+                      const myOtPay = Math.round(myOtHrs * effOtRate);
+                      const myTakeHome = (personalDailyWage || 0) + myOtPay + (allowanceTotal || 0);
+                      return (
+                        <div className="bg-white border border-emerald-200 rounded-lg px-2.5 py-2 flex items-center justify-between text-xs">
+                          <div className="text-[11px] text-slate-600">
+                            <span>日当 ¥{(personalDailyWage || 0).toLocaleString()}</span>
+                            <span className="mx-1.5">+</span>
+                            <span>
+                              残業({myOtHrs}h) ¥{myOtPay.toLocaleString()}
+                            </span>
+                            <span className="mx-1.5">+</span>
+                            <span>手当 ¥{(allowanceTotal || 0).toLocaleString()}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[10px] text-emerald-700 font-bold block">
+                              本日の受取目安
+                            </span>
+                            <span className="font-bold font-mono text-sm text-emerald-900">
+                              ¥{myTakeHome.toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <div className="grid grid-cols-1 gap-2">
 
                       {gasInputMode === "liters" ? (
                         <div className="grid grid-cols-2 gap-1">
@@ -2356,7 +2421,7 @@ export default function KyNippoApp() {
         {activeTab === "report" && (
           <div className="space-y-3">
             <div className="no-print bg-white p-3 rounded-xl shadow-sm border border-slate-200 space-y-2.5">
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setReportFormat("slip")}
@@ -2367,6 +2432,17 @@ export default function KyNippoApp() {
                   }`}
                 >
                   <Receipt className="w-3.5 h-3.5" /> 作業検収書(時間)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("personal_pay")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "personal_pay"
+                      ? "bg-emerald-700 text-white border-emerald-700"
+                      : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5" /> 個人受取(日当/残業/手当)
                 </button>
                 {isManagerMode && (
                   <button
@@ -2416,7 +2492,7 @@ export default function KyNippoApp() {
                 </button>
               </div>
 
-              {reportFormat !== "monthly" && reportFormat !== "invoice" ? (
+              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "personal_pay" ? (
                 <select
                   value={targetRecord?.id || ""}
                   onChange={(e) => {
@@ -2463,7 +2539,7 @@ export default function KyNippoApp() {
               </button>
             </div>
 
-            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && (
+            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "personal_pay" && (
               <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
                 表示できる帳票データがありません
               </div>
@@ -2922,6 +2998,157 @@ export default function KyNippoApp() {
                   )}
                 </table>
               </div>
+              );
+            })()}
+
+            
+            {/* 書式⑥：個人受取明細（日当・残業代・手当） */}
+            {reportFormat === "personal_pay" && (() => {
+              const monthRecs = records.filter((r) => r.workDate.startsWith(reportMonth));
+              const sumCalc = monthRecs.reduce(
+                (acc, r) => {
+                  const otHrs = r.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
+                  const baseWage =
+                    r.billingMode === "individual"
+                      ? r.workersList.reduce(
+                          (s, w) => s + (w.customUnitPrice ?? r.unitPrice ?? 0),
+                          0
+                        )
+                      : r.unitPrice || 0;
+                  const otRate =
+                    r.overtimeUnitPrice && r.overtimeUnitPrice > 0
+                      ? r.overtimeUnitPrice
+                      : baseWage > 0
+                      ? Math.round((baseWage / 8) * 1.25)
+                      : 0;
+                  const otPay = Math.round(otHrs * otRate);
+                  const allow = Number(r.allowanceTotal || 0);
+                  acc.base += baseWage;
+                  acc.otHrs += otHrs;
+                  acc.otPay += otPay;
+                  acc.allow += allow;
+                  acc.total += baseWage + otPay + allow;
+                  return acc;
+                },
+                { base: 0, otHrs: 0, otPay: 0, allow: 0, total: 0 }
+              );
+
+              return (
+                <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-emerald-300 space-y-4">
+                  <div className="border-b-2 border-emerald-700 pb-2 flex items-end justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold bg-emerald-700 text-white px-2 py-0.5 rounded">
+                        個人支給・受取確認（日当＋残業代＋手当）
+                      </span>
+                      <h2 className="text-lg font-bold tracking-wider mt-1">
+                        個人受取内訳明細（{reportMonth}月分）
+                      </h2>
+                      <p className="text-xs text-slate-600">
+                        対象：{currentUser.name}（{currentUser.defaultJobType || "土工"}）
+                      </p>
+                    </div>
+                    <div className="text-right text-xs">
+                      <p className="font-bold text-emerald-900">月間受取合計</p>
+                      <p className="text-base font-bold font-mono text-emerald-800">
+                        ¥{sumCalc.total.toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                      <div className="text-[10px] text-slate-500">日当合計</div>
+                      <div className="font-bold font-mono text-slate-900 mt-0.5">
+                        ¥{sumCalc.base.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-2">
+                      <div className="text-[10px] text-amber-800">
+                        残業代合計 ({sumCalc.otHrs}h)
+                      </div>
+                      <div className="font-bold font-mono text-amber-900 mt-0.5">
+                        ¥{sumCalc.otPay.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                      <div className="text-[10px] text-emerald-800">各種手当合計</div>
+                      <div className="font-bold font-mono text-emerald-900 mt-0.5">
+                        ¥{sumCalc.allow.toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+
+                  <table className="w-full border-collapse border border-slate-400 text-[11px]">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 px-1.5 py-1.5 text-left">日付 / 現場</th>
+                        <th className="border border-slate-400 px-1.5 py-1.5 text-right">日当</th>
+                        <th className="border border-slate-400 px-1.5 py-1.5 text-right">残業代</th>
+                        <th className="border border-slate-400 px-1.5 py-1.5 text-right">手当</th>
+                        <th className="border border-slate-400 px-1.5 py-1.5 text-right">当日計</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {monthRecs.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="border border-slate-400 p-4 text-center text-slate-400"
+                          >
+                            該当月の記録がありません
+                          </td>
+                        </tr>
+                      ) : (
+                        monthRecs.map((r) => {
+                          const otHrs = r.workersList.reduce(
+                            (s, w) => s + Number(w.overtimeHours || 0),
+                            0
+                          );
+                          const baseWage =
+                            r.billingMode === "individual"
+                              ? r.workersList.reduce(
+                                  (s, w) => s + (w.customUnitPrice ?? r.unitPrice ?? 0),
+                                  0
+                                )
+                              : r.unitPrice || 0;
+                          const otRate =
+                            r.overtimeUnitPrice && r.overtimeUnitPrice > 0
+                              ? r.overtimeUnitPrice
+                              : baseWage > 0
+                              ? Math.round((baseWage / 8) * 1.25)
+                              : 0;
+                          const otPay = Math.round(otHrs * otRate);
+                          const allow = Number(r.allowanceTotal || 0);
+                          const dayTotal = baseWage + otPay + allow;
+                          return (
+                            <tr key={r.id}>
+                              <td className="border border-slate-400 px-1.5 py-1.5">
+                                <div className="font-bold">
+                                  {r.workDate} {r.siteName}
+                                </div>
+                              </td>
+                              <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono">
+                                ¥{baseWage.toLocaleString()}
+                              </td>
+                              <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono">
+                                ¥{otPay.toLocaleString()}
+                                {otHrs > 0 && (
+                                  <div className="text-[9px] text-amber-700">({otHrs}h)</div>
+                                )}
+                              </td>
+                              <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono">
+                                ¥{allow.toLocaleString()}
+                              </td>
+                              <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono font-bold">
+                                ¥{dayTotal.toLocaleString()}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               );
             })()}
 
