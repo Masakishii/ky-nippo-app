@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -811,7 +811,7 @@ export default function KyNippoApp() {
                     </label>
                     <input
                       type="text"
-                      placeholder="例：椎名 正樹"
+                      placeholder="例：山田 太郎"
                       value={nameInput}
                       onChange={(e) => setNameInput(e.target.value)}
                       className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
@@ -823,7 +823,7 @@ export default function KyNippoApp() {
                     </label>
                     <input
                       type="text"
-                      placeholder="例：株式会社 バイセップス"
+                      placeholder="例：株式会社 サンプル工業"
                       value={companyInput}
                       onChange={(e) => setCompanyInput(e.target.value)}
                       className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
@@ -989,7 +989,7 @@ export default function KyNippoApp() {
                     type="text"
                     list="customer-list"
                     required
-                    placeholder="例：東海ビコー（株）"
+                    placeholder="例：東都プラント工業（株）"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:outline-none"
@@ -1009,7 +1009,7 @@ export default function KyNippoApp() {
                     type="text"
                     list="site-list"
                     required
-                    placeholder="例：江戸川清掃工場"
+                    placeholder="例：第一環境クリーンセンター"
                     value={siteName}
                     onChange={(e) => setSiteName(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:outline-none"
@@ -1089,7 +1089,7 @@ export default function KyNippoApp() {
                   </label>
                   <input
                     type="text"
-                    placeholder="例：焼却炉周辺 機器解体・搬出補助"
+                    placeholder="例：第一ボイラー室周辺 機器解体・搬出補助"
                     value={workSummary}
                     onChange={(e) => setWorkSummary(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -1217,7 +1217,7 @@ export default function KyNippoApp() {
                           </label>
                           <input
                             type="text"
-                            placeholder="例：焼却炉・架台周辺"
+                            placeholder="例：第一ボイラー室・架台周辺"
                             value={d.location}
                             onChange={(e) => {
                               const next = [...details];
@@ -1440,7 +1440,7 @@ export default function KyNippoApp() {
                         <div key={i} className="flex gap-1.5">
                           <input
                             type="text"
-                            placeholder="氏名（例：椎名正樹）"
+                            placeholder="氏名（例：山田太郎）"
                             value={w.name}
                             onChange={(e) => {
                               const next = [...workersList];
@@ -1495,7 +1495,7 @@ export default function KyNippoApp() {
                       </label>
                       <input
                         type="text"
-                        placeholder="例：8112 椎名正樹"
+                        placeholder="例：1234 山田太郎"
                         value={driverName}
                         onChange={(e) => setDriverName(e.target.value)}
                         className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"

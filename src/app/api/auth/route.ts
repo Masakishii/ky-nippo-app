@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { createSession, clearSession, getSessionUser } from "@/lib/auth";
@@ -23,17 +23,17 @@ export async function POST(req: Request) {
           data: {
             email: demoEmail,
             passwordHash: hash,
-            name: "椎名 正樹",
-            companyName: "株式会社 バイセップス",
-            postalCode: "〒530-0047",
-            address: "大阪市北区西天満5-2-18 三井ビル東館",
-            defaultDriver: "8112 椎名正樹",
+            name: "山田 太郎",
+            companyName: "株式会社 サンプル工業",
+            postalCode: "〒100-0001",
+            address: "東京都千代田区千代田1-1 サンプルビル3F",
+            defaultDriver: "1234 山田太郎",
             defaultJobType: "十工",
             templates: {
               create: [
                 {
                   title: "手作業・手運び中の挟まれ防止",
-                  location: "焼却炉・作業エリア",
+                  location: "第一ボイラー室・作業エリア",
                   workContent: "手作業（手元・手運び・解体・斫り）中の手元作業時",
                   hazard: "作業時、慌てて作業を行い指を挟んで怪我をする。",
                   probBefore: 3,
@@ -48,12 +48,12 @@ export async function POST(req: Request) {
               create: [
                 {
                   slipNo: "12260534",
-                  customerName: "東海ビコー（株）",
-                  siteName: "江戸川清掃工場",
+                  customerName: "東都プラント工業（株）",
+                  siteName: "第一環境クリーンセンター",
                   workDate: new Date().toISOString().slice(0, 10),
-                  workerName: "椎名 正樹",
+                  workerName: "山田 太郎",
                   jobType: "十工",
-                  workSummary: "焼却炉周辺 機器解体・搬出補助作業",
+                  workSummary: "第一ボイラー室周辺 機器解体・搬出補助作業",
                   temperature: "36.1",
                   checksJson: JSON.stringify({
                     procedure: true,
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
                     {
                       id: "d-1",
                       shift: "終日",
-                      location: "焼却炉",
+                      location: "第一ボイラー室",
                       workContent: "手作業（手元・手運び・解体・斫り）中の手元作業時",
                       hazard: "作業時、慌てて作業を行い指を挟んで怪我をする。",
                       probBefore: 3,
@@ -79,13 +79,13 @@ export async function POST(req: Request) {
                   ]),
                   safetyGoal: "周囲の確認よいか！周囲の確認よし！",
                   workersListJson: JSON.stringify([
-                    { name: "椎名正樹", jobType: "十工" },
-                    { name: "渡邊茂樹", jobType: "十工" },
-                    { name: "山田昌幸", jobType: "十工" },
-                    { name: "松田和文", jobType: "十工" },
+                    { name: "山田太郎", jobType: "十工" },
+                    { name: "佐藤健一", jobType: "十工" },
+                    { name: "鈴木誠", jobType: "十工" },
+                    { name: "高橋直樹", jobType: "十工" },
                   ]),
                   unitPrice: 0,
-                  driverName: "8112 椎名正樹",
+                  driverName: "1234 山田太郎",
                 },
               ],
             },
@@ -129,9 +129,9 @@ export async function POST(req: Request) {
           email,
           passwordHash,
           name: displayName,
-          companyName: companyName || "株式会社 バイセップス",
-          postalCode: "〒530-0047",
-          address: "大阪市北区西天満5-2-18",
+          companyName: companyName || "株式会社 サンプル工業",
+          postalCode: "〒100-0001",
+          address: "東京都千代田区千代田1-1",
           defaultDriver: displayName,
           defaultJobType: "十工",
         },
