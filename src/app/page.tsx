@@ -379,6 +379,9 @@ export default function KyNippoApp() {
   const [lodgingFeePerDay, setLodgingFeePerDay] = useState<number>(3000);
   const [personalHeldAmount, setPersonalHeldAmount] = useState<number>(16000);
   const [payoutRounding1000, setPayoutRounding1000] = useState<boolean>(true);
+  const [payoutMethodMap, setPayoutMethodMap] = useState<Record<string, "現金渡し" | "振込受領" | "そのほか受領">>({});
+  const [payoutTypeMap, setPayoutTypeMap] = useState<Record<string, "日払い" | "週払い" | "清算額">>({});
+  const [payoutAmountMap, setPayoutAmountMap] = useState<Record<string, number>>({});
   const [allowanceTotal, setAllowanceTotal] = useState<number>(0);
   const [gasInputMode, setGasInputMode] = useState<"amount" | "liters">("liters");
   const [gasAmountLiters, setGasAmountLiters] = useState<number>(0);
@@ -406,7 +409,7 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
-    "slip" | "invoice" | "pay_statement" | "personal_pay" | "ky_single" | "team" | "monthly"
+    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
@@ -2506,6 +2509,17 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   >
                     <FileText className="w-3.5 h-3.5" /> 請求書明細(金額)
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportFormat("payout_list")}
+                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                      reportFormat === "payout_list"
+                        ? "bg-emerald-800 text-white border-emerald-800"
+                        : "bg-emerald-50 text-emerald-900 border-emerald-300"
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" /> 払い出し一覧表
+                  </button>
                 )}
                 <button
                   type="button"
@@ -2542,7 +2556,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 </button>
               </div>
 
-              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" ? (
+              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" ? (
                 <select
                   value={targetRecord?.id || ""}
                   onChange={(e) => {
@@ -2589,7 +2603,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               </button>
             </div>
 
-            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && (
+            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && (
               <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
                 表示できる帳票データがありません
               </div>
@@ -3471,6 +3485,230 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         ※給与精算とは別枠の個人預かり
                       </span>
                     </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            
+            {/* 書式⑧：会社管理用 払い出し一覧表（名前・支払い区別・払い出し金額・受領方法・受領サイン欄） */}
+            {reportFormat === "payout_list" && isManagerMode && (() => {
+              const cycle = getSpecialPayCycle(reportMonth);
+              const candidateNames: string[] = Array.from(
+                new Set([
+                  ...members.map((m) => m.name),
+                  ...monthlyRecords.flatMap((r) => r.workersList.map((w) => w.name)),
+                  currentUser.name,
+                ].filter(Boolean))
+              );
+
+              const computedItems = candidateNames.map((personName, idx) => {
+                const matchedMember = members.find((m) => m.name === personName);
+                const personRecs = monthlyRecords.filter((r) =>
+                  r.workersList.some((w) => w.name === personName) || r.workerName === personName
+                );
+
+                let sumPay = 0;
+                let sumDeduct = 0;
+                personRecs.forEach((r) => {
+                  const wEntry = r.workersList.find((w) => w.name === personName);
+                  const base =
+                    r.billingMode === "individual"
+                      ? (wEntry?.customUnitPrice ?? r.unitPrice ?? matchedMember?.dailyWage ?? 0)
+                      : (matchedMember?.dailyWage || r.unitPrice || 0);
+                  const otHrs = Number(wEntry?.overtimeHours || 0);
+                  const otRate =
+                    r.overtimeUnitPrice && r.overtimeUnitPrice > 0
+                      ? r.overtimeUnitPrice
+                      : base > 0
+                      ? Math.round((base / 8) * 1.25)
+                      : 0;
+                  const ot = Math.round(otHrs * otRate);
+                  const allow = Number(matchedMember?.allowance || 0);
+                  sumPay += base + ot + allow;
+                  sumDeduct += Number(r.trainFee || 0) + Number(r.highwayFee || 0) + Number(r.parkingFee || 0);
+                });
+
+                const rawNet = Math.max(0, sumPay - sumDeduct);
+                const defaultPayout = payoutRounding1000
+                  ? Math.floor(rawNet / 1000) * 1000
+                  : rawNet;
+                const amount = payoutAmountMap[personName] !== undefined ? payoutAmountMap[personName] : defaultPayout;
+                const payType = payoutTypeMap[personName] || "清算額";
+                const method = payoutMethodMap[personName] || "現金渡し";
+
+                return {
+                  key: `${personName}-${idx}`,
+                  name: personName,
+                  payType,
+                  amount,
+                  method,
+                };
+              });
+
+              const totalPayout = computedItems.reduce((s, item) => s + Number(item.amount || 0), 0);
+
+              const exportPayoutCsv = () => {
+                const headers = ["対象月", "名前", "支払い区別", "払い出し金額", "受領方法", "受領確認"];
+                const rows = computedItems.map((it) => [
+                  reportMonth,
+                  it.name,
+                  it.payType,
+                  String(it.amount),
+                  it.method,
+                  "",
+                ]);
+                rows.push(["合計", "", "", String(totalPayout), "", ""]);
+                const csv =
+                  "\uFEFF" +
+                  [headers, ...rows]
+                    .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+                    .join("\n");
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `払い出し一覧_${reportMonth}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast("払い出し一覧CSVをダウンロードしました");
+              };
+
+              return (
+                <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
+                  <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-bold bg-emerald-800 text-white px-2 py-0.5 rounded">
+                        会社管理用・必要キャッシュ＆受領管理
+                      </span>
+                      <h2 className="text-lg font-bold tracking-wider mt-1">
+                        払い出し一覧表（{reportMonth}月度）
+                      </h2>
+                      <p className="text-[11px] text-slate-600">
+                        対象期間：{cycle.startStr} 〜 {cycle.endStr} ／ 支払目安日：{cycle.payStr}
+                      </p>
+                    </div>
+                    <div className="text-right space-y-1">
+                      <div className="text-[10px] text-slate-500">払い出し総額（必要現金）</div>
+                      <div className="text-base font-bold font-mono text-emerald-900">
+                        ¥{totalPayout.toLocaleString()}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={exportPayoutCsv}
+                        className="no-print inline-flex items-center gap-1 bg-slate-800 text-white text-[10px] font-bold px-2 py-1 rounded"
+                      >
+                        <Download className="w-3 h-3" /> 一覧CSV
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse border border-slate-700 text-[11px]">
+                      <thead>
+                        <tr className="bg-slate-100">
+                          <th className="border border-slate-700 px-2 py-1.5 text-left">名前</th>
+                          <th className="border border-slate-700 px-1.5 py-1.5 text-center w-24">支払い区別</th>
+                          <th className="border border-slate-700 px-2 py-1.5 text-right w-28">払い出し金額</th>
+                          <th className="border border-slate-700 px-1.5 py-1.5 text-center w-28">受領方法</th>
+                          <th className="border border-slate-700 px-2 py-1.5 text-center w-32">受領サイン欄</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {computedItems.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="border border-slate-700 p-4 text-center text-slate-400">
+                              対象メンバーまたは記録がありません
+                            </td>
+                          </tr>
+                        ) : (
+                          computedItems.map((item) => (
+                            <tr key={item.key}>
+                              <td className="border border-slate-700 px-2 py-2 font-bold">
+                                {item.name}
+                              </td>
+                              <td className="border border-slate-700 px-1 py-1.5 text-center">
+                                <select
+                                  value={item.payType}
+                                  onChange={(e) =>
+                                    setPayoutTypeMap({
+                                      ...payoutTypeMap,
+                                      [item.name]: e.target.value as "日払い" | "週払い" | "清算額",
+                                    })
+                                  }
+                                  className="px-1.5 py-1 border border-slate-300 rounded bg-white text-[11px] font-bold"
+                                >
+                                  <option value="日払い">日払い</option>
+                                  <option value="週払い">週払い</option>
+                                  <option value="清算額">清算額</option>
+                                </select>
+                              </td>
+                              <td className="border border-slate-700 px-1.5 py-1.5 text-right">
+                                <input
+                                  type="number"
+                                  value={item.amount || ""}
+                                  onChange={(e) =>
+                                    setPayoutAmountMap({
+                                      ...payoutAmountMap,
+                                      [item.name]: Number(e.target.value),
+                                    })
+                                  }
+                                  className="w-24 px-1.5 py-1 border border-slate-300 rounded bg-white text-right font-mono font-bold text-xs"
+                                />
+                              </td>
+                              <td className="border border-slate-700 px-1 py-1.5 text-center">
+                                <select
+                                  value={item.method}
+                                  onChange={(e) =>
+                                    setPayoutMethodMap({
+                                      ...payoutMethodMap,
+                                      [item.name]: e.target.value as
+                                        | "現金渡し"
+                                        | "振込受領"
+                                        | "そのほか受領",
+                                    })
+                                  }
+                                  className="px-1.5 py-1 border border-slate-300 rounded bg-white text-[11px]"
+                                >
+                                  <option value="現金渡し">現金渡し</option>
+                                  <option value="振込受領">振込受領</option>
+                                  <option value="そのほか受領">そのほか受領</option>
+                                </select>
+                              </td>
+                              <td className="border border-slate-700 px-2 py-2 h-12 align-bottom">
+                                <div className="border-b border-dotted border-slate-400 text-[9px] text-slate-400 text-right">
+                                  サイン / 印
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                      {computedItems.length > 0 && (
+                        <tfoot>
+                          <tr className="bg-emerald-50 font-bold text-xs">
+                            <td colSpan={2} className="border border-slate-700 px-2 py-2 text-right">
+                              払い出し合計（用意する現金・振込目安）
+                            </td>
+                            <td className="border border-slate-700 px-2 py-2 text-right font-mono text-emerald-950">
+                              ¥{totalPayout.toLocaleString()}
+                            </td>
+                            <td colSpan={2} className="border border-slate-700 px-2 py-2 text-[11px] text-slate-600">
+                              現金: ¥
+                              {computedItems
+                                .filter((i) => i.method === "現金渡し")
+                                .reduce((s, i) => s + i.amount, 0)
+                                .toLocaleString()}{" "}
+                              ／ 振込: ¥
+                              {computedItems
+                                .filter((i) => i.method === "振込受領")
+                                .reduce((s, i) => s + i.amount, 0)
+                                .toLocaleString()}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      )}
+                    </table>
                   </div>
                 </div>
               );
