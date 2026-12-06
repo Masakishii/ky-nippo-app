@@ -23,7 +23,6 @@ model User {
   sites     Site[]
   managerPin String   @default("1234")
   members    Member[]
-  sites      Site[]
 }
 
 model KyRecord {
