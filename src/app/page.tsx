@@ -3631,7 +3631,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   payoutSheetTab === "daily"
                     ? Math.floor(rawNet / 1000) * 1000
                     : (savedType === "週払い" || savedType === "日払＋週払")
-                    ? Math.floor(rawNet / 5000) * 5000
+                    ? Math.min(30000, Math.floor(rawNet / 5000) * 5000)
                     : payoutRounding1000
                     ? Math.floor(rawNet / 1000) * 1000
                     : rawNet;
@@ -3784,7 +3784,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       <p className="text-[11px] text-slate-600">
                         {payoutSheetTab === "daily"
                           ? "※日払い者の手当関係は清算日に受領。月払い者の臨時日払いも下から追加可能。"
-                          : `精算：${cycle.startStr}〜${cycle.endStr} ／ 週払(5,000円単位)：${weeklyRange.label}`}
+                          : `精算：${cycle.startStr}〜${cycle.endStr} ／ 週払(5,000円単位・上限3万円)：${weeklyRange.label}`}
                       </p>
                     </div>
                     <div className="text-right space-y-1">
