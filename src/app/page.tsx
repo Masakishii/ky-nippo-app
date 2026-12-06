@@ -2386,7 +2386,6 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   記録一覧（全 {filteredRecords.length} 件）
                 </h2>
                 {isManagerMode && (
-                  <>
                   <button
                     type="button"
                     onClick={() => handleExportCsv(filteredRecords)}
@@ -2541,7 +2540,6 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <User className="w-3.5 h-3.5" /> 個人受取(日当/残業/手当)
                 </button>
                 {isManagerMode && (
-                  <>
                   <button
                     type="button"
                     onClick={() => setReportFormat("pay_statement")}
@@ -2555,6 +2553,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   </button>
                 )}
                 {isManagerMode && (
+                  <>
                   <button
                     type="button"
                     onClick={() => setReportFormat("invoice")}
@@ -2577,8 +2576,9 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   >
                     <Users className="w-3.5 h-3.5" /> 払い出し一覧表
                   </button>
-                  </>
-                  )
+                  
+                                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => setReportFormat("ky_single")}
@@ -2982,8 +2982,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       >
                         <Download className="w-3 h-3" /> この月をCSV出力
                       </button>
-                  </>
-                  )
+                    )}
                   </div>
                 </div>
 
