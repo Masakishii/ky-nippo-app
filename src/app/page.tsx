@@ -515,7 +515,7 @@ export default function KyNippoApp() {
           password: passwordInput,
           name: nameInput,
           companyName: companyInput,
-        })}
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -538,7 +538,7 @@ export default function KyNippoApp() {
       const res = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "demo" })}
+        body: JSON.stringify({ action: "demo" }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -555,7 +555,7 @@ export default function KyNippoApp() {
     await fetch("/api/auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "logout" })}
+      body: JSON.stringify({ action: "logout" }),
     });
     setCurrentUser(null);
     setRecords([]);
@@ -572,7 +572,7 @@ export default function KyNippoApp() {
         address: editAddress,
         defaultDriver: editDefaultDriver,
         managerPin: editManagerPin,
-      })}
+      }),
     });
     if (res.ok) {
       const { user } = await res.json();
@@ -677,7 +677,7 @@ export default function KyNippoApp() {
         measure: d.measure,
         probAfter: d.probAfter,
         sevAfter: d.sevAfter,
-      })}
+      }),
     });
     if (res.ok) {
       const { template } = await res.json();
@@ -727,7 +727,7 @@ export default function KyNippoApp() {
         defaultOtPrice: newSiteOtPrice,
         defaultDriver: newSiteDriver,
         memo: newSiteMemo,
-      })}
+      }),
     });
     if (res.ok) {
       const { site } = await res.json();
@@ -767,7 +767,7 @@ export default function KyNippoApp() {
         assignedSite: newMemberSite,
         dailyWage: newMemberWage,
         allowance: newMemberAllowance,
-      })}
+      }),
     });
     if (res.ok) {
       const { member } = await res.json();
@@ -784,7 +784,7 @@ export default function KyNippoApp() {
     const res = await fetch(`/api/members/${memberId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ assignedSite })}
+      body: JSON.stringify({ assignedSite }),
     });
     if (res.ok) {
       const { member } = await res.json();
@@ -1102,7 +1102,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
     const res = await fetch(`/api/records/${recId}/signature`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ signatureDataUrl: dataUrl })}
+      body: JSON.stringify({ signatureDataUrl: dataUrl }),
     });
     if (res.ok) {
       const { record } = await res.json();
@@ -1115,7 +1115,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
     const res = await fetch(`/api/records/${recId}/signature`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ signatureDataUrl: null })}
+      body: JSON.stringify({ signatureDataUrl: null }),
     });
     if (res.ok) {
       const { record } = await res.json();
@@ -2386,6 +2386,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   記録一覧（全 {filteredRecords.length} 件）
                 </h2>
                 {isManagerMode && (
+                  <>
                   <button
                     type="button"
                     onClick={() => handleExportCsv(filteredRecords)}
@@ -2540,6 +2541,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <User className="w-3.5 h-3.5" /> 個人受取(日当/残業/手当)
                 </button>
                 {isManagerMode && (
+                  <>
                   <button
                     type="button"
                     onClick={() => setReportFormat("pay_statement")}
@@ -2575,8 +2577,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   >
                     <Users className="w-3.5 h-3.5" /> 払い出し一覧表
                   </button>
-                  
-                )}
+                  </>
+                  )
                 <button
                   type="button"
                   onClick={() => setReportFormat("ky_single")}
@@ -2980,7 +2982,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       >
                         <Download className="w-3 h-3" /> この月をCSV出力
                       </button>
-                    )}
+                  </>
+                  )
                   </div>
                 </div>
 
