@@ -288,7 +288,7 @@ function SignaturePad({
           className="px-2 py-1 text-[11px] text-slate-600 bg-slate-100 rounded hover:bg-slate-200"
         >
           クリア
-        </button>,
+        </button>
                   <button
           type="button"
           disabled={!hasStrokes}
@@ -808,7 +808,27 @@ export default function KyNippoApp() {
     }
   };
 
-  const getSpecialPayCycle = (yearMonth: string) => {
+  function getWeeklyPayRange(baseDateStr: string) {
+  const ref = baseDateStr ? new Date(baseDateStr + "T00:00:00") : new Date();
+  const day = ref.getDay(); // 0:日, 1:月, 2:火, ..., 6:土
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  const thisMonday = new Date(ref);
+  thisMonday.setDate(ref.getDate() + diffToMon);
+
+  const prevTuesday = new Date(thisMonday);
+  prevTuesday.setDate(thisMonday.getDate() - 6);
+
+  const fmt = (dt: Date) =>
+    `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+
+  return {
+    startStr: fmt(prevTuesday),
+    endStr: fmt(thisMonday),
+    label: `前週火曜(${fmt(prevTuesday)}) 〜 当週月曜(${fmt(thisMonday)})`,
+  };
+}
+
+const getSpecialPayCycle = (yearMonth: string) => {
   const [y, m] = yearMonth.split("-").map(Number);
   // 16日以降で最初の月曜日を探す
   let closingDate = new Date(y, m - 1, 16);
@@ -1144,7 +1164,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 }`}
               >
                 ログイン
-              </button>,
+              </button>
                   <button
                 type="button"
                 onClick={() => {
@@ -1597,7 +1617,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           className="text-[11px] bg-white text-emerald-800 font-bold px-2 py-1 rounded flex items-center gap-1 disabled:opacity-50"
                         >
                           <FileText className="w-3 h-3" /> テンプレ挿入
-                        </button>,
+                        </button>
                   <button
                           type="button"
                           onClick={() => handleSaveAsTemplate(d)}
@@ -1862,7 +1882,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           }`}
                         >
                           班別請求（一括）
-                        </button>,
+                        </button>
                   <button
                           type="button"
                           onClick={() => setBillingMode("individual")}
@@ -2129,7 +2149,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           className={`px-2 py-0.5 ${gasInputMode === "liters" ? "bg-slate-800 text-white" : "bg-white text-slate-600"}`}
                         >
                           給油量(L)計算
-                        </button>,
+                        </button>
                   <button
                           type="button"
                           onClick={() => setGasInputMode("amount")}
@@ -2464,7 +2484,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
                         >
                           <Receipt className="w-3.5 h-3.5" /> 作業検収書を開く
-                        </button>,
+                        </button>
                   <button
                           type="button"
                           onClick={() => {
@@ -2500,7 +2520,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   }`}
                 >
                   <Receipt className="w-3.5 h-3.5" /> 作業検収書(時間)
-                </button>,
+                </button>
                   <button
                   type="button"
                   onClick={() => setReportFormat("personal_pay")}
@@ -2536,7 +2556,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     }`}
                   >
                     <FileText className="w-3.5 h-3.5" /> 請求書明細(金額)
-                  </button>,
+                  </button>
                   <button
                     type="button"
                     onClick={() => setReportFormat("payout_list")}
@@ -2559,7 +2579,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   }`}
                 >
                   <User className="w-3.5 h-3.5" /> KY記録表(個人)
-                </button>,
+                </button>
                   <button
                   type="button"
                   onClick={() => setReportFormat("team")}
@@ -2570,7 +2590,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   }`}
                 >
                   <Users className="w-3.5 h-3.5" /> 班まとめ日報
-                </button>,
+                </button>
                   <button
                   type="button"
                   onClick={() => setReportFormat("monthly")}
@@ -3659,7 +3679,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold px-2.5 py-1 rounded"
                         >
                           <Download className="w-3 h-3" /> Excel(CSV)
-                        </button>,
+                        </button>
                   <button
                           type="button"
                           onClick={() => window.print()}
