@@ -1,69 +1,2509 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+import React, { useState, useEffect, useRef } from "react";
+import {
+  ClipboardCheck,
+  FileText,
+  History,
+  Settings,
+  Plus,
+  Trash2,
+  Copy,
+  Star,
+  Download,
+  Printer,
+  CheckCircle2,
+  LogOut,
+  UserX,
+  Building2,
+  PenTool,
+  RotateCcw,
+  Users,
+  User,
+  Calendar,
+  Sparkles,
+  Receipt,
+  Truck,
+} from "lucide-react";
+
+// --- 型定義 ---
+interface DetailItem {
+  id: string;
+  shift: string;
+  location: string;
+  workContent: string;
+  hazard: string;
+  probBefore: number;
+  sevBefore: number;
+  measure: string;
+  probAfter: number;
+  sevAfter: number;
+  isFocus: boolean;
+}
+
+interface WorkerEntry {
+  name: string;
+  jobType: string;
+}
+
+interface KyRecord {
+  id: string;
+  userId: string;
+  slipNo: string;
+  customerName: string;
+  siteName: string;
+  workDate: string;
+  workerName: string;
+  jobType: string;
+  workSummary: string;
+  temperature: string;
+  checks: {
+    procedure: boolean;
+    site: boolean;
+    equipment: boolean;
+    health: boolean;
+    breakfast: boolean;
+  };
+  details: DetailItem[];
+  safetyGoal: string;
+  // 作業検収書（伝票）用データ
+  workersList: WorkerEntry[];
+  unitPrice: number;
+  driverName: string;
+  carFee: number;
+  trainFee: number;
+  highwayFee: number;
+  parkingFee: number;
+  signatureDataUrl?: string;
+  signedAt?: string;
+}
+
+interface KyTemplate {
+  id: string;
+  userId: string;
+  title: string;
+  location: string;
+  workContent: string;
+  hazard: string;
+  probBefore: number;
+  sevBefore: number;
+  measure: string;
+  probAfter: number;
+  sevAfter: number;
+}
+
+interface UserProfile {
+  email: string;
+  password: string;
+  name: string;
+  companyName: string;
+  postalCode: string;
+  address: string;
+  defaultDriver: string;
+  defaultJobType: string;
+}
+
+// --- 評価点・優先度計算 ---
+const calcPriority = (score: number) => {
+  if (score >= 6) return { label: "A", color: "bg-red-100 text-red-700 border-red-300" };
+  if (score >= 3) return { label: "B", color: "bg-amber-100 text-amber-800 border-amber-300" };
+  return { label: "C", color: "bg-emerald-100 text-emerald-700 border-emerald-300" };
+};
+
+const getTodayStr = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const formatReiwaDate = (dateStr: string) => {
+  if (!dateStr) return { rYear: "", month: "", day: "" };
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const rYear = y >= 2019 ? y - 2018 : y;
+  return { rYear: String(rYear), month: String(m), day: String(d) };
+};
+
+const generateSlipNo = () => {
+  return String(Math.floor(10000000 + Math.random() * 90000000));
+};
+
+// --- 初期デモデータ ---
+const DEMO_EMAIL = "demo@example.com";
+
+const INITIAL_USERS: UserProfile[] = [
+  {
+    email: DEMO_EMAIL,
+    password: "password123",
+    name: "椎名 正樹",
+    companyName: "株式会社 バイセップス",
+    postalCode: "〒530-0047",
+    address: "大阪市北区西天満5-2-18 三井ビル東館",
+    defaultDriver: "8112 椎名正樹",
+    defaultJobType: "十工",
+  },
+];
+
+const INITIAL_TEMPLATES: KyTemplate[] = [
+  {
+    id: "tpl-1",
+    userId: DEMO_EMAIL,
+    title: "手作業・手運び中の挟まれ防止",
+    location: "焼却炉・作業エリア",
+    workContent: "手作業（手元・手運び・解体・斫り）中の手元作業時",
+    hazard: "作業時、慌てて作業を行い指を挟んで怪我をする。",
+    probBefore: 3,
+    sevBefore: 1,
+    measure: "手元作業時は慌てて作業せず、周囲と手元を確認して作業を行う。",
+    probAfter: 1,
+    sevAfter: 1,
+  },
+  {
+    id: "tpl-2",
+    userId: DEMO_EMAIL,
+    title: "脚立・高所作業の転落防止",
+    location: "ピット内・架台周辺",
+    workContent: "脚立を使用した配管・機器点検作業",
+    hazard: "脚立の天板に乗ってバランスを崩し、転落する。",
+    probBefore: 3,
+    sevBefore: 2,
+    measure: "天板には乗らず、昇降時は三点支持を徹底し補助者が脚立を支える。",
+    probAfter: 1,
+    sevAfter: 2,
+  },
+];
+
+const INITIAL_RECORDS: KyRecord[] = [
+  {
+    id: "rec-1",
+    userId: DEMO_EMAIL,
+    slipNo: "12260534",
+    customerName: "東海ビコー（株）",
+    siteName: "江戸川清掃工場",
+    workDate: getTodayStr(),
+    workerName: "椎名 正樹",
+    jobType: "十工",
+    workSummary: "焼却炉周辺 機器解体・搬出補助作業",
+    temperature: "36.1",
+    checks: {
+      procedure: true,
+      site: true,
+      equipment: true,
+      health: true,
+      breakfast: true,
+    },
+    details: [
+      {
+        id: "d-1",
+        shift: "終日",
+        location: "焼却炉",
+        workContent: "手作業（手元・手運び・解体・斫り）中の手元作業時",
+        hazard: "作業時、慌てて作業を行い指を挟んで怪我をする。",
+        probBefore: 3,
+        sevBefore: 1,
+        measure: "手元作業時は慌てて作業せず、周囲と手元を確認して作業を行う。",
+        probAfter: 1,
+        sevAfter: 1,
+        isFocus: true,
+      },
+    ],
+    safetyGoal: "周囲の確認よいか！周囲の確認よし！",
+    workersList: [
+      { name: "椎名正樹", jobType: "十工" },
+      { name: "渡邊茂樹", jobType: "十工" },
+      { name: "山田昌幸", jobType: "十工" },
+      { name: "松田和文", jobType: "十工" },
+    ],
+    unitPrice: 0,
+    driverName: "8112 椎名正樹",
+    carFee: 0,
+    trainFee: 0,
+    highwayFee: 0,
+    parkingFee: 0,
+  },
+  {
+    id: "rec-2",
+    userId: DEMO_EMAIL,
+    slipNo: "12260498",
+    customerName: "月島JFEアクアソリューション㈱",
+    siteName: "川崎市上下水道局入江崎総合スラッジセンター",
+    workDate: "2026-12-05",
+    workerName: "椎名 正樹",
+    jobType: "解体工",
+    workSummary: "汚泥処理施設更新工事 機器撤去",
+    temperature: "36.3",
+    checks: {
+      procedure: true,
+      site: true,
+      equipment: true,
+      health: true,
+      breakfast: true,
+    },
+    details: [
+      {
+        id: "d-2",
+        shift: "終日",
+        location: "汚泥処理棟1F",
+        workContent: "重量物（ポンプ架台）の玉掛け・移動作業",
+        hazard: "合図不徹底により荷が振れ、作業員と接触する。",
+        probBefore: 3,
+        sevBefore: 2,
+        measure: "合図者を1名に限定し、吊り荷の下には絶対に入らない。",
+        probAfter: 1,
+        sevAfter: 2,
+        isFocus: true,
+      },
+    ],
+    safetyGoal: "指差呼称でゼロ災害！",
+    workersList: [
+      { name: "椎名正樹", jobType: "解体工" },
+      { name: "渡邊賢一", jobType: "職長" },
+    ],
+    unitPrice: 0,
+    driverName: "8112 椎名正樹",
+    carFee: 0,
+    trainFee: 0,
+    highwayFee: 1320,
+    parkingFee: 0,
+  },
+];
+
+// --- 手書きサイン用Canvasコンポーネント ---
+function SignaturePad({
+  existingSignature,
+  onSave,
+  onClear,
+  compact = false,
+}: {
+  existingSignature?: string;
+  onSave: (dataUrl: string) => void;
+  onClear: () => void;
+  compact?: boolean;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [hasStrokes, setHasStrokes] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+  }, []);
+
+  const getCoords = (e: React.MouseEvent | React.TouchEvent) => {
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+
+    if ("touches" in e) {
+      return {
+        x: (e.touches[0].clientX - rect.left) * scaleX,
+        y: (e.touches[0].clientY - rect.top) * scaleY,
+      };
+    }
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const startDraw = (e: React.MouseEvent | React.TouchEvent) => {
+    e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const { x, y } = getCoords(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    setIsDrawing(true);
+    setHasStrokes(true);
+  };
+
+  const draw = (e: React.MouseEvent | React.TouchEvent) => {
+    if (!isDrawing) return;
+    e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const { x, y } = getCoords(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const endDraw = () => {
+    setIsDrawing(false);
+  };
+
+  const handleClear = () => {
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    setHasStrokes(false);
+    onClear();
+  };
+
+  const handleConfirm = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    onSave(canvas.toDataURL("image/png"));
+  };
+
+  if (existingSignature) {
+    return (
+      <div className="border border-slate-400 bg-white p-1.5 text-center relative">
+        <img
+          src={existingSignature}
+          alt="受領サイン"
+          className={`${compact ? "h-12" : "h-16"} mx-auto object-contain`}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+        <button
+          type="button"
+          onClick={handleClear}
+          className="no-print mt-1 inline-flex items-center gap-1 text-[10px] text-slate-500 hover:text-red-600 px-1.5 py-0.5 rounded bg-slate-100"
+        >
+          <RotateCcw className="w-2.5 h-2.5" /> 書き直す
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="no-print space-y-1.5">
+      <div className="relative border-2 border-dashed border-emerald-500 rounded bg-emerald-50/40 overflow-hidden touch-none">
+        <canvas
+          ref={canvasRef}
+          width={320}
+          height={compact ? 95 : 120}
+          onMouseDown={startDraw}
+          onMouseMove={draw}
+          onMouseUp={endDraw}
+          onMouseLeave={endDraw}
+          onTouchStart={startDraw}
+          onTouchMove={draw}
+          onTouchEnd={endDraw}
+          className={`w-full ${compact ? "h-20" : "h-24"} cursor-crosshair block`}
+        />
+        {!hasStrokes && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-emerald-700/60 text-xs font-medium">
+            <PenTool className="w-3.5 h-3.5 mr-1" /> 指でサインしてください
+          </div>
+        )}
+      </div>
+      <div className="flex gap-1.5 justify-end">
+        <button
+          type="button"
+          onClick={handleClear}
+          className="px-2 py-1 text-[11px] text-slate-600 bg-slate-100 rounded hover:bg-slate-200"
+        >
+          クリア
+        </button>
+        <button
+          type="button"
+          disabled={!hasStrokes}
+          onClick={handleConfirm}
+          className="px-2.5 py-1 text-[11px] font-bold text-white bg-emerald-600 rounded hover:bg-emerald-700 disabled:opacity-40"
+        >
+          サイン確定
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// --- メインアプリ ---
+export default function KyNippoApp() {
+  const [users, setUsers] = useState<UserProfile[]>(INITIAL_USERS);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [emailInput, setEmailInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [nameInput, setNameInput] = useState("");
+  const [companyInput, setCompanyInput] = useState("");
+  const [authError, setAuthError] = useState("");
+
+  const [records, setRecords] = useState<KyRecord[]>(INITIAL_RECORDS);
+  const [templates, setTemplates] = useState<KyTemplate[]>(INITIAL_TEMPLATES);
+  const [activeTab, setActiveTab] = useState<"input" | "history" | "report" | "settings">("input");
+  const [toastMsg, setToastMsg] = useState("");
+
+  // 入力フォーム状態
+  const [customerName, setCustomerName] = useState("");
+  const [siteName, setSiteName] = useState("");
+  const [workDate, setWorkDate] = useState(getTodayStr());
+  const [workerName, setWorkerName] = useState("");
+  const [jobType, setJobType] = useState("十工");
+  const [workSummary, setWorkSummary] = useState("");
+  const [temperature, setTemperature] = useState("36.2");
+  const [checks, setChecks] = useState({
+    procedure: false,
+    site: false,
+    equipment: false,
+    health: false,
+    breakfast: false,
+  });
+  const [details, setDetails] = useState<DetailItem[]>([
+    {
+      id: "init-1",
+      shift: "終日",
+      location: "",
+      workContent: "",
+      hazard: "",
+      probBefore: 3,
+      sevBefore: 1,
+      measure: "",
+      probAfter: 1,
+      sevAfter: 1,
+      isFocus: true,
+    },
+  ]);
+  const [safetyGoal, setSafetyGoal] = useState("周囲の確認よいか！周囲の確認よし！");
+
+  // 作業検収書用追加入力
+  const [showSlipOptions, setShowSlipOptions] = useState(false);
+  const [workersList, setWorkersList] = useState<WorkerEntry[]>([]);
+  const [unitPrice, setUnitPrice] = useState<number>(0);
+  const [driverName, setDriverName] = useState("");
+  const [carFee, setCarFee] = useState<number>(0);
+  const [trainFee, setTrainFee] = useState<number>(0);
+  const [highwayFee, setHighwayFee] = useState<number>(0);
+  const [parkingFee, setParkingFee] = useState<number>(0);
+
+  // モーダル類
+  const [showCopyModal, setShowCopyModal] = useState(false);
+  const [showTplModalForIdx, setShowTplModalForIdx] = useState<number | null>(null);
+
+  // 履歴フィルター
+  const [filterSite, setFilterSite] = useState("ALL");
+  const [filterMonth, setFilterMonth] = useState("ALL");
+
+  // 帳票プレビュー設定
+  const [reportFormat, setReportFormat] = useState<"slip" | "ky_single" | "team" | "monthly">("slip");
+  const [selectedRecordId, setSelectedRecordId] = useState<string>("rec-1");
+  const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
+  const [reportSiteForMonthly, setReportSiteForMonthly] = useState<string>("ALL");
+
+  // 設定フォーム状態
+  const [editCompanyName, setEditCompanyName] = useState("");
+  const [editPostalCode, setEditPostalCode] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [editDefaultDriver, setEditDefaultDriver] = useState("");
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(""), 3000);
+  };
+
+  useEffect(() => {
+    if (currentUser) {
+      setWorkerName(currentUser.name);
+      setJobType(currentUser.defaultJobType || "十工");
+      setDriverName(currentUser.defaultDriver || "");
+      setWorkersList([{ name: currentUser.name.replace(/\s+/g, ""), jobType: currentUser.defaultJobType || "十工" }]);
+      setEditCompanyName(currentUser.companyName || "");
+      setEditPostalCode(currentUser.postalCode || "");
+      setEditAddress(currentUser.address || "");
+      setEditDefaultDriver(currentUser.defaultDriver || "");
+    }
+  }, [currentUser]);
+
+  const userRecords = records.filter((r) => r.userId === currentUser?.email);
+  const userTemplates = templates.filter((t) => t.userId === currentUser?.email);
+
+  // 認証ハンドラ
+  const handleAuth = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError("");
+    if (!emailInput || !passwordInput) {
+      setAuthError("メールアドレスとパスワードを入力してください");
+      return;
+    }
+
+    if (authMode === "login") {
+      const found = users.find((u) => u.email === emailInput && u.password === passwordInput);
+      if (!found) {
+        setAuthError("メールアドレスまたはパスワードが正しくありません");
+        return;
+      }
+      setCurrentUser(found);
+    } else {
+      if (users.some((u) => u.email === emailInput)) {
+        setAuthError("このメールアドレスは既に登録されています");
+        return;
+      }
+      const newUser: UserProfile = {
+        email: emailInput,
+        password: passwordInput,
+        name: nameInput || emailInput.split("@")[0],
+        companyName: companyInput || "株式会社 バイセップス",
+        postalCode: "〒530-0047",
+        address: "大阪市北区西天満5-2-18",
+        defaultDriver: nameInput || emailInput.split("@")[0],
+        defaultJobType: "十工",
+      };
+      setUsers([...users, newUser]);
+      setCurrentUser(newUser);
+      showToast("新規アカウントを作成しました（データ完全分離済み）");
+    }
+  };
+
+  const handleDemoLogin = () => {
+    const demo = users.find((u) => u.email === DEMO_EMAIL)!;
+    setCurrentUser(demo);
+  };
+
+  const handleSaveProfile = () => {
+    if (!currentUser) return;
+    const updated: UserProfile = {
+      ...currentUser,
+      companyName: editCompanyName,
+      postalCode: editPostalCode,
+      address: editAddress,
+      defaultDriver: editDefaultDriver,
+    };
+    setUsers(users.map((u) => (u.email === currentUser.email ? updated : u)));
+    setCurrentUser(updated);
+    showToast("自社情報（伝票印字用）を保存しました");
+  };
+
+  const handleDeleteAccount = () => {
+    if (!currentUser) return;
+    if (
+      !window.confirm(
+        `アカウント（${currentUser.email}）と、紐づく全てのKY・検収書データを完全に削除しますか？`
+      )
+    ) {
+      return;
+    }
+    const targetEmail = currentUser.email;
+    setRecords(records.filter((r) => r.userId !== targetEmail));
+    setTemplates(templates.filter((t) => t.userId !== targetEmail));
+    setUsers(users.filter((u) => u.email !== targetEmail));
+    setCurrentUser(null);
+    setEmailInput("");
+    setPasswordInput("");
+  };
+
+  // 前回コピー
+  const handleCopyFromRecord = (rec: KyRecord) => {
+    setCustomerName(rec.customerName);
+    setSiteName(rec.siteName);
+    setJobType(rec.jobType);
+    setWorkSummary(rec.workSummary);
+    setSafetyGoal(rec.safetyGoal);
+    setDetails(rec.details.map((d, i) => ({ ...d, id: `copy-${Date.now()}-${i}` })));
+    setWorkersList(rec.workersList.length > 0 ? [...rec.workersList] : [{ name: workerName, jobType: rec.jobType }]);
+    setUnitPrice(rec.unitPrice);
+    setDriverName(rec.driverName);
+    setCarFee(rec.carFee);
+    setTrainFee(rec.trainFee);
+    setHighwayFee(rec.highwayFee);
+    setParkingFee(rec.parkingFee);
+
+    // 日付と体調系だけリセット
+    setWorkDate(getTodayStr());
+    setTemperature("");
+    setChecks({
+      procedure: false,
+      site: false,
+      equipment: false,
+      health: false,
+      breakfast: false,
+    });
+    setShowCopyModal(false);
+    showToast("前回の現場・明細をコピーしました（日付と体調はリセット済み）");
+  };
+
+  const handleApplyTemplate = (tpl: KyTemplate) => {
+    if (showTplModalForIdx === null) return;
+    const updated = [...details];
+    updated[showTplModalForIdx] = {
+      ...updated[showTplModalForIdx],
+      location: tpl.location,
+      workContent: tpl.workContent,
+      hazard: tpl.hazard,
+      probBefore: tpl.probBefore,
+      sevBefore: tpl.sevBefore,
+      measure: tpl.measure,
+      probAfter: tpl.probAfter,
+      sevAfter: tpl.sevAfter,
+    };
+    setDetails(updated);
+    setShowTplModalForIdx(null);
+    showToast(`テンプレート「${tpl.title}」を挿入しました`);
+  };
+
+  const handleSaveAsTemplate = (d: DetailItem) => {
+    if (!currentUser) return;
+    if (!d.hazard || !d.measure) {
+      showToast("危険予知と対策を入力してから登録してください");
+      return;
+    }
+    const newTpl: KyTemplate = {
+      id: `tpl-${Date.now()}`,
+      userId: currentUser.email,
+      title: d.workContent ? d.workContent.slice(0, 18) : d.hazard.slice(0, 18),
+      location: d.location,
+      workContent: d.workContent,
+      hazard: d.hazard,
+      probBefore: d.probBefore,
+      sevBefore: d.sevBefore,
+      measure: d.measure,
+      probAfter: d.probAfter,
+      sevAfter: d.sevAfter,
+    };
+    setTemplates([newTpl, ...templates]);
+    showToast("マイテンプレートに保存しました！");
+  };
+
+  const handleSaveRecord = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    if (!customerName || !siteName) {
+      showToast("顧客名と現場名は必須です");
+      return;
+    }
+    const cleanWorkers = workersList.filter((w) => w.name.trim() !== "");
+    const newRec: KyRecord = {
+      id: `rec-${Date.now()}`,
+      userId: currentUser.email,
+      slipNo: generateSlipNo(),
+      customerName,
+      siteName,
+      workDate,
+      workerName,
+      jobType,
+      workSummary,
+      temperature: temperature || "未検温",
+      checks,
+      details,
+      safetyGoal,
+      workersList:
+        cleanWorkers.length > 0
+          ? cleanWorkers
+          : [{ name: workerName.replace(/\s+/g, ""), jobType }],
+      unitPrice,
+      driverName,
+      carFee,
+      trainFee,
+      highwayFee,
+      parkingFee,
+    };
+    setRecords([newRec, ...records]);
+    setSelectedRecordId(newRec.id);
+    setActiveTab("report");
+    setReportFormat("slip");
+    showToast("保存しました！検収書・帳票のプレビュー画面へ移動します");
+  };
+
+  // CSVダウンロード
+  const handleExportCsv = (targetList: KyRecord[]) => {
+    if (targetList.length === 0) {
+      showToast("出力するデータがありません");
+      return;
+    }
+    const headers = [
+      "伝票番号",
+      "作業日",
+      "顧客名",
+      "現場名",
+      "作業員代表",
+      "職種",
+      "人工数",
+      "作業員一覧",
+      "単価",
+      "金額",
+      "運転者名",
+      "車代(課)",
+      "電車代(非)",
+      "高速代(非)",
+      "駐車場代(非)",
+      "危険予知",
+      "対策",
+      "顧客サイン有無",
+    ];
+
+    const rows: string[][] = [];
+    targetList.forEach((r) => {
+      const qty = r.workersList.length || 1;
+      const amount = qty * (r.unitPrice || 0);
+      const workersStr = r.workersList.map((w) => `${w.name}(${w.jobType})`).join(" / ");
+      const mainDetail = r.details[0];
+      rows.push([
+        r.slipNo,
+        r.workDate,
+        r.customerName,
+        r.siteName,
+        r.workerName,
+        r.jobType,
+        String(qty),
+        workersStr,
+        String(r.unitPrice || 0),
+        String(amount),
+        r.driverName || "",
+        String(r.carFee || 0),
+        String(r.trainFee || 0),
+        String(r.highwayFee || 0),
+        String(r.parkingFee || 0),
+        mainDetail?.hazard || "",
+        mainDetail?.measure || "",
+        r.signatureDataUrl ? "受領済" : "未受領",
+      ]);
+    });
+
+    const csvContent =
+      "\uFEFF" +
+      [headers, ...rows]
+        .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+        .join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `作業検収_KY記録_${getTodayStr()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Excel対応CSVをダウンロードしました");
+  };
+
+  const handleSaveSignature = (recId: string, dataUrl: string) => {
+    setRecords(
+      records.map((r) =>
+        r.id === recId
+          ? { ...r, signatureDataUrl: dataUrl, signedAt: new Date().toLocaleString("ja-JP") }
+          : r
+      )
+    );
+    showToast("受領サインを保存しました！");
+  };
+
+  const handleClearSignature = (recId: string) => {
+    setRecords(
+      records.map((r) =>
+        r.id === recId ? { ...r, signatureDataUrl: undefined, signedAt: undefined } : r
+      )
+    );
+  };
+
+  // --- ログイン画面 ---
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans text-slate-800">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+          <div className="bg-emerald-600 text-white p-6 text-center">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-white/20 mb-3">
+              <ClipboardCheck className="w-7 h-7" />
+            </div>
+            <h1 className="text-xl font-bold tracking-wide">KY活動記録 ＆ 作業検収書</h1>
+            <p className="text-emerald-100 text-xs mt-1">
+              個人用クラウド管理（アカウント別データ完全分離）
+            </p>
+          </div>
+
+          <div className="p-6">
+            <button
+              type="button"
+              onClick={handleDemoLogin}
+              className="w-full mb-5 py-3 px-4 bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-500 text-emerald-800 font-bold rounded-xl flex items-center justify-center gap-2 transition"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              <Sparkles className="w-5 h-5 text-emerald-600" />
+              デモアカウントで即体験する
+            </button>
+
+            <div className="flex border-b border-slate-200 mb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("login");
+                  setAuthError("");
+                }}
+                className={`flex-1 pb-2.5 text-sm font-bold border-b-2 transition ${
+                  authMode === "login"
+                    ? "border-emerald-600 text-emerald-700"
+                    : "border-transparent text-slate-400"
+                }`}
+              >
+                ログイン
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("register");
+                  setAuthError("");
+                }}
+                className={`flex-1 pb-2.5 text-sm font-bold border-b-2 transition ${
+                  authMode === "register"
+                    ? "border-emerald-600 text-emerald-700"
+                    : "border-transparent text-slate-400"
+                }`}
+              >
+                新規登録
+              </button>
+            </div>
+
+            <form onSubmit={handleAuth} className="space-y-4">
+              {authMode === "register" && (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      作業員氏名（あなたのお名前）
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="例：椎名 正樹"
+                      value={nameInput}
+                      onChange={(e) => setNameInput(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      自社名（検収書の右上に出ます）
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="例：株式会社 バイセップス"
+                      value={companyInput}
+                      onChange={(e) => setCompanyInput(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </>
+              )}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  メールアドレス
+                </label>
+                <input
+                  type="email"
+                  required
+                  placeholder="example@mail.com"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  パスワード
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              {authError && (
+                <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded-lg font-medium">
+                  {authError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-sm transition"
+              >
+                {authMode === "login" ? "ログインする" : "新規登録して始める"}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- ログイン後データ整理 ---
+  const uniqueCustomers = Array.from(new Set(userRecords.map((r) => r.customerName)));
+  const uniqueSites = Array.from(new Set(userRecords.map((r) => r.siteName)));
+  const uniqueMonths = Array.from(new Set(userRecords.map((r) => r.workDate.slice(0, 7))));
+
+  const filteredRecords = userRecords.filter((r) => {
+    if (filterSite !== "ALL" && r.siteName !== filterSite) return false;
+    if (filterMonth !== "ALL" && !r.workDate.startsWith(filterMonth)) return false;
+    return true;
+  });
+
+  const targetRecord = userRecords.find((r) => r.id === selectedRecordId) || userRecords[0];
+
+  const teamRecords = targetRecord
+    ? userRecords.filter(
+        (r) =>
+          r.workDate === targetRecord.workDate &&
+          r.customerName === targetRecord.customerName &&
+          r.siteName === targetRecord.siteName
+      )
+    : [];
+
+  const monthlyRecords = userRecords.filter((r) => {
+    if (!r.workDate.startsWith(reportMonth)) return false;
+    if (reportSiteForMonthly !== "ALL" && r.siteName !== reportSiteForMonthly) return false;
+    return true;
+  });
+
+  const reiwa = targetRecord ? formatReiwaDate(targetRecord.workDate) : { rYear: "", month: "", day: "" };
+  const workerSlots: (WorkerEntry | null)[] = Array.from({ length: 8 }, (_, idx) => {
+    if (!targetRecord) return null;
+    return targetRecord.workersList[idx] || null;
+  });
+  const totalQuantity = targetRecord ? Math.max(targetRecord.workersList.length, 1) : 1;
+  const totalAmount = targetRecord ? totalQuantity * (targetRecord.unitPrice || 0) : 0;
+
+  return (
+    <div className="min-h-screen bg-slate-100 pb-24 font-sans text-slate-800">
+      <style>{`
+        @media print {
+          body { background: white !important; }
+          .no-print { display: none !important; }
+          .print-sheet {
+            box-shadow: none !important;
+            border: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+          }
+        }
+      `}</style>
+
+      {toastMsg && (
+        <div className="no-print fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          {toastMsg}
+        </div>
+      )}
+
+      {/* ヘッダー */}
+      <header className="no-print sticky top-0 z-30 bg-emerald-600 text-white px-4 py-3 shadow-sm flex items-center justify-between">
+        <div>
+          <h1 className="text-base font-bold leading-tight">KY活動記録 ＆ 作業検収書</h1>
+          <p className="text-[11px] text-emerald-100">
+            {currentUser.companyName} / {currentUser.name}
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+        <button
+          type="button"
+          onClick={() => setCurrentUser(null)}
+          className="text-xs bg-emerald-700 hover:bg-emerald-800 px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+        >
+          <LogOut className="w-3.5 h-3.5" /> ログアウト
+        </button>
+      </header>
+
+      <main className="max-w-xl mx-auto p-3 sm:p-4">
+        {/* ================= 1. KY・日報入力タブ ================= */}
+        {activeTab === "input" && (
+          <form onSubmit={handleSaveRecord} className="space-y-4">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold text-emerald-900">朝の入力を10秒で完了</p>
+                <p className="text-[11px] text-emerald-700">同じ現場なら前回データを複製できます</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCopyModal(true)}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm"
+              >
+                <Copy className="w-3.5 h-3.5" /> 前回コピー
+              </button>
+            </div>
+
+            {/* 基本情報 */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-xs text-slate-700">
+                1. 基本情報（顧客・現場・体調）
+              </div>
+              <div className="p-3.5 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-emerald-700 mb-1">
+                    顧客名（得意先） *
+                  </label>
+                  <input
+                    type="text"
+                    list="customer-list"
+                    required
+                    placeholder="例：東海ビコー（株）"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:outline-none"
+                  />
+                  <datalist id="customer-list">
+                    {uniqueCustomers.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-emerald-700 mb-1">
+                    現場名 *
+                  </label>
+                  <input
+                    type="text"
+                    list="site-list"
+                    required
+                    placeholder="例：江戸川清掃工場"
+                    value={siteName}
+                    onChange={(e) => setSiteName(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:outline-none"
+                  />
+                  <datalist id="site-list">
+                    {uniqueSites.map((s) => (
+                      <option key={s} value={s} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">作業日</label>
+                    <input
+                      type="date"
+                      value={workDate}
+                      onChange={(e) => setWorkDate(e.target.value)}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      体温 (℃)
+                    </label>
+                    <select
+                      value={temperature}
+                      onChange={(e) => setTemperature(e.target.value)}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    >
+                      <option value="">-- 未検温 --</option>
+                      {["35.8", "35.9", "36.0", "36.1", "36.2", "36.3", "36.4", "36.5", "36.6", "36.7", "36.8", "37.0"].map(
+                        (t) => (
+                          <option key={t} value={t}>
+                            {t} ℃
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">作業員名</label>
+                    <input
+                      type="text"
+                      value={workerName}
+                      onChange={(e) => setWorkerName(e.target.value)}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">職種</label>
+                    <input
+                      type="text"
+                      value={jobType}
+                      onChange={(e) => setJobType(e.target.value)}
+                      placeholder="例：十工・解体工"
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    本日の作業内容（概要）
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="例：焼却炉周辺 機器解体・搬出補助"
+                    value={workSummary}
+                    onChange={(e) => setWorkSummary(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+
+                <div className="pt-1">
+                  <span className="block text-xs font-bold text-slate-600 mb-1.5">
+                    始業前健康・確認チェック
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { key: "procedure", label: "手順確認" },
+                      { key: "site", label: "現場確認" },
+                      { key: "equipment", label: "設備確認" },
+                      { key: "health", label: "体調良" },
+                      { key: "breakfast", label: "朝食" },
+                    ].map((item) => {
+                      const k = item.key as keyof typeof checks;
+                      return (
+                        <label
+                          key={item.key}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer select-none ${
+                            checks[k]
+                              ? "bg-emerald-600 text-white border-emerald-600"
+                              : "bg-slate-50 text-slate-600 border-slate-300"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checks[k]}
+                            onChange={(e) => setChecks({ ...checks, [k]: e.target.checked })}
+                            className="hidden"
+                          />
+                          {item.label}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 危険予知明細リスト */}
+            <div className="space-y-3">
+              {details.map((d, idx) => {
+                const scoreBefore = d.probBefore * d.sevBefore;
+                const prioBefore = calcPriority(scoreBefore);
+                const scoreAfter = d.probAfter * d.sevAfter;
+                const prioAfter = calcPriority(scoreAfter);
+
+                return (
+                  <div
+                    key={d.id}
+                    className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden"
+                  >
+                    <div className="bg-emerald-600 text-white px-3.5 py-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold">明細_{idx + 1}</span>
+                        <label className="inline-flex items-center gap-1 text-xs bg-emerald-700 px-2 py-0.5 rounded cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={d.isFocus}
+                            onChange={(e) => {
+                              const next = [...details];
+                              next[idx].isFocus = e.target.checked;
+                              setDetails(next);
+                            }}
+                          />
+                          重点
+                        </label>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowTplModalForIdx(idx)}
+                          className="text-[11px] bg-white text-emerald-800 font-bold px-2 py-1 rounded flex items-center gap-1"
+                        >
+                          <FileText className="w-3 h-3" /> テンプレ挿入
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveAsTemplate(d)}
+                          title="この明細をマイテンプレートに保存"
+                          className="text-[11px] bg-amber-400 text-slate-900 font-bold px-2 py-1 rounded flex items-center gap-0.5"
+                        >
+                          <Star className="w-3 h-3" /> 保存
+                        </button>
+                        {details.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setDetails(details.filter((_, i) => i !== idx))}
+                            className="p-1 text-emerald-100 hover:text-white"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 space-y-3">
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[11px] font-bold text-emerald-700 mb-1">
+                            シフト
+                          </label>
+                          <select
+                            value={d.shift}
+                            onChange={(e) => {
+                              const next = [...details];
+                              next[idx].shift = e.target.value;
+                              setDetails(next);
+                            }}
+                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                          >
+                            <option value="終日">終日</option>
+                            <option value="午前">午前</option>
+                            <option value="午後">午後</option>
+                            <option value="夜間">夜間</option>
+                          </select>
+                        </div>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-bold text-emerald-700 mb-1">
+                            作業場所 / 対象物 / 変化点
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="例：焼却炉・架台周辺"
+                            value={d.location}
+                            onChange={(e) => {
+                              const next = [...details];
+                              next[idx].location = e.target.value;
+                              setDetails(next);
+                            }}
+                            className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-emerald-700 mb-1">
+                          作業内容
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="例：手作業（手元・手運び・解体）中の手元作業時"
+                          value={d.workContent}
+                          onChange={(e) => {
+                            const next = [...details];
+                            next[idx].workContent = e.target.value;
+                            setDetails(next);
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                        />
+                      </div>
+
+                      <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-emerald-700">危険予知</span>
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded border ${prioBefore.color}`}
+                          >
+                            評価: {scoreBefore} / 優先: {prioBefore.label}
+                          </span>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="どんな危険が潜んでいるか"
+                          value={d.hazard}
+                          onChange={(e) => {
+                            const next = [...details];
+                            next[idx].hazard = e.target.value;
+                            setDetails(next);
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="bg-emerald-600 text-white text-[11px] font-bold px-2 py-1 rounded">
+                              可能性
+                            </span>
+                            <select
+                              value={d.probBefore}
+                              onChange={(e) => {
+                                const next = [...details];
+                                next[idx].probBefore = Number(e.target.value);
+                                setDetails(next);
+                              }}
+                              className="flex-1 px-2 py-1 border border-slate-300 rounded text-xs bg-white"
+                            >
+                              {[1, 2, 3, 4].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="bg-emerald-600 text-white text-[11px] font-bold px-2 py-1 rounded">
+                              重大性
+                            </span>
+                            <select
+                              value={d.sevBefore}
+                              onChange={(e) => {
+                                const next = [...details];
+                                next[idx].sevBefore = Number(e.target.value);
+                                setDetails(next);
+                              }}
+                              className="flex-1 px-2 py-1 border border-slate-300 rounded text-xs bg-white"
+                            >
+                              {[1, 2, 3, 4].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-emerald-700">対策</span>
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded border ${prioAfter.color}`}
+                          >
+                            評価: {scoreAfter} / 優先: {prioAfter.label}
+                          </span>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="具体的な安全対策"
+                          value={d.measure}
+                          onChange={(e) => {
+                            const next = [...details];
+                            next[idx].measure = e.target.value;
+                            setDetails(next);
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="bg-emerald-600 text-white text-[11px] font-bold px-2 py-1 rounded">
+                              可能性
+                            </span>
+                            <select
+                              value={d.probAfter}
+                              onChange={(e) => {
+                                const next = [...details];
+                                next[idx].probAfter = Number(e.target.value);
+                                setDetails(next);
+                              }}
+                              className="flex-1 px-2 py-1 border border-slate-300 rounded text-xs bg-white"
+                            >
+                              {[1, 2, 3, 4].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="bg-emerald-600 text-white text-[11px] font-bold px-2 py-1 rounded">
+                              重大性
+                            </span>
+                            <select
+                              value={d.sevAfter}
+                              onChange={(e) => {
+                                const next = [...details];
+                                next[idx].sevAfter = Number(e.target.value);
+                                setDetails(next);
+                              }}
+                              className="flex-1 px-2 py-1 border border-slate-300 rounded text-xs bg-white"
+                            >
+                              {[1, 2, 3, 4].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setDetails([
+                    ...details,
+                    {
+                      id: `d-${Date.now()}`,
+                      shift: "終日",
+                      location: "",
+                      workContent: "",
+                      hazard: "",
+                      probBefore: 3,
+                      sevBefore: 1,
+                      measure: "",
+                      probAfter: 1,
+                      sevAfter: 1,
+                      isFocus: false,
+                    },
+                  ])
+                }
+                className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-400 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" /> 作業明細追加
+              </button>
+            </div>
+
+            {/* 作業検収書（伝票）用オプション */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowSlipOptions(!showSlipOptions)}
+                className="w-full bg-slate-50 px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-slate-700"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Receipt className="w-4 h-4 text-emerald-600" />
+                  3. 作業検収書・交通費オプション（人工・車両・高速代）
+                </span>
+                <span className="text-emerald-600">{showSlipOptions ? "▲ 閉じる" : "▼ 開く"}</span>
+              </button>
+
+              {showSlipOptions && (
+                <div className="p-3.5 space-y-3 border-t border-slate-200">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-bold text-slate-600">
+                        作業員名簿（伝票の人工「計」に自動反映）
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWorkersList([...workersList, { name: "", jobType: jobType || "十工" }])
+                        }
+                        className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-300"
+                      >
+                        ＋ 作業員追加
+                      </button>
+                    </div>
+                    <div className="space-y-1.5">
+                      {workersList.map((w, i) => (
+                        <div key={i} className="flex gap-1.5">
+                          <input
+                            type="text"
+                            placeholder="氏名（例：椎名正樹）"
+                            value={w.name}
+                            onChange={(e) => {
+                              const next = [...workersList];
+                              next[i].name = e.target.value;
+                              setWorkersList(next);
+                            }}
+                            className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                          />
+                          <input
+                            type="text"
+                            placeholder="職種（例：十工）"
+                            value={w.jobType}
+                            onChange={(e) => {
+                              const next = [...workersList];
+                              next[i].jobType = e.target.value;
+                              setWorkersList(next);
+                            }}
+                            className="w-24 px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                          />
+                          {workersList.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setWorkersList(workersList.filter((_, idx) => idx !== i))
+                              }
+                              className="px-2 text-slate-400 hover:text-red-500"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">
+                        単価（円 / 空欄で0）
+                      </label>
+                      <input
+                        type="number"
+                        value={unitPrice || ""}
+                        placeholder="0"
+                        onChange={(e) => setUnitPrice(Number(e.target.value))}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">
+                        運転者名（車両No＋氏名）
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="例：8112 椎名正樹"
+                        value={driverName}
+                        onChange={(e) => setDriverName(e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                        車代(課)
+                      </label>
+                      <input
+                        type="number"
+                        value={carFee || ""}
+                        placeholder="0"
+                        onChange={(e) => setCarFee(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                        電車代(非)
+                      </label>
+                      <input
+                        type="number"
+                        value={trainFee || ""}
+                        placeholder="0"
+                        onChange={(e) => setTrainFee(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                        高速代(非)
+                      </label>
+                      <input
+                        type="number"
+                        value={highwayFee || ""}
+                        placeholder="0"
+                        onChange={(e) => setHighwayFee(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                        駐車場代(非)
+                      </label>
+                      <input
+                        type="number"
+                        value={parkingFee || ""}
+                        placeholder="0"
+                        onChange={(e) => setParkingFee(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 最重点安全目標 ＆ 保存ボタン */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-emerald-700 mb-1">
+                  最重点安全目標
+                </label>
+                <input
+                  type="text"
+                  value={safetyGoal}
+                  onChange={(e) => setSafetyGoal(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md transition"
+              >
+                記録を保存して作業検収書・帳票を開く
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* ================= 2. 記録一覧・CSVタブ ================= */}
+        {activeTab === "history" && (
+          <div className="space-y-3">
+            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-800">
+                  記録一覧（全 {filteredRecords.length} 件）
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => handleExportCsv(filteredRecords)}
+                  className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" /> CSV出力
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={filterSite}
+                  onChange={(e) => setFilterSite(e.target.value)}
+                  className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                >
+                  <option value="ALL">すべての現場</option>
+                  {uniqueSites.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={filterMonth}
+                  onChange={(e) => setFilterMonth(e.target.value)}
+                  className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                >
+                  <option value="ALL">すべての月</option>
+                  {uniqueMonths.map((m) => (
+                    <option key={m} value={m}>
+                      {m}月分
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {filteredRecords.map((rec) => (
+              <div
+                key={rec.id}
+                className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-2"
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                        {rec.workDate}
+                      </span>
+                      <span className="text-[11px] text-slate-400">No.{rec.slipNo}</span>
+                      {rec.signatureDataUrl ? (
+                        <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                          受領印済
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
+                          未受領
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 mt-1">{rec.siteName}</h3>
+                    <p className="text-xs text-slate-500">
+                      顧客: {rec.customerName} ／ 人工: {Math.max(rec.workersList.length, 1)}名
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRecordId(rec.id);
+                      setReportFormat("slip");
+                      setActiveTab("report");
+                    }}
+                    className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                  >
+                    <Receipt className="w-3.5 h-3.5" /> 作業検収書を開く
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRecordId(rec.id);
+                      setReportFormat("ky_single");
+                      setActiveTab("report");
+                    }}
+                    className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1.5 rounded-lg"
+                  >
+                    KY記録表
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ================= 3. 帳票・サイン出力タブ ================= */}
+        {activeTab === "report" && (
+          <div className="space-y-3">
+            {/* 書式選択コントロール */}
+            <div className="no-print bg-white p-3 rounded-xl shadow-sm border border-slate-200 space-y-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("slip")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "slip"
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "bg-slate-50 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  <Receipt className="w-3.5 h-3.5" /> 作業検収書
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("ky_single")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "ky_single"
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "bg-slate-50 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5" /> KY記録表(個人)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("team")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "team"
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "bg-slate-50 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" /> 班まとめ日報
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("monthly")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "monthly"
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "bg-slate-50 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5" /> 月間実績一覧
+                </button>
+              </div>
+
+              {reportFormat !== "monthly" ? (
+                <select
+                  value={targetRecord?.id || ""}
+                  onChange={(e) => setSelectedRecordId(e.target.value)}
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white font-medium"
+                >
+                  {userRecords.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.workDate} ｜ {r.customerName}（{r.siteName}）
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="month"
+                    value={reportMonth}
+                    onChange={(e) => setReportMonth(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+                  />
+                  <select
+                    value={reportSiteForMonthly}
+                    onChange={(e) => setReportSiteForMonthly(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                  >
+                    <option value="ALL">全現場まとめ</option>
+                    {uniqueSites.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" /> 印刷 / PDFとして保存する
+              </button>
+            </div>
+
+            {/* ================= 書式①：作業検収書（紙伝票スタイル） ================= */}
+            {reportFormat === "slip" && targetRecord && (
+              <div className="print-sheet bg-white p-4 sm:p-6 rounded-xl shadow-sm border-2 border-slate-400 text-slate-900">
+                {/* 伝票ヘッダー */}
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div className="border-2 border-slate-700 px-2 py-0.5 text-xs font-bold tracking-widest">
+                    社 ・ 請
+                  </div>
+                  <div className="text-center flex-1">
+                    <h2 className="text-lg sm:text-xl font-bold tracking-[0.25em] border-b border-slate-400 inline-block pb-0.5 px-3">
+                      作業検収書
+                    </h2>
+                    <div className="text-[10px] text-slate-500 mt-0.5">（当社控）</div>
+                  </div>
+                  <div className="text-right text-xs">
+                    <div className="font-mono font-bold text-slate-700 tracking-wider">
+                      {targetRecord.slipNo}
+                    </div>
+                    <div className="mt-1 font-medium">
+                      <span className="border-b border-slate-400 px-1.5">{reiwa.rYear}</span> 年{" "}
+                      <span className="border-b border-slate-400 px-1.5">{reiwa.month}</span> 月{" "}
+                      <span className="border-b border-slate-400 px-1.5">{reiwa.day}</span> 日
+                    </div>
+                  </div>
+                </div>
+
+                {/* 宛先（顧客・現場）＆ 自社情報 */}
+                <div className="grid grid-cols-12 gap-2 items-end mb-3">
+                  <div className="col-span-7 space-y-2">
+                    <div className="border-b border-slate-600 pb-0.5 flex items-baseline justify-between">
+                      <span className="text-sm sm:text-base font-bold">
+                        {targetRecord.customerName}
+                      </span>
+                      <span className="text-xs font-bold ml-2">様</span>
+                    </div>
+                    <div className="border-b border-slate-600 pb-0.5 flex items-baseline gap-2">
+                      <span className="text-[11px] text-slate-600 shrink-0">現場名</span>
+                      <span className="text-sm sm:text-base font-bold">
+                        {targetRecord.siteName}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="col-span-5 text-right text-[10px] leading-relaxed">
+                    <div className="text-slate-600">{currentUser.postalCode}</div>
+                    <div className="text-slate-600">{currentUser.address}</div>
+                    <div className="text-xs sm:text-sm font-bold tracking-wider mt-0.5">
+                      {currentUser.companyName}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 作業内容・数量・単価・金額テーブル */}
+                <table className="w-full border-collapse border-2 border-slate-700 text-xs mb-2.5">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-700">
+                      <th className="border-r border-slate-600 py-1.5 px-2 text-center tracking-[0.4em] w-[62%]">
+                        作業内容
+                      </th>
+                      <th className="border-r border-slate-600 py-1.5 px-1 text-center w-[11%]">
+                        数量
+                      </th>
+                      <th className="border-r border-slate-600 py-1.5 px-1 text-center w-[13%]">
+                        単価
+                      </th>
+                      <th className="py-1.5 px-1 text-center w-[14%]">金額</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {/* 1行目：本日の作業概要 */}
+                    <tr className="border-b border-dotted border-slate-400 h-7">
+                      <td className="border-r border-slate-600 px-2 font-medium">
+                        {targetRecord.workSummary ||
+                          targetRecord.details[0]?.workContent ||
+                          "現場作業一式"}
+                      </td>
+                      <td className="border-r border-slate-600 px-1 text-center font-mono">
+                        {totalQuantity}
+                      </td>
+                      <td className="border-r border-slate-600 px-1 text-right font-mono">
+                        {targetRecord.unitPrice > 0
+                          ? targetRecord.unitPrice.toLocaleString()
+                          : ""}
+                      </td>
+                      <td className="px-1 text-right font-mono">
+                        {totalAmount > 0 ? totalAmount.toLocaleString() : ""}
+                      </td>
+                    </tr>
+
+                    {/* 2〜4行目：KY重点作業・空き行 */}
+                    {[0, 1, 2].map((rowIdx) => (
+                      <tr key={rowIdx} className="border-b border-dotted border-slate-400 h-6">
+                        <td className="border-r border-slate-600 px-2 text-[11px] text-slate-700">
+                          {rowIdx === 0 && targetRecord.details[0]?.location
+                            ? `（場所：${targetRecord.details[0].location}）`
+                            : ""}
+                        </td>
+                        <td className="border-r border-slate-600"></td>
+                        <td className="border-r border-slate-600"></td>
+                        <td></td>
+                      </tr>
+                    ))}
+
+                    {/* 5行目：作業員名簿 1段目（4名枠） */}
+                    <tr className="border-b border-dotted border-slate-400 h-7">
+                      <td className="border-r border-slate-600 p-0">
+                        <div className="grid grid-cols-4 divide-x divide-dotted divide-slate-400 h-full items-center text-[10px] sm:text-[11px]">
+                          {workerSlots.slice(0, 4).map((w, i) => (
+                            <div key={i} className="px-1 truncate font-medium">
+                              {w ? `${w.name} (${w.jobType})` : ""}
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="border-r border-slate-600"></td>
+                      <td className="border-r border-slate-600"></td>
+                      <td></td>
+                    </tr>
+
+                    {/* 6行目：作業員名簿 2段目（5〜8名枠） */}
+                    <tr className="border-b border-dotted border-slate-400 h-7">
+                      <td className="border-r border-slate-600 p-0">
+                        <div className="grid grid-cols-4 divide-x divide-dotted divide-slate-400 h-full items-center text-[10px] sm:text-[11px]">
+                          {workerSlots.slice(4, 8).map((w, i) => (
+                            <div key={i} className="px-1 truncate font-medium">
+                              {w ? `${w.name} (${w.jobType})` : ""}
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="border-r border-slate-600"></td>
+                      <td className="border-r border-slate-600"></td>
+                      <td></td>
+                    </tr>
+
+                    {/* 7行目：空き行 */}
+                    <tr className="border-b border-slate-600 h-6">
+                      <td className="border-r border-slate-600"></td>
+                      <td className="border-r border-slate-600"></td>
+                      <td className="border-r border-slate-600"></td>
+                      <td></td>
+                    </tr>
+
+                    {/* 8行目：合計行（計：人工数） */}
+                    <tr className="h-7 bg-slate-50/70 font-bold">
+                      <td className="border-r border-slate-600 px-2 text-right">計</td>
+                      <td className="border-r border-slate-600 px-1 text-center font-mono text-sm">
+                        {totalQuantity}
+                      </td>
+                      <td className="border-r border-slate-600"></td>
+                      <td className="px-1 text-right font-mono">
+                        {totalAmount > 0 ? totalAmount.toLocaleString() : ""}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {/* 下段：交通費・車両テーブル ＆ 受領印欄 */}
+                <div className="grid grid-cols-12 gap-2 items-stretch">
+                  <div className="col-span-8">
+                    <table className="w-full h-full border-collapse border-2 border-slate-700 text-[10px]">
+                      <thead>
+                        <tr className="bg-slate-100 border-b border-slate-600">
+                          <th className="border-r border-slate-600 py-1 px-1 w-[28%]">運転者名</th>
+                          <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">車代(課)</th>
+                          <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">電車代(非)</th>
+                          <th className="border-r border-slate-600 py-1 px-0.5 w-[18%]">高速代(非)</th>
+                          <th className="py-1 px-0.5 w-[18%]">駐車場代(非)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr className="h-14 text-center align-top">
+                          <td className="border-r border-slate-600 p-1 font-bold text-[11px]">
+                            {targetRecord.driverName}
+                          </td>
+                          <td className="border-r border-slate-600 p-1 font-mono">
+                            {targetRecord.carFee > 0 ? targetRecord.carFee.toLocaleString() : ""}
+                          </td>
+                          <td className="border-r border-slate-600 p-1 font-mono">
+                            {targetRecord.trainFee > 0 ? targetRecord.trainFee.toLocaleString() : ""}
+                          </td>
+                          <td className="border-r border-slate-600 p-1 font-mono">
+                            {targetRecord.highwayFee > 0
+                              ? targetRecord.highwayFee.toLocaleString()
+                              : ""}
+                          </td>
+                          <td className="p-1 font-mono">
+                            {targetRecord.parkingFee > 0
+                              ? targetRecord.parkingFee.toLocaleString()
+                              : ""}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* 受領印・サイン欄 */}
+                  <div className="col-span-4 border-2 border-slate-700 flex flex-col">
+                    <div className="bg-slate-100 border-b border-slate-600 py-1 text-center text-[10px] font-bold tracking-[0.3em]">
+                      受領印
+                    </div>
+                    <div className="flex-1 p-1 flex flex-col justify-center">
+                      <SignaturePad
+                        compact
+                        existingSignature={targetRecord.signatureDataUrl}
+                        onSave={(url) => handleSaveSignature(targetRecord.id, url)}
+                        onClear={() => handleClearSignature(targetRecord.id)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ================= 書式②：KY活動記録表（個人） ================= */}
+            {reportFormat === "ky_single" && targetRecord && (
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold tracking-wider">KY活動記録表 兼 作業日報</h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      顧客：{targetRecord.customerName} ／ 現場：{targetRecord.siteName}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs">
+                    <p className="font-bold">作業日：{targetRecord.workDate}</p>
+                    <p className="text-slate-500">KY_NO: {targetRecord.slipNo}</p>
+                  </div>
+                </div>
+
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <tbody>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left w-24">
+                        作業員氏名
+                      </th>
+                      <td className="border border-slate-400 px-2 py-1.5 font-bold">
+                        {targetRecord.workerName}（{targetRecord.jobType}）
+                      </td>
+                      <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left w-20">
+                        体温
+                      </th>
+                      <td className="border border-slate-400 px-2 py-1.5">
+                        {targetRecord.temperature} ℃
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left">
+                        作業内容
+                      </th>
+                      <td colSpan={3} className="border border-slate-400 px-2 py-1.5">
+                        {targetRecord.workSummary || "-"}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left">
+                        始業確認
+                      </th>
+                      <td colSpan={3} className="border border-slate-400 px-2 py-1.5">
+                        {[
+                          targetRecord.checks.procedure && "☑手順確認",
+                          targetRecord.checks.site && "☑現場確認",
+                          targetRecord.checks.equipment && "☑設備確認",
+                          targetRecord.checks.health && "☑体調良",
+                          targetRecord.checks.breakfast && "☑朝食",
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || "未チェック"}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">場所・作業内容</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">危険予知</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">安全対策</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-center w-16">評価</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {targetRecord.details.map((d, i) => (
+                      <tr key={i}>
+                        <td className="border border-slate-400 px-2 py-2 align-top">
+                          <div className="font-bold">[{d.shift}] {d.location}</div>
+                          <div className="text-slate-600 mt-0.5">{d.workContent}</div>
+                        </td>
+                        <td className="border border-slate-400 px-2 py-2 align-top">{d.hazard}</td>
+                        <td className="border border-slate-400 px-2 py-2 align-top">{d.measure}</td>
+                        <td className="border border-slate-400 px-2 py-2 text-center align-top font-bold">
+                          {d.probBefore * d.sevBefore} → {d.probAfter * d.sevAfter}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <div className="border border-slate-400 bg-slate-50 px-3 py-2 text-xs">
+                  <span className="font-bold">最重点安全目標：</span>
+                  {targetRecord.safetyGoal}
+                </div>
+
+                <div className="pt-2">
+                  <p className="text-xs font-bold text-slate-700 mb-1.5">
+                    お客様確認サイン（受領印）
+                  </p>
+                  <SignaturePad
+                    existingSignature={targetRecord.signatureDataUrl}
+                    onSave={(url) => handleSaveSignature(targetRecord.id, url)}
+                    onClear={() => handleClearSignature(targetRecord.id)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* ================= 書式③：班まとめ日報 ================= */}
+            {reportFormat === "team" && targetRecord && (
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold bg-slate-800 text-white px-2 py-0.5 rounded">
+                      班・会社まとめ出力
+                    </span>
+                    <h2 className="text-lg font-bold tracking-wider mt-1">
+                      現場KY活動 ＆ 作業日報（一括）
+                    </h2>
+                    <p className="text-xs text-slate-600">
+                      顧客：{targetRecord.customerName} ／ 現場：{targetRecord.siteName}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs">
+                    <p className="font-bold">作業日：{targetRecord.workDate}</p>
+                    <p className="text-slate-500">提出人数：{teamRecords.length} 名</p>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-bold mb-1">1. 入場作業員・健康状態一覧</h3>
+                  <table className="w-full border-collapse border border-slate-400 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 px-2 py-1 text-left">作業員名</th>
+                        <th className="border border-slate-400 px-2 py-1 text-left">職種</th>
+                        <th className="border border-slate-400 px-2 py-1 text-center">体温</th>
+                        <th className="border border-slate-400 px-2 py-1 text-center">始業確認</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {teamRecords.map((tr) => (
+                        <tr key={tr.id}>
+                          <td className="border border-slate-400 px-2 py-1 font-bold">
+                            {tr.workerName}
+                          </td>
+                          <td className="border border-slate-400 px-2 py-1">{tr.jobType}</td>
+                          <td className="border border-slate-400 px-2 py-1 text-center">
+                            {tr.temperature}℃
+                          </td>
+                          <td className="border border-slate-400 px-2 py-1 text-center">
+                            {tr.checks.health ? "良好" : "要確認"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-bold mb-1">2. 本日の危険予知・対策まとめ</h3>
+                  <table className="w-full border-collapse border border-slate-400 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 px-2 py-1 text-left w-24">作業員</th>
+                        <th className="border border-slate-400 px-2 py-1 text-left">危険予知</th>
+                        <th className="border border-slate-400 px-2 py-1 text-left">安全対策</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {teamRecords.flatMap((tr) =>
+                        tr.details.map((d, idx) => (
+                          <tr key={`${tr.id}-${idx}`}>
+                            <td className="border border-slate-400 px-2 py-1.5 font-bold">
+                              {tr.workerName}
+                            </td>
+                            <td className="border border-slate-400 px-2 py-1.5">{d.hazard}</td>
+                            <td className="border border-slate-400 px-2 py-1.5">{d.measure}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="pt-1">
+                  <p className="text-xs font-bold text-slate-700 mb-1.5">
+                    元請・お客様確認サイン（班まとめ承認）
+                  </p>
+                  <SignaturePad
+                    existingSignature={targetRecord.signatureDataUrl}
+                    onSave={(url) => handleSaveSignature(targetRecord.id, url)}
+                    onClear={() => handleClearSignature(targetRecord.id)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* ================= 書式④：月間実績一覧 ================= */}
+            {reportFormat === "monthly" && (
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold tracking-wider">
+                      月間KY活動 ＆ 作業実績一覧表
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      対象月：{reportMonth}月分 ／ 現場：
+                      {reportSiteForMonthly === "ALL" ? "全現場" : reportSiteForMonthly}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs font-bold">
+                    稼働日数：{monthlyRecords.length} 日
+                  </div>
+                </div>
+
+                <table className="w-full border-collapse border border-slate-400 text-[11px]">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-left w-20">日付</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-left">顧客 / 現場</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-center w-12">人工</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-left">主な対策</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-center w-14">受領</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {monthlyRecords.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="border border-slate-400 p-4 text-center text-slate-400">
+                          該当月の記録がありません
+                        </td>
+                      </tr>
+                    ) : (
+                      monthlyRecords.map((mr) => (
+                        <tr key={mr.id}>
+                          <td className="border border-slate-400 px-1.5 py-1.5 font-medium">
+                            {mr.workDate}
+                          </td>
+                          <td className="border border-slate-400 px-1.5 py-1.5">
+                            <div className="font-bold">{mr.siteName}</div>
+                            <div className="text-slate-500 text-[10px]">{mr.customerName}</div>
+                          </td>
+                          <td className="border border-slate-400 px-1.5 py-1.5 text-center font-bold">
+                            {Math.max(mr.workersList.length, 1)}
+                          </td>
+                          <td className="border border-slate-400 px-1.5 py-1.5">
+                            {mr.details[0]?.measure || "-"}
+                          </td>
+                          <td className="border border-slate-400 px-1.5 py-1.5 text-center font-bold">
+                            {mr.signatureDataUrl ? "済" : "-"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================= 4. 設定・自社情報・退会タブ ================= */}
+        {activeTab === "settings" && (
+          <div className="space-y-4">
+            {/* 自社情報設定（作業検収書右上用） */}
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
+                <Truck className="w-4 h-4 text-emerald-600" />
+                自社情報・既定値（作業検収書に自動印字）
+              </div>
+              <div className="space-y-2.5 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">自社名</label>
+                  <input
+                    type="text"
+                    value={editCompanyName}
+                    onChange={(e) => setEditCompanyName(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">郵便番号</label>
+                    <input
+                      type="text"
+                      value={editPostalCode}
+                      onChange={(e) => setEditPostalCode(e.target.value)}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block font-bold text-slate-600 mb-1">住所</label>
+                    <input
+                      type="text"
+                      value={editAddress}
+                      onChange={(e) => setEditAddress(e.target.value)}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    既定の運転者名（車両No＋氏名）
+                  </label>
+                  <input
+                    type="text"
+                    value={editDefaultDriver}
+                    onChange={(e) => setEditDefaultDriver(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveProfile}
+                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
+                >
+                  自社情報を保存する
+                </button>
+              </div>
+            </div>
+
+            {/* マイテンプレート管理 */}
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
+                <Star className="w-4 h-4 text-amber-500" />
+                マイテンプレート管理（{userTemplates.length}件）
+              </div>
+              <div className="space-y-2">
+                {userTemplates.map((t) => (
+                  <div
+                    key={t.id}
+                    className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-start justify-between gap-2"
+                  >
+                    <div className="text-xs">
+                      <p className="font-bold text-slate-800">{t.title}</p>
+                      <p className="text-slate-500 mt-0.5 line-clamp-1">{t.measure}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTemplates(templates.filter((item) => item.id !== t.id))}
+                      className="text-slate-400 hover:text-red-600 p-1"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* アカウント・VPSストレージ情報 */}
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-2">
+              <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
+                <Building2 className="w-4 h-4 text-emerald-600" />
+                アカウント ＆ データ分離ステータス
+              </div>
+              <div className="text-xs text-slate-600 space-y-1 bg-slate-50 p-3 rounded-lg">
+                <p>
+                  ログイン中：<strong>{currentUser.email}</strong>
+                </p>
+                <p>保存件数：{userRecords.length} 件</p>
+                <p className="text-emerald-700 font-medium">
+                  ※他ユーザーが新規登録しても、このアカウントのデータは一切閲覧できません。
+                </p>
+              </div>
+            </div>
+
+            {/* アカウント削除 */}
+            <div className="bg-red-50 p-4 rounded-xl border border-red-200 space-y-2">
+              <h3 className="text-xs font-bold text-red-800 flex items-center gap-1.5">
+                <UserX className="w-4 h-4" /> 利用終了・アカウント削除
+              </h3>
+              <p className="text-[11px] text-red-700">
+                不要になった場合、アカウントと過去のKY・検収書データをすべて完全に消去します。
+              </p>
+              <button
+                type="button"
+                onClick={handleDeleteAccount}
+                className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition"
+              >
+                アカウントと全データを削除する
+              </button>
+            </div>
+          </div>
+        )}
       </main>
+
+      {/* ボトムナビゲーション */}
+      <nav className="no-print fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30">
+        <div className="max-w-xl mx-auto grid grid-cols-4">
+          {[
+            { id: "input", label: "KY・日報入力", icon: ClipboardCheck },
+            { id: "history", label: "記録一覧", icon: History },
+            { id: "report", label: "検収書・帳票", icon: Receipt },
+            { id: "settings", label: "設定・退会", icon: Settings },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as typeof activeTab)}
+                className={`py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
+                  active ? "text-emerald-600" : "text-slate-400 hover:text-slate-600"
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* 前回コピー選択モーダル */}
+      {showCopyModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-3">
+          <div className="bg-white w-full max-w-md rounded-2xl p-4 space-y-3 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-2">
+              <h3 className="text-sm font-bold">コピー元の過去記録を選択</h3>
+              <button
+                type="button"
+                onClick={() => setShowCopyModal(false)}
+                className="text-xs text-slate-500 px-2 py-1"
+              >
+                閉じる
+              </button>
+            </div>
+            <div className="space-y-2">
+              {userRecords.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => handleCopyFromRecord(r)}
+                  className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 transition"
+                >
+                  <div className="text-[11px] text-emerald-700 font-bold">{r.workDate}</div>
+                  <div className="text-xs font-bold text-slate-900 mt-0.5">{r.siteName}</div>
+                  <div className="text-[11px] text-slate-500">顧客：{r.customerName}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* マイテンプレート選択モーダル */}
+      {showTplModalForIdx !== null && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-3">
+          <div className="bg-white w-full max-w-md rounded-2xl p-4 space-y-3 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-2">
+              <h3 className="text-sm font-bold">マイテンプレートから挿入</h3>
+              <button
+                type="button"
+                onClick={() => setShowTplModalForIdx(null)}
+                className="text-xs text-slate-500 px-2 py-1"
+              >
+                閉じる
+              </button>
+            </div>
+            <div className="space-y-2">
+              {userTemplates.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => handleApplyTemplate(tpl)}
+                  className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 transition space-y-1"
+                >
+                  <div className="text-xs font-bold text-emerald-800">{tpl.title}</div>
+                  <div className="text-[11px] text-slate-600">危険：{tpl.hazard}</div>
+                  <div className="text-[11px] text-slate-600">対策：{tpl.measure}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
