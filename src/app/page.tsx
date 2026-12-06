@@ -336,7 +336,7 @@ export default function KyNippoApp() {
   const [filterSite, setFilterSite] = useState("ALL");
   const [filterMonth, setFilterMonth] = useState("ALL");
 
-  const [reportFormat, setReportFormat] = useState<"slip" | "ky_single" | "team" | "monthly">("slip");
+  const [reportFormat, setReportFormat] = useState<"slip" | "invoice" | "ky_single" | "team" | "monthly">("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
   const [reportSiteForMonthly, setReportSiteForMonthly] = useState<string>("ALL");
@@ -1426,7 +1426,7 @@ export default function KyNippoApp() {
               >
                 <span className="flex items-center gap-1.5">
                   <Receipt className="w-4 h-4 text-emerald-600" />
-                  3. 作業検収書・交通費オプション（人工・車両・高速代）
+                  3. 作業時間・請求単価・交通費（検収書は時間のみ／請求書で金額計算）
                 </span>
                 <span className="text-emerald-600">{showSlipOptions ? "▲ 閉じる" : "▼ 開く"}</span>
               </button>
@@ -1716,7 +1716,7 @@ export default function KyNippoApp() {
         {activeTab === "report" && (
           <div className="space-y-3">
             <div className="no-print bg-white p-3 rounded-xl shadow-sm border border-slate-200 space-y-2.5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setReportFormat("slip")}
@@ -1726,7 +1726,18 @@ export default function KyNippoApp() {
                       : "bg-slate-50 text-slate-600 border-slate-200"
                   }`}
                 >
-                  <Receipt className="w-3.5 h-3.5" /> 作業検収書
+                  <Receipt className="w-3.5 h-3.5" /> 作業検収書(時間)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("invoice")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "invoice"
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-slate-50 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" /> 請求書明細(金額)
                 </button>
                 <button
                   type="button"
@@ -1763,7 +1774,7 @@ export default function KyNippoApp() {
                 </button>
               </div>
 
-              {reportFormat !== "monthly" ? (
+              {reportFormat !== "monthly" && reportFormat !== "invoice" ? (
                 <select
                   value={targetRecord?.id || ""}
                   onChange={(e) => setSelectedRecordId(e.target.value)}
@@ -1807,7 +1818,7 @@ export default function KyNippoApp() {
               </button>
             </div>
 
-            {!targetRecord && reportFormat !== "monthly" && (
+            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && (
               <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
                 表示できる帳票データがありません
               </div>
@@ -1948,14 +1959,14 @@ export default function KyNippoApp() {
                     </tr>
 
                     <tr className="h-7 bg-slate-50/70 font-bold">
-                      <td className="border-r border-slate-600 px-2 text-right">計</td>
+                      <td className="border-r border-slate-600 px-2 text-right">
+                        計 {totalOvertimeHours > 0 ? `（残業計 ${totalOvertimeHours}h）` : ""}
+                      </td>
                       <td className="border-r border-slate-600 px-1 text-center font-mono text-sm">
                         {totalQuantity}
                       </td>
                       <td className="border-r border-slate-600"></td>
-                      <td className="px-1 text-right font-mono">
-                        {totalAmount > 0 ? totalAmount.toLocaleString() : ""}
-                      </td>
+                      <td className="px-1 text-right font-mono"></td>
                     </tr>
                   </tbody>
                 </table>
@@ -2012,6 +2023,109 @@ export default function KyNippoApp() {
                     </div>
                   </div>
                 </div>
+              </div>
+            )}
+
+            
+            {/* 書式⑤：請求書明細（金額ベース集計） */}
+            {reportFormat === "invoice" && (
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-end justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold bg-blue-700 text-white px-2 py-0.5 rounded">
+                      請求書ベース金額集計
+                    </span>
+                    <h2 className="text-lg font-bold tracking-wider mt-1">
+                      作業請求明細一覧表（{reportMonth}月分）
+                    </h2>
+                    <p className="text-xs text-slate-600">
+                      対象現場：{reportSiteForMonthly === "ALL" ? "全現場" : reportSiteForMonthly}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs">
+                    <p className="font-bold">{currentUser.companyName}</p>
+                    <p className="text-slate-500">検収受領済：{monthlyRecords.filter(r => r.signatureDataUrl).length} / {monthlyRecords.length} 件</p>
+                  </div>
+                </div>
+
+                <table className="w-full border-collapse border border-slate-400 text-[11px]">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-left">日付 / 現場</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-center">区分</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-right">基本人工代</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-right">残業代</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-right">交通・経費</th>
+                      <th className="border border-slate-400 px-1.5 py-1.5 text-right">請求小計</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {monthlyRecords.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="border border-slate-400 p-4 text-center text-slate-400">
+                          該当月の記録がありません
+                        </td>
+                      </tr>
+                    ) : (
+                      monthlyRecords.map((mr) => {
+                        const qty = Math.max(mr.workersList.length, 1);
+                        const base = mr.billingMode === "individual"
+                          ? mr.workersList.reduce((s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0), 0)
+                          : qty * (mr.unitPrice || 0);
+                        const otHrs = mr.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
+                        const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
+                        const exp = (mr.carFee || 0) + (mr.trainFee || 0) + (mr.highwayFee || 0) + (mr.parkingFee || 0);
+                        const sub = base + ot + exp;
+                        return (
+                          <tr key={mr.id}>
+                            <td className="border border-slate-400 px-1.5 py-1.5">
+                              <div className="font-bold">{mr.workDate} {mr.siteName}</div>
+                              <div className="text-[10px] text-slate-500">{mr.customerName}</div>
+                            </td>
+                            <td className="border border-slate-400 px-1 py-1.5 text-center">
+                              {mr.billingMode === "individual" ? "個別" : "班別"}
+                            </td>
+                            <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono">
+                              ¥{base.toLocaleString()}
+                              <div className="text-[9px] text-slate-500">({qty}人工)</div>
+                            </td>
+                            <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono">
+                              ¥{ot.toLocaleString()}
+                              <div className="text-[9px] text-slate-500">({otHrs}h)</div>
+                            </td>
+                            <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono">
+                              ¥{exp.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono font-bold">
+                              ¥{sub.toLocaleString()}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  {monthlyRecords.length > 0 && (
+                    <tfoot>
+                      <tr className="bg-blue-50 font-bold text-xs">
+                        <td colSpan={5} className="border border-slate-400 px-2 py-2 text-right">
+                          請求合計金額（税込・経費込）
+                        </td>
+                        <td className="border border-slate-400 px-1.5 py-2 text-right font-mono text-blue-900">
+                          ¥{monthlyRecords.reduce((sum, mr) => {
+                            const qty = Math.max(mr.workersList.length, 1);
+                            const base = mr.billingMode === "individual"
+                              ? mr.workersList.reduce((s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0), 0)
+                              : qty * (mr.unitPrice || 0);
+                            const otHrs = mr.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
+                            const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
+                            const exp = (mr.carFee || 0) + (mr.trainFee || 0) + (mr.highwayFee || 0) + (mr.parkingFee || 0);
+                            return sum + base + ot + exp;
+                          }, 0).toLocaleString()}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
               </div>
             )}
 
