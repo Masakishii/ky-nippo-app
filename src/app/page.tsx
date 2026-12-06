@@ -289,7 +289,7 @@ function SignaturePad({
         >
           クリア
         </button>
-        <button
+                  <button
           type="button"
           disabled={!hasStrokes}
           onClick={handleConfirm}
@@ -1145,7 +1145,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               >
                 ログイン
               </button>
-              <button
+                  <button
                 type="button"
                 onClick={() => {
                   setAuthMode("register");
@@ -1598,7 +1598,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         >
                           <FileText className="w-3 h-3" /> テンプレ挿入
                         </button>
-                        <button
+                  <button
                           type="button"
                           onClick={() => handleSaveAsTemplate(d)}
                           className="text-[11px] bg-amber-400 text-slate-900 font-bold px-2 py-1 rounded flex items-center gap-0.5"
@@ -1863,7 +1863,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         >
                           班別請求（一括）
                         </button>
-                        <button
+                  <button
                           type="button"
                           onClick={() => setBillingMode("individual")}
                           className={`px-2.5 py-1 ${
@@ -2130,7 +2130,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         >
                           給油量(L)計算
                         </button>
-                        <button
+                  <button
                           type="button"
                           onClick={() => setGasInputMode("amount")}
                           className={`px-2 py-0.5 ${gasInputMode === "amount" ? "bg-slate-800 text-white" : "bg-white text-slate-600"}`}
@@ -2465,7 +2465,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         >
                           <Receipt className="w-3.5 h-3.5" /> 作業検収書を開く
                         </button>
-                        <button
+                  <button
                           type="button"
                           onClick={() => {
                             setSelectedRecordId(rec.id);
@@ -2501,7 +2501,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   <Receipt className="w-3.5 h-3.5" /> 作業検収書(時間)
                 </button>
-                <button
+                  <button
                   type="button"
                   onClick={() => setReportFormat("personal_pay")}
                   className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
@@ -2560,7 +2560,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   <User className="w-3.5 h-3.5" /> KY記録表(個人)
                 </button>
-                <button
+                  <button
                   type="button"
                   onClick={() => setReportFormat("team")}
                   className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
@@ -2571,7 +2571,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   <Users className="w-3.5 h-3.5" /> 班まとめ日報
                 </button>
-                <button
+                  <button
                   type="button"
                   onClick={() => setReportFormat("monthly")}
                   className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
@@ -3341,7 +3341,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           checked={payoutRounding1000}
                           onChange={(e) => setPayoutRounding1000(e.target.checked)}
                         />
-                        1,000円単位で支給（端数繰越）
+                        5,000円単位(週払) / 1,000円単位(清算)
                       </label>
                     </div>
                   </div>
@@ -3571,9 +3571,12 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 });
 
                 const rawNet = Math.max(0, sumPay - sumDeduct);
-                const defaultPayout = payoutRounding1000
-                  ? Math.floor(rawNet / 1000) * 1000
-                  : rawNet;
+                const defaultPayout =
+                  payType === "週払い"
+                    ? Math.floor(rawNet / 5000) * 5000
+                    : payoutRounding1000
+                    ? Math.floor(rawNet / 1000) * 1000
+                    : rawNet;
                 const amount =
                   payoutAmountMap[personName] !== undefined ? payoutAmountMap[personName] : defaultPayout;
                 const method = payoutMethodMap[personName] || "現金渡し";
@@ -3657,7 +3660,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         >
                           <Download className="w-3 h-3" /> Excel(CSV)
                         </button>
-                        <button
+                  <button
                           type="button"
                           onClick={() => window.print()}
                           className="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold px-2.5 py-1 rounded"
@@ -4488,7 +4491,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               >
                 キャンセル
               </button>
-              <button
+                  <button
                 type="submit"
                 className="flex-1 py-2 bg-emerald-600 text-white text-xs font-bold rounded-lg"
               >
