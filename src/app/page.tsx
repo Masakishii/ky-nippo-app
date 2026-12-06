@@ -98,6 +98,17 @@ interface SiteItem {
   memo: string;
 }
 
+interface CardWithdrawRequest {
+  id: string;
+  date: string;
+  workerName: string;
+  amount: number;
+  method: "現金渡し" | "振込受領" | "そのほか受領";
+  note: string;
+  received: boolean;
+  loggedToCashbook?: boolean;
+}
+
 interface KyTemplate {
   id: string;
   title: string;
@@ -3720,23 +3731,31 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   : baseItems;
 
               const currentExtras = extraPayouts.filter((ex) => ex.sheet === payoutSheetTab);
+              const dailyCardReqs =
+                payoutSheetTab === "daily"
+                  ? cardRequests.filter((cr) => cr.date === dailyPayoutDate)
+                  : [];
 
               const totalPayout =
                 filteredBase.reduce((s, i) => s + Number(i.amount || 0), 0) +
-                currentExtras.reduce((s, i) => s + Number(i.amount || 0), 0);
+                currentExtras.reduce((s, i) => s + Number(i.amount || 0), 0) +
+                dailyCardReqs.reduce((s, i) => s + Number(i.amount || 0), 0);
 
-              const totalCount = filteredBase.length + currentExtras.length;
+              const totalCount = filteredBase.length + currentExtras.length + dailyCardReqs.length;
               const receivedCount =
                 filteredBase.filter((i) => i.received).length +
-                currentExtras.filter((i) => i.received).length;
+                currentExtras.filter((i) => i.received).length +
+                dailyCardReqs.filter((i) => i.received).length;
 
               const cashSum =
                 filteredBase.filter((i) => i.method === "現金渡し").reduce((s, i) => s + i.amount, 0) +
-                currentExtras.filter((i) => i.method === "現金渡し").reduce((s, i) => s + i.amount, 0);
+                currentExtras.filter((i) => i.method === "現金渡し").reduce((s, i) => s + i.amount, 0) +
+                dailyCardReqs.filter((i) => i.method === "現金渡し").reduce((s, i) => s + i.amount, 0);
 
               const bankSum =
                 filteredBase.filter((i) => i.method === "振込受領").reduce((s, i) => s + i.amount, 0) +
-                currentExtras.filter((i) => i.method === "振込受領").reduce((s, i) => s + i.amount, 0);
+                currentExtras.filter((i) => i.method === "振込受領").reduce((s, i) => s + i.amount, 0) +
+                dailyCardReqs.filter((i) => i.method === "振込受領").reduce((s, i) => s + i.amount, 0);
 
               const handleAddExtraPayout = (e: React.FormEvent) => {
                 e.preventDefault();
@@ -3932,6 +3951,41 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         </tr>
                       </thead>
                       <tbody>
+                        {dailyCardReqs.map((cr) => (
+                          <tr key={cr.id} className={cr.received ? "bg-indigo-50/70" : "bg-indigo-50/30"}>
+                            <td className="border border-slate-700 px-1.5 py-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={cr.received}
+                                onChange={(e) => handleToggleCardRequestReceived(cr.id, e.target.checked)}
+                                className="w-4 h-4 accent-indigo-600 cursor-pointer"
+                              />
+                            </td>
+                            <td className="border border-slate-700 px-2 py-2 font-bold">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                <span>{cr.workerName}</span>
+                                <span className="text-[9px] bg-indigo-600 text-white px-1.5 py-0.5 rounded">
+                                  💳 カード出金申請
+                                </span>
+                              </div>
+                              <div className="text-[9px] text-indigo-800 font-normal">{cr.note}</div>
+                            </td>
+                            <td className="border border-slate-700 px-1 py-1.5 text-center font-bold text-indigo-900">
+                              日払い(カード)
+                            </td>
+                            <td className="border border-slate-700 px-1.5 py-1.5 text-right font-mono font-bold text-indigo-950">
+                              ¥{cr.amount.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-700 px-1 py-1.5 text-center text-[11px]">
+                              {cr.method}
+                            </td>
+                            <td className="border border-slate-700 px-2 py-2 h-12 align-bottom">
+                              <div className="border-b border-dotted border-slate-400 text-[9px] text-slate-400 text-right">
+                                {cr.received ? "✓ 支払完了" : "サイン / 印"}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
                         {filteredBase.map((item) => (
                           <tr key={item.key} className={item.received ? "bg-emerald-50/50" : ""}>
                             <td className="border border-slate-700 px-1.5 py-2 text-center">
