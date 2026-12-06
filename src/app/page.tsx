@@ -725,6 +725,19 @@ export default function KyNippoApp() {
     }
   };
 
+  const handleDeleteRecord = async (recId: string) => {
+    if (!window.confirm("このKY・作業検収書の記録を削除しますか？（元に戻せません）")) return;
+    const res = await fetch(`/api/records/${recId}`, { method: "DELETE" });
+    if (res.ok) {
+      const next = records.filter((r) => r.id !== recId);
+      setRecords(next);
+      if (selectedRecordId === recId) {
+        setSelectedRecordId(next[0]?.id || "");
+      }
+      showToast("記録を削除しました");
+    }
+  };
+
   const handleClearSignature = async (recId: string) => {
     const res = await fetch(`/api/records/${recId}/signature`, {
       method: "PATCH",
@@ -1660,7 +1673,15 @@ export default function KyNippoApp() {
                     </div>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                  <div className="pt-2 border-t border-slate-100 flex justify-between items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRecord(rec.id)}
+                      className="text-xs text-red-600 hover:bg-red-50 font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> 削除
+                    </button>
+                    <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -1683,6 +1704,7 @@ export default function KyNippoApp() {
                     >
                       KY記録表
                     </button>
+                    </div>
                   </div>
                 </div>
               ))
