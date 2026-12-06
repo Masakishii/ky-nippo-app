@@ -297,7 +297,7 @@ export default function KyNippoApp() {
   const [siteName, setSiteName] = useState("");
   const [workDate, setWorkDate] = useState(getTodayStr());
   const [workerName, setWorkerName] = useState("");
-  const [jobType, setJobType] = useState("十工");
+  const [jobType, setJobType] = useState("土工");
   const [workSummary, setWorkSummary] = useState("");
   const [temperature, setTemperature] = useState("36.2");
   const [checks, setChecks] = useState({
@@ -399,12 +399,12 @@ export default function KyNippoApp() {
   useEffect(() => {
     if (currentUser) {
       setWorkerName(currentUser.name);
-      setJobType(currentUser.defaultJobType || "十工");
+      setJobType(currentUser.defaultJobType || "土工");
       setDriverName(currentUser.defaultDriver || "");
       setWorkersList([
         {
           name: currentUser.name.replace(/\s+/g, ""),
-          jobType: currentUser.defaultJobType || "十工",
+          jobType: currentUser.defaultJobType || "土工",
           overtimeHours: 0,
         },
       ]);
@@ -1143,7 +1143,7 @@ export default function KyNippoApp() {
                       type="text"
                       value={jobType}
                       onChange={(e) => setJobType(e.target.value)}
-                      placeholder="例：十工・解体工"
+                      placeholder="例：土工・解体工"
                       className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
                     />
                   </div>
@@ -1551,7 +1551,7 @@ export default function KyNippoApp() {
                         onClick={() =>
                           setWorkersList([
                             ...workersList,
-                            { name: "", jobType: jobType || "十工", overtimeHours: 0 },
+                            { name: "", jobType: jobType || "土工", overtimeHours: 0 },
                           ])
                         }
                         className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-300"

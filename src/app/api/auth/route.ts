@@ -28,7 +28,7 @@ export async function POST(req: Request) {
             postalCode: "〒100-0001",
             address: "東京都千代田区千代田1-1 サンプルビル3F",
             defaultDriver: "1234 山田太郎",
-            defaultJobType: "十工",
+            defaultJobType: "土工",
             templates: {
               create: [
                 {
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
                   siteName: "第一環境クリーンセンター",
                   workDate: new Date().toISOString().slice(0, 10),
                   workerName: "山田 太郎",
-                  jobType: "十工",
+                  jobType: "土工",
                   workSummary: "第一ボイラー室周辺 機器解体・搬出補助作業",
                   temperature: "36.1",
                   checksJson: JSON.stringify({
@@ -79,10 +79,10 @@ export async function POST(req: Request) {
                   ]),
                   safetyGoal: "周囲の確認よいか！周囲の確認よし！",
                   workersListJson: JSON.stringify([
-                    { name: "山田太郎", jobType: "十工" },
-                    { name: "佐藤健一", jobType: "十工" },
-                    { name: "鈴木誠", jobType: "十工" },
-                    { name: "高橋直樹", jobType: "十工" },
+                    { name: "山田太郎", jobType: "土工" },
+                    { name: "佐藤健一", jobType: "土工" },
+                    { name: "鈴木誠", jobType: "土工" },
+                    { name: "高橋直樹", jobType: "土工" },
                   ]),
                   unitPrice: 0,
                   driverName: "1234 山田太郎",
@@ -133,7 +133,7 @@ export async function POST(req: Request) {
           postalCode: "〒100-0001",
           address: "東京都千代田区千代田1-1",
           defaultDriver: displayName,
-          defaultJobType: "十工",
+          defaultJobType: "土工",
         },
       });
       await createSession(user.id, user.email);
