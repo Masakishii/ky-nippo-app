@@ -20,6 +20,7 @@ model User {
   createdAt      DateTime     @default(now())
   records        KyRecord[]
   templates      KyTemplate[]
+  sites     Site[]
 }
 
 model KyRecord {
@@ -64,4 +65,19 @@ model KyTemplate {
   measure     String
   probAfter   Int
   sevAfter    Int
+}
+
+model Site {
+  id                String   @id @default(cuid())
+  userId            String
+  siteName          String
+  customerName      String
+  defaultLocation   String   @default("")
+  defaultUnitPrice  Int      @default(0)
+  defaultOtPrice    Int      @default(0)
+  defaultDriver     String   @default("")
+  memo              String   @default("")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

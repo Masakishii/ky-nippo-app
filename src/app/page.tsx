@@ -81,6 +81,17 @@ interface KyRecord {
   signedAt?: string | null;
 }
 
+interface SiteItem {
+  id: string;
+  siteName: string;
+  customerName: string;
+  defaultLocation: string;
+  defaultUnitPrice: number;
+  defaultOtPrice: number;
+  defaultDriver: string;
+  memo: string;
+}
+
 interface KyTemplate {
   id: string;
   title: string;
@@ -289,6 +300,14 @@ export default function KyNippoApp() {
 
   const [records, setRecords] = useState<KyRecord[]>([]);
   const [templates, setTemplates] = useState<KyTemplate[]>([]);
+  const [sites, setSites] = useState<SiteItem[]>([]);
+  const [newSiteName, setNewSiteName] = useState("");
+  const [newSiteCustomer, setNewSiteCustomer] = useState("");
+  const [newSiteLocation, setNewSiteLocation] = useState("");
+  const [newSiteUnitPrice, setNewSiteUnitPrice] = useState<number>(0);
+  const [newSiteOtPrice, setNewSiteOtPrice] = useState<number>(0);
+  const [newSiteDriver, setNewSiteDriver] = useState("");
+  const [newSiteMemo, setNewSiteMemo] = useState("");
   const [activeTab, setActiveTab] = useState<"input" | "history" | "report" | "settings">("input");
   const [toastMsg, setToastMsg] = useState("");
 
@@ -362,9 +381,10 @@ export default function KyNippoApp() {
   };
 
   const fetchUserData = async () => {
-    const [recRes, tplRes] = await Promise.all([
+    const [recRes, tplRes, siteRes] = await Promise.all([
       fetch("/api/records"),
       fetch("/api/templates"),
+      fetch("/api/sites"),
     ]);
     if (recRes.ok) {
       const { records: loadedRecs } = await recRes.json();
@@ -376,6 +396,10 @@ export default function KyNippoApp() {
     if (tplRes.ok) {
       const { templates: loadedTpls } = await tplRes.json();
       setTemplates(loadedTpls);
+    }
+    if (siteRes.ok) {
+      const { sites: loadedSites } = await siteRes.json();
+      setSites(loadedSites);
     }
   };
 
@@ -598,6 +622,64 @@ export default function KyNippoApp() {
     if (res.ok) {
       setTemplates(templates.filter((t) => t.id !== id));
       showToast("テンプレートを削除しました");
+    }
+  };
+
+  const handleSelectSiteMaster = (siteId: string) => {
+    const found = sites.find((s) => s.id === siteId);
+    if (!found) return;
+    setCustomerName(found.customerName);
+    setSiteName(found.siteName);
+    if (found.defaultLocation) {
+      setDetails((prev) =>
+        prev.map((d, idx) => (idx === 0 ? { ...d, location: found.defaultLocation } : d))
+      );
+    }
+    if (found.defaultUnitPrice > 0) setUnitPrice(found.defaultUnitPrice);
+    if (found.defaultOtPrice > 0) setOvertimeUnitPrice(found.defaultOtPrice);
+    if (found.defaultDriver) setDriverName(found.defaultDriver);
+    showToast(`現場「${found.siteName}」を反映しました`);
+  };
+
+  const handleAddSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSiteName.trim() || !newSiteCustomer.trim()) {
+      showToast("現場名と顧客名を入力してください");
+      return;
+    }
+    const res = await fetch("/api/sites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        siteName: newSiteName,
+        customerName: newSiteCustomer,
+        defaultLocation: newSiteLocation,
+        defaultUnitPrice: newSiteUnitPrice,
+        defaultOtPrice: newSiteOtPrice,
+        defaultDriver: newSiteDriver,
+        memo: newSiteMemo,
+      }),
+    });
+    if (res.ok) {
+      const { site } = await res.json();
+      setSites([site, ...sites]);
+      setNewSiteName("");
+      setNewSiteCustomer("");
+      setNewSiteLocation("");
+      setNewSiteUnitPrice(0);
+      setNewSiteOtPrice(0);
+      setNewSiteDriver("");
+      setNewSiteMemo("");
+      showToast(`現場「${site.siteName}」を登録しました`);
+    }
+  };
+
+  const handleDeleteSite = async (siteId: string, name: string) => {
+    if (!window.confirm(`完了した現場「${name}」を現場一覧から削除しますか？（過去の記録データは残ります）`)) return;
+    const res = await fetch(`/api/sites/${siteId}`, { method: "DELETE" });
+    if (res.ok) {
+      setSites(sites.filter((s) => s.id !== siteId));
+      showToast("現場一覧から削除しました");
     }
   };
 
@@ -1047,6 +1129,28 @@ export default function KyNippoApp() {
                 1. 基本情報（顧客・現場・体調）
               </div>
               <div className="p-3.5 space-y-3">
+                {sites.length > 0 && (
+                  <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      登録済み現場から選択（顧客・場所・単価を自動反映）
+                    </label>
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        if (e.target.value) handleSelectSiteMaster(e.target.value);
+                      }}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white font-medium"
+                    >
+                      <option value="">-- 現場を選択して入力欄に反映 --</option>
+                      {sites.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.siteName}（{s.customerName}）
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-bold text-emerald-700 mb-1">
                     顧客名（得意先） *
@@ -2725,6 +2829,117 @@ export default function KyNippoApp() {
                   自社情報をDBに保存する
                 </button>
               </div>
+            </div>
+
+            {/* 現場マスター管理（複数登録・完了した現場の削除） */}
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
+                  <Building2 className="w-4 h-4 text-emerald-600" />
+                  現場マスター管理（{sites.length}件）
+                </div>
+                <span className="text-[10px] text-slate-500">会社・班ごとに管理</span>
+              </div>
+
+              <form onSubmit={handleAddSite} className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2 text-xs">
+                <p className="font-bold text-slate-700">新しい現場を追加</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="現場名（例：第二工場 改修）*"
+                    value={newSiteName}
+                    onChange={(e) => setNewSiteName(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="顧客名（例：東都プラント工業（株））*"
+                    value={newSiteCustomer}
+                    onChange={(e) => setNewSiteCustomer(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    placeholder="既定の作業場所"
+                    value={newSiteLocation}
+                    onChange={(e) => setNewSiteLocation(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  />
+                  <input
+                    type="number"
+                    placeholder="基本単価"
+                    value={newSiteUnitPrice || ""}
+                    onChange={(e) => setNewSiteUnitPrice(Number(e.target.value))}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  />
+                  <input
+                    type="number"
+                    placeholder="残業単価/h"
+                    value={newSiteOtPrice || ""}
+                    onChange={(e) => setNewSiteOtPrice(Number(e.target.value))}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="既定の運転者（例：1234 山田）"
+                    value={newSiteDriver}
+                    onChange={(e) => setNewSiteDriver(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="メモ（任意）"
+                    value={newSiteMemo}
+                    onChange={(e) => setNewSiteMemo(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
+                >
+                  ＋ 現場を登録する
+                </button>
+              </form>
+
+              {sites.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  登録済みの現場はありません。上のフォームから複数登録できます。
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {sites.map((s) => (
+                    <div
+                      key={s.id}
+                      className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-start justify-between gap-2"
+                    >
+                      <div className="text-xs space-y-0.5">
+                        <p className="font-bold text-slate-900">{s.siteName}</p>
+                        <p className="text-slate-600">顧客：{s.customerName}</p>
+                        {(s.defaultLocation || s.defaultUnitPrice > 0 || s.defaultOtPrice > 0) && (
+                          <p className="text-[11px] text-slate-500">
+                            {s.defaultLocation ? `場所:${s.defaultLocation} ／ ` : ""}
+                            {s.defaultUnitPrice > 0 ? `基本:¥${s.defaultUnitPrice.toLocaleString()} ／ ` : ""}
+                            {s.defaultOtPrice > 0 ? `残業:¥${s.defaultOtPrice.toLocaleString()}/h` : ""}
+                          </p>
+                        )}
+                        {s.memo && <p className="text-[11px] text-slate-400">{s.memo}</p>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSite(s.id, s.siteName)}
+                        className="text-xs text-red-600 hover:bg-red-50 font-bold px-2 py-1 rounded flex items-center gap-1 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> 完了・削除
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
