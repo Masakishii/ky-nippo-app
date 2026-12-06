@@ -6,20 +6,19 @@ export async function GET() {
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // ログイン中の userId のデータのみ取得（データ完全分離）
-  const rawRecords = await prisma.kyRecord.findMany({
+  const records = await prisma.kyRecord.findMany({
     where: { userId: session.userId },
     orderBy: [{ workDate: "desc" }, { createdAt: "desc" }],
   });
 
-  const records = rawRecords.map((r) => ({
+  const formatted = records.map((r) => ({
     ...r,
     checks: JSON.parse(r.checksJson || "{}"),
     details: JSON.parse(r.detailsJson || "[]"),
     workersList: JSON.parse(r.workersListJson || "[]"),
   }));
 
-  return NextResponse.json({ records });
+  return NextResponse.json({ records: formatted });
 }
 
 export async function POST(req: Request) {
@@ -37,12 +36,14 @@ export async function POST(req: Request) {
       workerName: body.workerName,
       jobType: body.jobType,
       workSummary: body.workSummary || "",
-      temperature: body.temperature || "未検温",
+      temperature: body.temperature || "",
       checksJson: JSON.stringify(body.checks || {}),
       detailsJson: JSON.stringify(body.details || []),
       safetyGoal: body.safetyGoal || "",
       workersListJson: JSON.stringify(body.workersList || []),
       unitPrice: Number(body.unitPrice || 0),
+      overtimeUnitPrice: Number(body.overtimeUnitPrice || 0),
+      billingMode: body.billingMode || "team",
       driverName: body.driverName || "",
       carFee: Number(body.carFee || 0),
       trainFee: Number(body.trainFee || 0),
