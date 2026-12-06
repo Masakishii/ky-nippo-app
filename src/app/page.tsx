@@ -83,12 +83,6 @@ interface KyRecord {
   materialFee?: number;
   leaseFee?: number;
   otherExpense?: number;
-  allowanceTotal?: number;
-  gasAmountLiters?: number;
-  gasUnitPrice?: number;
-  materialFee?: number;
-  leaseFee?: number;
-  otherExpense?: number;
   signatureDataUrl?: string | null;
   signedAt?: string | null;
 }
