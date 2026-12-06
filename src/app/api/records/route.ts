@@ -49,6 +49,12 @@ export async function POST(req: Request) {
       trainFee: Number(body.trainFee || 0),
       highwayFee: Number(body.highwayFee || 0),
       parkingFee: Number(body.parkingFee || 0),
+      allowanceTotal: Number(body.allowanceTotal || 0),
+      gasAmountLiters: Number(body.gasAmountLiters || 0),
+      gasUnitPrice: Number(body.gasUnitPrice || 0),
+      materialFee: Number(body.materialFee || 0),
+      leaseFee: Number(body.leaseFee || 0),
+      otherExpense: Number(body.otherExpense || 0),
     },
   });
 

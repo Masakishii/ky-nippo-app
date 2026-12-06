@@ -77,6 +77,12 @@ interface KyRecord {
   trainFee: number;
   highwayFee: number;
   parkingFee: number;
+  allowanceTotal?: number;
+  gasAmountLiters?: number;
+  gasUnitPrice?: number;
+  materialFee?: number;
+  leaseFee?: number;
+  otherExpense?: number;
   signatureDataUrl?: string | null;
   signedAt?: string | null;
 }
@@ -114,6 +120,16 @@ interface UserProfile {
   address: string;
   defaultDriver: string;
   defaultJobType: string;
+  managerPin?: string;
+}
+
+interface MemberItem {
+  id: string;
+  name: string;
+  jobType: string;
+  assignedSite: string;
+  dailyWage: number;
+  allowance: number;
 }
 
 const calcPriority = (score: number) => {
@@ -356,6 +372,25 @@ export default function KyNippoApp() {
   const [trainFee, setTrainFee] = useState<number>(0);
   const [highwayFee, setHighwayFee] = useState<number>(0);
   const [parkingFee, setParkingFee] = useState<number>(0);
+  const [allowanceTotal, setAllowanceTotal] = useState<number>(0);
+  const [gasInputMode, setGasInputMode] = useState<"amount" | "liters">("liters");
+  const [gasAmountLiters, setGasAmountLiters] = useState<number>(0);
+  const [gasUnitPrice, setGasUnitPrice] = useState<number>(170);
+  const [materialFee, setMaterialFee] = useState<number>(0);
+  const [leaseFee, setLeaseFee] = useState<number>(0);
+  const [otherExpense, setOtherExpense] = useState<number>(0);
+
+  const [isManagerMode, setIsManagerMode] = useState<boolean>(true);
+  const [showPinModal, setShowPinModal] = useState<boolean>(false);
+  const [pinInput, setPinInput] = useState<string>("");
+  const [editManagerPin, setEditManagerPin] = useState<string>("1234");
+
+  const [members, setMembers] = useState<MemberItem[]>([]);
+  const [newMemberName, setNewMemberName] = useState<string>("");
+  const [newMemberJobType, setNewMemberJobType] = useState<string>("土工");
+  const [newMemberSite, setNewMemberSite] = useState<string>("");
+  const [newMemberWage, setNewMemberWage] = useState<number>(0);
+  const [newMemberAllowance, setNewMemberAllowance] = useState<number>(0);
 
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [showTplModalForIdx, setShowTplModalForIdx] = useState<number | null>(null);
@@ -381,10 +416,11 @@ export default function KyNippoApp() {
   };
 
   const fetchUserData = async () => {
-    const [recRes, tplRes, siteRes] = await Promise.all([
+    const [recRes, tplRes, siteRes, memRes] = await Promise.all([
       fetch("/api/records"),
       fetch("/api/templates"),
       fetch("/api/sites"),
+      fetch("/api/members"),
     ]);
     if (recRes.ok) {
       const { records: loadedRecs } = await recRes.json();
@@ -400,6 +436,10 @@ export default function KyNippoApp() {
     if (siteRes.ok) {
       const { sites: loadedSites } = await siteRes.json();
       setSites(loadedSites);
+    }
+    if (memRes.ok) {
+      const { members: loadedMembers } = await memRes.json();
+      setMembers(loadedMembers);
     }
   };
 
@@ -436,6 +476,7 @@ export default function KyNippoApp() {
       setEditPostalCode(currentUser.postalCode || "");
       setEditAddress(currentUser.address || "");
       setEditDefaultDriver(currentUser.defaultDriver || "");
+      setEditManagerPin(currentUser.managerPin || "1234");
     }
   }, [currentUser]);
 
@@ -509,6 +550,7 @@ export default function KyNippoApp() {
         postalCode: editPostalCode,
         address: editAddress,
         defaultDriver: editDefaultDriver,
+        managerPin: editManagerPin,
       }),
     });
     if (res.ok) {
@@ -557,6 +599,12 @@ export default function KyNippoApp() {
     setTrainFee(rec.trainFee);
     setHighwayFee(rec.highwayFee);
     setParkingFee(rec.parkingFee);
+    setAllowanceTotal(rec.allowanceTotal || 0);
+    setGasAmountLiters(rec.gasAmountLiters || 0);
+    setGasUnitPrice(rec.gasUnitPrice || 170);
+    setMaterialFee(rec.materialFee || 0);
+    setLeaseFee(rec.leaseFee || 0);
+    setOtherExpense(rec.otherExpense || 0);
 
     setWorkDate(getTodayStr());
     setTemperature("");
@@ -683,6 +731,69 @@ export default function KyNippoApp() {
     }
   };
 
+  const handleAddMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMemberName.trim()) {
+      showToast("メンバー氏名を入力してください");
+      return;
+    }
+    const res = await fetch("/api/members", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: newMemberName,
+        jobType: newMemberJobType,
+        assignedSite: newMemberSite,
+        dailyWage: newMemberWage,
+        allowance: newMemberAllowance,
+      }),
+    });
+    if (res.ok) {
+      const { member } = await res.json();
+      setMembers([...members, member]);
+      setNewMemberName("");
+      setNewMemberSite("");
+      setNewMemberWage(0);
+      setNewMemberAllowance(0);
+      showToast(`メンバー「${member.name}」を追加しました`);
+    }
+  };
+
+  const handleUpdateMemberSite = async (memberId: string, assignedSite: string) => {
+    const res = await fetch(`/api/members/${memberId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ assignedSite }),
+    });
+    if (res.ok) {
+      const { member } = await res.json();
+      setMembers(members.map((m) => (m.id === memberId ? member : m)));
+      showToast("担当現場を更新しました");
+    }
+  };
+
+  const handleDeleteMember = async (memberId: string, name: string) => {
+    if (!window.confirm(`メンバー「${name}」を名簿から削除（異動・退職処理）しますか？`)) return;
+    const res = await fetch(`/api/members/${memberId}`, { method: "DELETE" });
+    if (res.ok) {
+      setMembers(members.filter((m) => m.id !== memberId));
+      showToast("名簿から削除しました");
+    }
+  };
+
+  const handleUnlockManagerMode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const correctPin = currentUser?.managerPin || "1234";
+    if (pinInput === correctPin) {
+      setIsManagerMode(true);
+      setShowPinModal(false);
+      setPinInput("");
+      showToast("責任者モードに切り替えました");
+    } else {
+      showToast("PIN番号が一致しません");
+    }
+  };
+
   const handleSaveRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName || !siteName) {
@@ -716,6 +827,12 @@ export default function KyNippoApp() {
         trainFee,
         highwayFee,
         parkingFee,
+        allowanceTotal,
+        gasAmountLiters,
+        gasUnitPrice,
+        materialFee,
+        leaseFee,
+        otherExpense,
       };
       const res = await fetch("/api/records", {
         method: "POST",
@@ -1096,13 +1213,36 @@ export default function KyNippoApp() {
             {currentUser.companyName} / {currentUser.name}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="text-xs bg-emerald-700 hover:bg-emerald-800 px-2.5 py-1.5 rounded-lg flex items-center gap-1"
-        >
-          <LogOut className="w-3.5 h-3.5" /> ログアウト
-        </button>
+        <div className="flex items-center gap-1.5">
+          {isManagerMode ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsManagerMode(false);
+                if (reportFormat === "invoice") setReportFormat("slip");
+                showToast("作業員入力モード（請求単価非表示）に切り替えました");
+              }}
+              className="text-[11px] bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold px-2.5 py-1.5 rounded-lg"
+            >
+              作業員モードへ
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowPinModal(true)}
+              className="text-[11px] bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold px-2.5 py-1.5 rounded-lg"
+            >
+              🔒 責任者解除
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="text-xs bg-emerald-700 hover:bg-emerald-800 px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+          >
+            <LogOut className="w-3.5 h-3.5" /> ログアウト
+          </button>
+        </div>
       </header>
 
       <main className="max-w-xl mx-auto p-3 sm:p-4">
@@ -1835,6 +1975,149 @@ export default function KyNippoApp() {
                       />
                     </div>
                   </div>
+
+                  {/* 作業員支給・手当・ガソリン(L)・その他諸経費（作業員・責任者共通で入力可能） */}
+                  <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800">
+                        作業員手当・ガソリン(L)・材料/リース/諸経費
+                      </span>
+                      <div className="flex rounded border border-slate-300 overflow-hidden text-[10px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setGasInputMode("liters")}
+                          className={`px-2 py-0.5 ${gasInputMode === "liters" ? "bg-slate-800 text-white" : "bg-white text-slate-600"}`}
+                        >
+                          給油量(L)計算
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setGasInputMode("amount")}
+                          className={`px-2 py-0.5 ${gasInputMode === "amount" ? "bg-slate-800 text-white" : "bg-white text-slate-600"}`}
+                        >
+                          車代・金額直接
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                          資格・役職・特殊手当(円)
+                        </label>
+                        <input
+                          type="number"
+                          value={allowanceTotal || ""}
+                          placeholder="0"
+                          onChange={(e) => setAllowanceTotal(Number(e.target.value))}
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                        />
+                      </div>
+
+                      {gasInputMode === "liters" ? (
+                        <div className="grid grid-cols-2 gap-1">
+                          <div>
+                            <label className="block text-[10px] font-bold text-amber-800 mb-1">
+                              給油量 (L)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={gasAmountLiters || ""}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const liters = Number(e.target.value);
+                                setGasAmountLiters(liters);
+                                setCarFee(Math.round(liters * (gasUnitPrice || 0)));
+                              }}
+                              className="w-full px-1.5 py-1.5 border border-amber-300 rounded text-xs bg-white font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                              単価(円/L)
+                            </label>
+                            <input
+                              type="number"
+                              value={gasUnitPrice || ""}
+                              placeholder="170"
+                              onChange={(e) => {
+                                const price = Number(e.target.value);
+                                setGasUnitPrice(price);
+                                setCarFee(Math.round((gasAmountLiters || 0) * price));
+                              }}
+                              className="w-full px-1.5 py-1.5 border border-slate-300 rounded text-xs bg-white font-mono"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            ガソリン/車代 反映額(円)
+                          </label>
+                          <input
+                            type="number"
+                            value={carFee || ""}
+                            placeholder="0"
+                            onChange={(e) => setCarFee(Number(e.target.value))}
+                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white font-mono"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {gasInputMode === "liters" && gasAmountLiters > 0 && (
+                      <p className="text-[10px] text-amber-900 font-medium">
+                        給油 {gasAmountLiters}L × {gasUnitPrice}円 ＝ 車代/ガソリン代 ¥{carFee.toLocaleString()}
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                          材料代
+                        </label>
+                        <input
+                          type="number"
+                          value={materialFee || ""}
+                          placeholder="0"
+                          onChange={(e) => setMaterialFee(Number(e.target.value))}
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                          リース代
+                        </label>
+                        <input
+                          type="number"
+                          value={leaseFee || ""}
+                          placeholder="0"
+                          onChange={(e) => setLeaseFee(Number(e.target.value))}
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                          その他諸経費
+                        </label>
+                        <input
+                          type="number"
+                          value={otherExpense || ""}
+                          placeholder="0"
+                          onChange={(e) => setOtherExpense(Number(e.target.value))}
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 法人間請求単価は責任者モードのみ表示（作業員には非表示） */}
+                  {!isManagerMode && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[11px] text-amber-900">
+                      ※法人間の請求単価・請求金額は責任者モード限定です（作業員入力モードでは非表示）。
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1871,13 +2154,15 @@ export default function KyNippoApp() {
                 <h2 className="text-sm font-bold text-slate-800">
                   記録一覧（全 {filteredRecords.length} 件）
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => handleExportCsv(filteredRecords)}
-                  className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5"
-                >
-                  <Download className="w-3.5 h-3.5" /> CSV出力(金額計算済)
-                </button>
+                {isManagerMode && (
+                  <button
+                    type="button"
+                    onClick={() => handleExportCsv(filteredRecords)}
+                    className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" /> CSV出力(金額計算済)
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -2012,17 +2297,19 @@ export default function KyNippoApp() {
                 >
                   <Receipt className="w-3.5 h-3.5" /> 作業検収書(時間)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setReportFormat("invoice")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
-                    reportFormat === "invoice"
-                      ? "bg-blue-600 text-white border-blue-600"
-                      : "bg-slate-50 text-slate-600 border-slate-200"
-                  }`}
-                >
-                  <FileText className="w-3.5 h-3.5" /> 請求書明細(金額)
-                </button>
+                {isManagerMode && (
+                  <button
+                    type="button"
+                    onClick={() => setReportFormat("invoice")}
+                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                      reportFormat === "invoice"
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-slate-50 text-slate-600 border-slate-200"
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" /> 請求書明細(金額)
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setReportFormat("ky_single")}
@@ -2821,6 +3108,17 @@ export default function KyNippoApp() {
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
                 </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    責任者モード切替PIN（共用端末ロック用・初期1234）
+                  </label>
+                  <input
+                    type="text"
+                    value={editManagerPin}
+                    onChange={(e) => setEditManagerPin(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={handleSaveProfile}
@@ -2829,6 +3127,113 @@ export default function KyNippoApp() {
                   自社情報をDBに保存する
                 </button>
               </div>
+            </div>
+
+            {/* 班メンバー名簿管理（追加・異動・削除） */}
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
+                  <Users className="w-4 h-4 text-emerald-600" />
+                  班メンバー名簿管理（{members.length}名）
+                </div>
+                <span className="text-[10px] text-slate-500">端末共有・異動/削除対応</span>
+              </div>
+
+              {!isManagerMode ? (
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 flex items-center justify-between">
+                  <span>メンバーの追加・異動・削除は責任者モード限定です。</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowPinModal(true)}
+                    className="bg-amber-600 text-white font-bold px-2.5 py-1 rounded text-[11px]"
+                  >
+                    PIN解除
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <form onSubmit={handleAddMember} className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2 text-xs">
+                    <p className="font-bold text-slate-700">メンバー・応援要員を追加</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        placeholder="氏名（例：佐藤 次郎）*"
+                        value={newMemberName}
+                        onChange={(e) => setNewMemberName(e.target.value)}
+                        className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="職種（例：土工）"
+                        value={newMemberJobType}
+                        onChange={(e) => setNewMemberJobType(e.target.value)}
+                        className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        placeholder="担当現場（任意）"
+                        value={newMemberSite}
+                        onChange={(e) => setNewMemberSite(e.target.value)}
+                        className="px-2 py-1.5 border border-slate-300 rounded bg-white"
+                      />
+                      <input
+                        type="number"
+                        placeholder="個人日当(円)"
+                        value={newMemberWage || ""}
+                        onChange={(e) => setNewMemberWage(Number(e.target.value))}
+                        className="px-2 py-1.5 border border-slate-300 rounded bg-white"
+                      />
+                      <input
+                        type="number"
+                        placeholder="手当(円)"
+                        value={newMemberAllowance || ""}
+                        onChange={(e) => setNewMemberAllowance(Number(e.target.value))}
+                        className="px-2 py-1.5 border border-slate-300 rounded bg-white"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
+                    >
+                      ＋ メンバーを名簿に追加
+                    </button>
+                  </form>
+
+                  <div className="space-y-2">
+                    {members.map((m) => (
+                      <div
+                        key={m.id}
+                        className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="space-y-1 flex-1">
+                          <div className="font-bold text-slate-900">
+                            {m.name} <span className="text-[11px] font-normal text-slate-500">({m.jobType})</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[11px]">
+                            <span className="text-slate-500">担当現場:</span>
+                            <input
+                              type="text"
+                              value={m.assignedSite}
+                              placeholder="未指定（全現場）"
+                              onChange={(e) => handleUpdateMemberSite(m.id, e.target.value)}
+                              className="px-2 py-0.5 border border-slate-300 rounded bg-white text-xs flex-1"
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMember(m.id, m.name)}
+                          className="text-xs text-red-600 hover:bg-red-50 font-bold px-2 py-1 rounded flex items-center gap-1 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> 削除
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
 
             {/* 現場マスター管理（複数登録・完了した現場の削除） */}
@@ -3036,6 +3441,47 @@ export default function KyNippoApp() {
           })}
         </div>
       </nav>
+
+      {showPinModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleUnlockManagerMode}
+            className="bg-white w-full max-w-xs rounded-2xl p-4 space-y-3 shadow-xl"
+          >
+            <h3 className="text-sm font-bold text-slate-900">責任者モード解除（PIN入力）</h3>
+            <p className="text-[11px] text-slate-500">
+              法人請求単価・請求集計・メンバー管理を開くにはPINを入力してください。
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              placeholder="PIN（初期: 1234）"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono text-center"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPinModal(false);
+                  setPinInput("");
+                }}
+                className="flex-1 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-lg"
+              >
+                キャンセル
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2 bg-emerald-600 text-white text-xs font-bold rounded-lg"
+              >
+                解除する
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {showCopyModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-3">

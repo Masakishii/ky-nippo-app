@@ -21,6 +21,9 @@ model User {
   records        KyRecord[]
   templates      KyTemplate[]
   sites     Site[]
+  managerPin String   @default("1234")
+  members    Member[]
+  sites      Site[]
 }
 
 model KyRecord {
@@ -46,7 +49,13 @@ model KyRecord {
   carFee           Int      @default(0)
   trainFee         Int      @default(0)
   highwayFee       Int      @default(0)
-  parkingFee       Int      @default(0)
+  parkingFee     Int      @default(0)
+  allowanceTotal Int      @default(0)
+  gasAmountLiters Float   @default(0)
+  gasUnitPrice   Int      @default(0)
+  materialFee    Int      @default(0)
+  leaseFee       Int      @default(0)
+  otherExpense   Int      @default(0)
   signatureDataUrl String?
   signedAt         String?
   createdAt        DateTime @default(now())
@@ -80,4 +89,18 @@ model Site {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+
+model Member {
+  id           String   @id @default(cuid())
+  userId       String
+  name         String
+  jobType      String   @default("土工")
+  assignedSite String   @default("")
+  dailyWage    Int      @default(0)
+  allowance    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
