@@ -380,7 +380,7 @@ export default function KyNippoApp() {
   const [personalHeldAmount, setPersonalHeldAmount] = useState<number>(16000);
   const [payoutRounding1000, setPayoutRounding1000] = useState<boolean>(true);
   const [payoutMethodMap, setPayoutMethodMap] = useState<Record<string, "現金渡し" | "振込受領" | "そのほか受領">>({});
-  const [payoutTypeMap, setPayoutTypeMap] = useState<Record<string, "日払い" | "週払い" | "清算額">>({});
+  const [payoutTypeMap, setPayoutTypeMap] = useState<Record<string, "日払い" | "週払い" | "日払＋週払" | "清算額">>({});
   const [payoutAmountMap, setPayoutAmountMap] = useState<Record<string, number>>({});
   const [payoutCheckedMap, setPayoutCheckedMap] = useState<Record<string, boolean>>({});
   const [payoutSheetTab, setPayoutSheetTab] = useState<"daily" | "weekly_settlement">("weekly_settlement");
@@ -3583,7 +3583,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           r.workDate === dailyPayoutDate &&
                           (r.workersList.some((w) => w.name === personName) || r.workerName === personName)
                       )
-                    : savedType === "週払い"
+                    : (savedType === "週払い" || savedType === "日払＋週払")
                     ? records.filter(
                         (r) =>
                           r.workDate >= weeklyRange.startStr &&
@@ -3630,7 +3630,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 const defaultPayout =
                   payoutSheetTab === "daily"
                     ? Math.floor(rawNet / 1000) * 1000
-                    : savedType === "週払い"
+                    : (savedType === "週払い" || savedType === "日払＋週払")
                     ? Math.floor(rawNet / 5000) * 5000
                     : payoutRounding1000
                     ? Math.floor(rawNet / 1000) * 1000
@@ -3659,14 +3659,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   received,
                   shiftCount: targetRecs.length,
                   isExtra: false,
-                  note: savedType === "日払い" && payoutSheetTab === "weekly_settlement" ? "日払い者の手当清算分" : "",
+                  note: savedType === "日払い" && payoutSheetTab === "weekly_settlement" ? "日払い者の手当清算分" : savedType === "日払＋週払" ? "日払い・週払い併用" : "",
                 };
               });
 
               // タブに応じた基本表示（日払い表は日払い設定者＋当日稼働者、週払/清算表は全員）
               const filteredBase =
                 payoutSheetTab === "daily"
-                  ? baseItems.filter((it) => it.savedType === "日払い" || it.shiftCount > 0)
+                  ? baseItems.filter((it) => it.savedType === "日払い" || it.savedType === "日払＋週払" || it.shiftCount > 0)
                   : baseItems;
 
               const currentExtras = extraPayouts.filter((ex) => ex.sheet === payoutSheetTab);
@@ -3909,13 +3909,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                 onChange={(e) =>
                                   setPayoutTypeMap({
                                     ...payoutTypeMap,
-                                    [item.name]: e.target.value as "日払い" | "週払い" | "清算額",
+                                    [item.name]: e.target.value as "日払い" | "週払い" | "日払＋週払" | "清算額",
                                   })
                                 }
                                 className="px-1.5 py-1 border border-slate-300 rounded bg-white text-[11px] font-bold"
                               >
                                 <option value="日払い">日払い</option>
                                 <option value="週払い">週払い</option>
+                                <option value="日払＋週払">日払＋週払</option>
                                 <option value="清算額">月払/清算</option>
                               </select>
                             </td>
