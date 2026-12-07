@@ -685,6 +685,28 @@ export default function KyNippoApp() {
   const [bootLoading, setBootLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [printOrientation, setPrintOrientation] = useState<"portrait" | "landscape">("portrait");
+
+  useEffect(() => {
+    try {
+      const savedOrient = localStorage.getItem("ky_nippo_print_orientation");
+      if (savedOrient === "landscape" || savedOrient === "portrait") {
+        setPrintOrientation(savedOrient);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleChangePrintOrientation = (orient: "portrait" | "landscape") => {
+    setPrintOrientation(orient);
+    try {
+      localStorage.setItem("ky_nippo_print_orientation", orient);
+    } catch {
+      // ignore
+    }
+    showToast(orient === "landscape" ? "印刷・PDF出力を「A4横」に設定しました" : "印刷・PDF出力を「A4縦」に設定しました");
+  };
 
   // ステップA：組織・アカウント種別・権限・会社ごとの現場管理
   const [orgInfo, setOrgInfo] = useState<OrgInfo | null>(null);
