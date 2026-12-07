@@ -745,11 +745,7 @@ export default function KyNippoApp() {
     }
   };
 
-  useEffect(() => {
-    if (orgInfo?.id) {
-      fetchCustomTemplates(orgInfo.id);
-    }
-  }, [orgInfo?.id]);
+
 
   const handleToggleCrColumn = (key: string) => {
     setCrColumns((prev) =>
@@ -849,6 +845,12 @@ export default function KyNippoApp() {
 
   // ステップA：組織・アカウント種別・権限・会社ごとの現場管理
   const [orgInfo, setOrgInfo] = useState<OrgInfo | null>(null);
+
+  useEffect(() => {
+    if (orgInfo?.id) {
+      fetchCustomTemplates(orgInfo.id);
+    }
+  }, [orgInfo?.id]);
   const [orgMembers, setOrgMembers] = useState<OrgMemberItem[]>([]);
   const [orgSites, setOrgSites] = useState<OrgSiteItem[]>([]);
 
