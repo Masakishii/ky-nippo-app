@@ -35,6 +35,13 @@ interface BoardCard {
   sortOrder: number;
 }
 
+interface KyRecordSummary {
+  id: string;
+  workDate: string;
+  siteName: string;
+  shiftType?: string;
+}
+
 interface BoardResource {
   id: string;
   laneId: string;
@@ -77,6 +84,8 @@ export default function AssignmentBoardPage() {
   const [cards, setCards] = useState<BoardCard[]>([]);
   const [resources, setResources] = useState<BoardResource[]>([]);
   const [branches, setBranches] = useState<OrgBranch[]>([]);
+  const [kyRecords, setKyRecords] = useState<KyRecordSummary[]>([]);
+  const [creatingKyLaneId, setCreatingKyLaneId] = useState<string | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState<string>("ALL");
 
   const [loading, setLoading] = useState(true);
@@ -125,7 +134,14 @@ export default function AssignmentBoardPage() {
   const fetchBoard = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/board");
+      const [res, recRes] = await Promise.all([
+        fetch("/api/board"),
+        fetch("/api/records"),
+      ]);
+      if (recRes.ok) {
+        const recData = await recRes.json();
+        if (Array.isArray(recData)) setKyRecords(recData);
+      }
       if (res.ok) {
         const data = await res.json();
         setLanes(data.lanes || []);
@@ -233,6 +249,78 @@ export default function AssignmentBoardPage() {
       setResources((prev) => prev.filter((r) => r.id !== id));
       if (selectedResource?.id === id) setSelectedResource(null);
       showToast("札を削除しました");
+    }
+  };
+
+  
+  // 配置盤の現場レーンからKY・日報を自動生成
+  const handleCreateKyFromLane = async (lane: BoardLane, laneCards: BoardCard[]) => {
+    if (laneCards.length === 0) {
+      showToast("この現場に作業員が配置されていません");
+      return;
+    }
+    setCreatingKyLaneId(lane.id);
+    try {
+      const leader =
+        laneCards.find((c) => c.roleLabel === "職長") ||
+        laneCards.find((c) => c.roleLabel === "サブリーダー") ||
+        laneCards[0];
+
+      const shiftType = (lane.shiftBadge || "").includes("夜") ? "night" : "day";
+      const workersList = laneCards.map((c) => ({
+        name: c.name,
+        overtimeHours: 0,
+        dailyPay: 0,
+        role: c.roleLabel || "作業員",
+      }));
+
+      const payload = {
+        workDate: boardDate,
+        siteName: lane.title,
+        customerName: "",
+        shiftType,
+        workerName: leader.name,
+        workersList,
+        details: [
+          {
+            workContent: lane.subInfo || "配置盤より自動作成（作業内容を入力してください）",
+          },
+        ],
+        kyHazards: "配置盤より自動作成（本日の危険ポイント・対策を入力してください）",
+        memo: `配置盤(${boardDate})から自動作成：配置${laneCards.length}名`,
+      };
+
+      const res = await fetch("/api/records", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.status === 401) {
+        showToast("KY作成にはログインが必要です（トップ画面からログインしてください）");
+        return;
+      }
+
+      if (res.ok) {
+        const created = await res.json();
+        setKyRecords((prev) => [
+          {
+            id: created.id || String(Date.now()),
+            workDate: boardDate,
+            siteName: lane.title,
+            shiftType,
+          },
+          ...prev,
+        ]);
+        showToast(`「${lane.title}」のKY・日報(${laneCards.length}名)を作成しました！`);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || "KY・日報の作成に失敗しました");
+      }
+    } catch {
+      showToast("通信エラーが発生しました");
+    } finally {
+      setCreatingKyLaneId(null);
     }
   };
 
@@ -353,6 +441,10 @@ export default function AssignmentBoardPage() {
     return lt === "standby" || lt === "helper";
   }).length;
   const offCount = cards.filter((c) => lanes.find((l) => l.id === c.laneId)?.laneType === "off").length;
+  const siteLanes = visibleLanes.filter((l) => l.laneType === "site");
+  const kySubmittedSiteCount = siteLanes.filter((l) =>
+    kyRecords.some((r) => r.workDate === boardDate && r.siteName === l.title)
+  ).length;
 
   // 自動警告チェック（定員超過・人員不足・資格不足・車両整備）
   const warnings: { level: "error" | "warn"; text: string }[] = [];
@@ -500,6 +592,9 @@ export default function AssignmentBoardPage() {
         <span className="px-2.5 py-1 bg-blue-50 border border-blue-300 text-blue-900 rounded-lg">現場配置：{siteAssignedCount}名</span>
         <span className="px-2.5 py-1 bg-amber-50 border border-amber-300 text-amber-900 rounded-lg">待機・応援：{standbyCount}名</span>
         <span className="px-2.5 py-1 bg-slate-200 border border-slate-300 text-slate-800 rounded-lg">管理・休み：{offCount}名</span>
+        <span className="px-2.5 py-1 bg-teal-50 border border-teal-300 text-teal-900 rounded-lg">
+          📋 本日KY提出済：{kySubmittedSiteCount} / {siteLanes.length}現場
+        </span>
         {warnings.length > 0 ? (
           <span className="px-2.5 py-1 bg-rose-600 text-white rounded-lg animate-pulse">
             🚨 配置警告：{warnings.length}件
@@ -523,6 +618,9 @@ export default function AssignmentBoardPage() {
               const allLaneCards = cards.filter((c) => c.laneId === lane.id);
               const laneResources = resources.filter((r) => r.laneId === lane.id);
               const isShort = lane.laneType === "site" && lane.requiredCnt > 0 && allLaneCards.length < lane.requiredCnt;
+              const isKySubmitted =
+                lane.laneType === "site" &&
+                kyRecords.some((r) => r.workDate === boardDate && r.siteName === lane.title);
 
               const vehicles = laneResources.filter((r) => r.resourceType === "vehicle" && r.capacity > 0);
               const hasTrain = laneResources.some((r) => r.resourceType === "train");
@@ -589,6 +687,38 @@ export default function AssignmentBoardPage() {
                       )}
                       {lane.subInfo && (
                         <div className="mt-1.5 text-[10px] opacity-85">{lane.subInfo}</div>
+                      )}
+                      {lane.laneType === "site" && (
+                        <div className="mt-2 pt-1.5 border-t border-white/20 print:border-slate-300 space-y-1.5">
+                          <div className="flex items-center justify-between gap-1">
+                            {isKySubmitted ? (
+                              <span className="px-1.5 py-0.5 bg-emerald-500 text-white text-[10px] font-extrabold rounded">
+                                ✅ 本日KY済
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 bg-amber-400 text-slate-950 text-[10px] font-extrabold rounded">
+                                ⚠️ KY未提出
+                              </span>
+                            )}
+                            {isKySubmitted && (
+                              <a href="/" className="no-print text-[10px] underline text-sky-300 hover:text-white font-bold">
+                                確認→
+                              </a>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={creatingKyLaneId === lane.id}
+                            onClick={() => handleCreateKyFromLane(lane, allLaneCards)}
+                            className="no-print w-full py-1.5 px-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-[10px] font-extrabold rounded-lg shadow-sm"
+                          >
+                            {creatingKyLaneId === lane.id
+                              ? "作成中..."
+                              : isKySubmitted
+                              ? "＋ 追加でKY・日報作成"
+                              : "📋 この配置でKY作成"}
+                          </button>
+                        </div>
                       )}
                     </div>
 
