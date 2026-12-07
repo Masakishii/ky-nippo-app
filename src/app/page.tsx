@@ -3410,6 +3410,12 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   🗂️ 縦札配置盤
                 </a>
+                <a
+                  href="/register"
+                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100"
+                >
+                  ➕ 新規法人・個人登録
+                </a>
                 {isManagerMode && (
                   <button
                     type="button"
