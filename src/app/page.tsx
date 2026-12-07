@@ -3425,7 +3425,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   );
                   const r = String(myMember?.role || "").toLowerCase();
                   const isAdminOrForeman =
-                    appMode === "manager" ||
+                    isManagerMode ||
                     r === "master_admin" ||
                     r === "admin" ||
                     r === "foreman" ||
@@ -3437,7 +3437,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       href="/board"
                       className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
                     >
-                      🗂️ {appMode === "manager" ? "縦札配置盤(全社)" : "縦札配置盤(自現場)"}
+                      🗂️ {isManagerMode ? "縦札配置盤(全社)" : "縦札配置盤(自現場)"}
                     </a>
                   );
                 })()}
