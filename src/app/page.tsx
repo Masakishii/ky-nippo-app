@@ -542,6 +542,8 @@ export default function KyNippoApp() {
     }
   };
 
+
+
   const [bootLoading, setBootLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
