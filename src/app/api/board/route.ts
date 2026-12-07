@@ -48,7 +48,16 @@ export async function GET() {
       });
     }
 
-    return NextResponse.json({ lanes, cards });
+    let branches = await (prisma as any).orgBranch.findMany({
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+    if (branches.length === 0) {
+      const hq = await (prisma as any).orgBranch.create({
+        data: { organizationId: "default", name: "本社", branchType: "hq", sortOrder: 1 },
+      });
+      branches = [hq];
+    }
+    return NextResponse.json({ lanes, cards, branches });
   } catch (err) {
     console.error("GET /api/board error:", err);
     return NextResponse.json({ error: "配置盤データの取得に失敗しました" }, { status: 500 });
@@ -61,6 +70,7 @@ export async function POST(req: Request) {
     if (body.type === "lane") {
       const created = await (prisma as any).boardLane.create({
         data: {
+          branchId: String(body.branchId || ""),
           title: String(body.title || "新規現場").trim(),
           laneType: String(body.laneType || "site"),
           subInfo: String(body.subInfo || "").trim(),

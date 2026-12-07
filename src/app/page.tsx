@@ -129,6 +129,13 @@ interface CustomReportTemplateItem {
   customFieldsJson: string;
 }
 
+interface OrgBranchItem {
+  id: string;
+  organizationId: string;
+  name: string;
+  branchType: "hq" | "branch" | "office";
+}
+
 interface OrgInfo {
   id: string;
   ownerUserId: string;
@@ -853,6 +860,9 @@ export default function KyNippoApp() {
   }, [orgInfo?.id]);
   const [orgMembers, setOrgMembers] = useState<OrgMemberItem[]>([]);
   const [orgSites, setOrgSites] = useState<OrgSiteItem[]>([]);
+  const [orgBranches, setOrgBranches] = useState<OrgBranchItem[]>([]);
+  const [newBranchName, setNewBranchName] = useState<string>("");
+  const [newBranchType, setNewBranchType] = useState<"hq" | "branch" | "office">("office");
 
   const [editingOrgMemberId, setEditingOrgMemberId] = useState<string | null>(null);
   const [omName, setOmName] = useState<string>("");
@@ -883,12 +893,14 @@ export default function KyNippoApp() {
       if (!res.ok) return;
       const org: OrgInfo = await res.json();
       setOrgInfo(org);
-      const [mRes, sRes] = await Promise.all([
+      const [mRes, sRes, bRes] = await Promise.all([
         fetch(`/api/org/members?organizationId=${encodeURIComponent(org.id)}`),
         fetch(`/api/org/sites?organizationId=${encodeURIComponent(org.id)}`),
+        fetch(`/api/org/branches?organizationId=${encodeURIComponent(org.id)}`),
       ]);
       if (mRes.ok) setOrgMembers(await mRes.json());
       if (sRes.ok) setOrgSites(await sRes.json());
+      if (bRes.ok) setOrgBranches(await bRes.json());
     } catch {
       // ignore
     }
@@ -1014,6 +1026,37 @@ export default function KyNippoApp() {
       setOsUniformWage(0);
       setOsMemo("");
       showToast("会社共通の現場マスターに登録しました");
+    }
+  };
+
+  const handleAddOrgBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!orgInfo || !newBranchName.trim()) {
+      showToast("拠点名（例：市川営業所）を入力してください");
+      return;
+    }
+    const res = await fetch("/api/org/branches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        organizationId: orgInfo.id,
+        name: newBranchName.trim(),
+        branchType: newBranchType,
+      }),
+    });
+    if (res.ok) {
+      const created: OrgBranchItem = await res.json();
+      setOrgBranches((prev) => [...prev, created]);
+      setNewBranchName("");
+      showToast(`拠点「${created.name}」を追加しました`);
+    }
+  };
+
+  const handleDeleteOrgBranch = async (id: string) => {
+    const res = await fetch(`/api/org/branches?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) {
+      setOrgBranches((prev) => prev.filter((b) => b.id !== id));
+      showToast("拠点を削除しました");
     }
   };
 

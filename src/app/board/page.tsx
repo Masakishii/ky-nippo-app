@@ -2,7 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 
+interface OrgBranch {
+  id: string;
+  name: string;
+  branchType: "hq" | "branch" | "office";
+}
+
 interface BoardLane {
+  branchId?: string;
   id: string;
   title: string;
   laneType: "site" | "standby" | "helper" | "off";
@@ -47,6 +54,9 @@ const ROLE_BADGE: Record<string, string> = {
 
 export default function AssignmentBoardPage() {
   const [lanes, setLanes] = useState<BoardLane[]>([]);
+  const [branches, setBranches] = useState<OrgBranch[]>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>("ALL");
+  const [newLaneBranchId, setNewLaneBranchId] = useState<string>("");
   const [cards, setCards] = useState<BoardCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [boardDate, setBoardDate] = useState<string>(new Date().toISOString().slice(0, 10));
@@ -87,6 +97,7 @@ export default function AssignmentBoardPage() {
         const data = await res.json();
         setLanes(data.lanes || []);
         setCards(data.cards || []);
+        setBranches(data.branches || []);
         if (data.lanes?.length > 0 && !newCardLaneId) {
           setNewCardLaneId(data.lanes[0].id);
         }
@@ -158,6 +169,7 @@ export default function AssignmentBoardPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         type: "lane",
+        branchId: newLaneBranchId || (selectedBranchId !== "ALL" ? selectedBranchId : ""),
         title: newLaneTitle.trim(),
         laneType: "site",
         subInfo: newLaneSub.trim(),
@@ -220,6 +232,15 @@ export default function AssignmentBoardPage() {
     );
   });
 
+  const visibleLanes = lanes.filter((l) => {
+    if (selectedBranchId === "ALL") return true;
+    return l.branchId === selectedBranchId || !l.branchId;
+  });
+  const selectedBranchName =
+    selectedBranchId === "ALL"
+      ? "全社"
+      : branches.find((b) => b.id === selectedBranchId)?.name || "全社";
+
   const siteAssignedCount = cards.filter((c) => {
     const lane = lanes.find((l) => l.id === c.laneId);
     return lane?.laneType === "site";
@@ -266,6 +287,18 @@ export default function AssignmentBoardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              value={selectedBranchId}
+              onChange={(e) => setSelectedBranchId(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg bg-indigo-900 border border-indigo-600 text-white font-bold"
+            >
+              <option value="ALL">🏢 全社（全拠点）</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  🏬 {b.name}
+                </option>
+              ))}
+            </select>
             <input
               type="date"
               value={boardDate}
@@ -307,7 +340,7 @@ export default function AssignmentBoardPage() {
       {/* 印刷時専用ヘッダー（A3横「全社配置一覧盤」） */}
       <div className="hidden print:flex items-end justify-between border-b-2 border-slate-900 pb-1.5 mb-2">
         <div className="flex items-baseline gap-3">
-          <h1 className="text-xl font-extrabold tracking-widest">全社配置一覧盤</h1>
+          <h1 className="text-xl font-extrabold tracking-widest">{selectedBranchName} 配置一覧盤</h1>
           <span className="text-sm font-bold font-mono">{boardDate}</span>
           <span className="text-xs font-bold">
             全 {cards.length} 名（現場配置 {siteAssignedCount} ・ 待機/応援 {standbyCount} ・ 管理/休み {offCount}）
@@ -346,7 +379,7 @@ export default function AssignmentBoardPage() {
               配置盤を読み込み中...
             </div>
           ) : (
-            lanes.map((lane) => {
+            visibleLanes.map((lane) => {
               const laneCards = filteredCards.filter((c) => c.laneId === lane.id);
               const isShort = lane.laneType === "site" && lane.requiredCnt > 0 && laneCards.length < lane.requiredCnt;
 
@@ -630,6 +663,16 @@ export default function AssignmentBoardPage() {
         <div className="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={handleCreateLane} className="bg-white rounded-2xl p-5 w-full max-w-md space-y-3 shadow-xl text-xs">
             <h3 className="text-sm font-extrabold">＋ 現場レーンを追加</h3>
+            <select
+              value={newLaneBranchId || (selectedBranchId !== "ALL" ? selectedBranchId : "")}
+              onChange={(e) => setNewLaneBranchId(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-bold"
+            >
+              <option value="">所属拠点（全社共通 / 未指定）</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>🏬 {b.name}</option>
+              ))}
+            </select>
             <input type="text" required placeholder="現場名（例：印西 舗装工事）" value={newLaneTitle} onChange={(e) => setNewLaneTitle(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold" />
             <input type="text" placeholder="車両・電車・備考（例：車両 千葉3344 定員6）" value={newLaneSub} onChange={(e) => setNewLaneSub(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
             <div className="grid grid-cols-2 gap-2">
