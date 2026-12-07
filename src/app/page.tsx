@@ -908,7 +908,7 @@ export default function KyNippoApp() {
 
   useEffect(() => {
     if (currentUser?.id) {
-      loadOrganizationData(currentUser.id, currentUser.companyName || "株式会社バイセップス");
+      loadOrganizationData(currentUser.id, currentUser.companyName || "株式会社第一管理");
     }
   }, [currentUser?.id]);
 
@@ -4735,7 +4735,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <div className="border-b-2 border-slate-800 pb-2 flex items-start justify-between gap-2 flex-wrap">
                     <div>
                       <span className="text-[10px] font-bold bg-slate-800 text-white px-2 py-0.5 rounded">
-                        {payoutSheetTab === "daily" ? "日払い受領管理表" : "週払い・清算受領管理表（株式会社バイセップス基準）"}
+                        {payoutSheetTab === "daily" ? "日払い受領管理表" : "週払い・清算受領管理表（株式会社第一管理基準）"}
                       </span>
                       <h2 className="text-lg font-bold tracking-wider mt-1">
                         {payoutSheetTab === "daily"

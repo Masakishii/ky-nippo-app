@@ -160,7 +160,7 @@ export default function RegisterPage() {
                 <input
                   type="text"
                   required
-                  placeholder={accountType === "corporate" ? "例：株式会社バイセップス" : "例：山田解体工業"}
+                  placeholder={accountType === "corporate" ? "例：株式会社第一管理" : "例：山田解体工業"}
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold"

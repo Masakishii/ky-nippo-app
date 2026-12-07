@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const ownerUserId = searchParams.get("ownerUserId") || "default";
-    const companyName = searchParams.get("companyName") || "株式会社バイセップス";
+    const companyName = searchParams.get("companyName") || "株式会社第一管理";
 
     let org = await (prisma as any).organization.findFirst({
       where: { ownerUserId },
