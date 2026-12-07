@@ -1920,6 +1920,19 @@ const handleSaveRecord = async (e: React.FormEvent) => {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans text-slate-800">
         <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-center space-y-1.5">
+            <div className="text-xs font-extrabold text-emerald-900">
+              🏢 法人・自営業者（営業所・複数名管理）の方はこちら
+            </div>
+            <a
+              href="/register"
+              className="block w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold rounded-xl shadow-sm"
+            >
+              ➕ 法人・自営業者／個人の新規登録はこちら
+            </a>
+          </div>
+
           <div className="bg-emerald-600 text-white p-6 text-center">
             <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-white/20 mb-3">
               <ClipboardCheck className="w-7 h-7" />
