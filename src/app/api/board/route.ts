@@ -1,8 +1,76 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
+
+
+async function resolveBoardAccess() {
+  const session = await getSessionUser();
+  if (!session) {
+    return { role: "guest" as const, userName: "", email: "" };
+  }
+
+  const user = await (prisma as any).user.findUnique({
+    where: { id: session.userId },
+  });
+  const userName = String(user?.name || "").trim();
+  const email = String(session.email || "").trim().toLowerCase();
+
+  // 1. 組織オーナーは管理者
+  const ownedOrg = await (prisma as any).organization.findFirst({
+    where: { ownerUserId: session.userId },
+  });
+  if (ownedOrg) {
+    return { role: "admin" as const, userName, email };
+  }
+
+  // 2. OrgMember のロールを確認
+  const member = await (prisma as any).orgMember.findFirst({
+    where: {
+      OR: [
+        ...(email ? [{ loginId: email }] : []),
+        ...(userName ? [{ name: userName }] : []),
+      ],
+    },
+  });
+
+  if (member) {
+    const r = String(member.role || "").toLowerCase();
+    if (r === "master_admin" || r === "admin" || r === "manager") {
+      return { role: "admin" as const, userName: member.name || userName, email };
+    }
+    if (r === "foreman" || r === "leader" || r === "sub_leader" || r.includes("職長")) {
+      return { role: "foreman" as const, userName: member.name || userName, email };
+    }
+    return { role: "worker" as const, userName: member.name || userName, email };
+  }
+
+  // 3. 配置盤の個人札に「職長」として登録されている場合は職長扱い
+  if (userName) {
+    const foremanCard = await (prisma as any).boardCard.findFirst({
+      where: { name: userName, roleLabel: "職長" },
+    });
+    if (foremanCard) {
+      return { role: "foreman" as const, userName, email };
+    }
+  }
+
+  // 組織未作成の初期ログインユーザーは管理者扱い、それ以外は作業員
+  const orgCount = await (prisma as any).organization.count();
+  if (orgCount === 0) {
+    return { role: "admin" as const, userName, email };
+  }
+  return { role: "worker" as const, userName, email };
+}
 
 export async function GET() {
   try {
+    const access = await resolveBoardAccess();
+    if (access.role === "guest") {
+      return NextResponse.json({ error: "ログインが必要です", accessRole: "guest" }, { status: 401 });
+    }
+    if (access.role === "worker") {
+      return NextResponse.json({ error: "作業員アカウントは配置盤を閲覧できません", accessRole: "worker" }, { status: 403 });
+    }
     let lanes = await (prisma as any).boardLane.findMany({
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
@@ -56,7 +124,25 @@ export async function GET() {
       branches = [hq];
     }
 
-    return NextResponse.json({ lanes, cards, resources, branches });
+    if (access.role === "foreman") {
+      const myLaneIds = new Set(
+        cards
+          .filter((c: any) => access.userName && String(c.name || "").replace(/\s+/g, "") === access.userName.replace(/\s+/g, ""))
+          .map((c: any) => c.laneId)
+      );
+      lanes = lanes.filter((l: any) => myLaneIds.has(l.id));
+      cards = cards.filter((c: any) => myLaneIds.has(c.laneId));
+      resources = resources.filter((r: any) => myLaneIds.has(r.laneId));
+    }
+
+    return NextResponse.json({
+      lanes,
+      cards,
+      resources,
+      branches,
+      accessRole: access.role,
+      currentUserName: access.userName,
+    });
   } catch (err) {
     console.error("GET /api/board error:", err);
     return NextResponse.json({ error: "配置盤データの取得に失敗しました" }, { status: 500 });
@@ -65,6 +151,10 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const access = await resolveBoardAccess();
+    if (access.role !== "admin" && access.role !== "foreman") {
+      return NextResponse.json({ error: "操作権限がありません" }, { status: 403 });
+    }
     const body = await req.json();
     if (body.type === "lane") {
       const created = await (prisma as any).boardLane.create({
@@ -122,6 +212,10 @@ export async function POST(req: Request) {
 
 export async function PUT(req: Request) {
   try {
+    const access = await resolveBoardAccess();
+    if (access.role !== "admin" && access.role !== "foreman") {
+      return NextResponse.json({ error: "操作権限がありません" }, { status: 403 });
+    }
     const body = await req.json();
     if (body.type === "lane") {
       const updated = await (prisma as any).boardLane.update({
@@ -178,6 +272,10 @@ export async function PUT(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const access = await resolveBoardAccess();
+    if (access.role !== "admin" && access.role !== "foreman") {
+      return NextResponse.json({ error: "操作権限がありません" }, { status: 403 });
+    }
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type") || "card";
     const id = searchParams.get("id");

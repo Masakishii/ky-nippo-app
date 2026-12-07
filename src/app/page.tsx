@@ -3417,12 +3417,30 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   📊 カスタム帳票
                 </button>
-                <a
-                  href="/board"
-                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
-                >
-                  🗂️ 縦札配置盤
-                </a>
+                {(() => {
+                  const myMember = orgMembers.find(
+                    (m) =>
+                      (currentUser?.email && m.loginId?.toLowerCase() === currentUser.email.toLowerCase()) ||
+                      (currentUser?.name && m.name === currentUser.name)
+                  );
+                  const r = String(myMember?.role || "").toLowerCase();
+                  const isAdminOrForeman =
+                    appMode === "manager" ||
+                    r === "master_admin" ||
+                    r === "admin" ||
+                    r === "foreman" ||
+                    r === "leader" ||
+                    r.includes("職長");
+                  if (!isAdminOrForeman) return null;
+                  return (
+                    <a
+                      href="/board"
+                      className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
+                    >
+                      🗂️ {appMode === "manager" ? "縦札配置盤(全社)" : "縦札配置盤(自現場)"}
+                    </a>
+                  );
+                })()}
                 <a
                   href="/register"
                   className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100"

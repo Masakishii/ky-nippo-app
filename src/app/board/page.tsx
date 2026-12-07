@@ -89,6 +89,8 @@ export default function AssignmentBoardPage() {
   const [selectedBranchId, setSelectedBranchId] = useState<string>("ALL");
 
   const [loading, setLoading] = useState(true);
+  const [accessRole, setAccessRole] = useState<"admin" | "foreman" | "worker" | "guest">("admin");
+  const [accessError, setAccessError] = useState<string>("");
   const [boardDate, setBoardDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCard, setSelectedCard] = useState<BoardCard | null>(null);
@@ -142,8 +144,15 @@ export default function AssignmentBoardPage() {
         const recData = await recRes.json();
         if (Array.isArray(recData)) setKyRecords(recData);
       }
+      if (res.status === 401 || res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        setAccessRole(errData.accessRole || (res.status === 401 ? "guest" : "worker"));
+        setAccessError(errData.error || "配置盤の閲覧権限がありません");
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
+        if (data.accessRole) setAccessRole(data.accessRole);
         setLanes(data.lanes || []);
         setCards(data.cards || []);
         setResources(data.resources || []);
@@ -500,6 +509,26 @@ export default function AssignmentBoardPage() {
     });
   });
 
+  if (!loading && (accessRole === "worker" || accessRole === "guest")) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl border border-rose-200 shadow-md p-6 max-w-md w-full text-center space-y-4">
+          <div className="text-3xl">⛔</div>
+          <h1 className="text-base font-extrabold text-slate-900">配置盤へのアクセス権限がありません</h1>
+          <p className="text-xs text-slate-600">
+            {accessError || "配置盤は管理者（全現場）および職長（担当現場のみ）が閲覧できます。作業員アカウントからはアクセスできません。"}
+          </p>
+          <a
+            href="/"
+            className="inline-block w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl"
+          >
+            ← KY記録表・日報へ戻る
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <style>{`
@@ -529,6 +558,11 @@ export default function AssignmentBoardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            {accessRole === "foreman" ? (
+              <span className="px-2.5 py-1.5 rounded-lg bg-orange-600 text-white font-bold">
+                👷 職長モード（担当現場のみ）
+              </span>
+            ) : (
             <select
               value={selectedBranchId}
               onChange={(e) => setSelectedBranchId(e.target.value)}
@@ -539,6 +573,7 @@ export default function AssignmentBoardPage() {
                 <option key={b.id} value={b.id}>🏬 {b.name}</option>
               ))}
             </select>
+            )}
             <input
               type="date"
               value={boardDate}
@@ -552,9 +587,11 @@ export default function AssignmentBoardPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder:text-slate-400 w-44"
             />
-            <button type="button" onClick={() => setShowAddLane(true)} className="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 rounded-lg font-bold">
-              ＋ 現場
-            </button>
+            {accessRole === "admin" && (
+              <button type="button" onClick={() => setShowAddLane(true)} className="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 rounded-lg font-bold">
+                ＋ 現場
+              </button>
+            )}
             <button type="button" onClick={() => setShowAddRes(true)} className="px-2.5 py-1.5 bg-cyan-600 hover:bg-cyan-500 rounded-lg font-bold">
               ＋ 車両/重機/電車
             </button>
