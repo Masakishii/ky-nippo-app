@@ -393,11 +393,7 @@ export default function KyNippoApp() {
     }
   };
 
-  useEffect(() => {
-    if (currentUser?.id) {
-      fetchLedgerEntries(currentUser.id);
-    }
-  }, [currentUser?.id]);
+
 
   const handleAddLedgerEntry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -645,6 +641,12 @@ export default function KyNippoApp() {
   const [bootLoading, setBootLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    if (currentUser?.id) {
+      fetchLedgerEntries(currentUser.id);
+    }
+  }, [currentUser?.id]);
 
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [emailInput, setEmailInput] = useState("");
