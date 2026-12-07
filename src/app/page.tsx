@@ -109,6 +109,17 @@ interface CardWithdrawRequest {
   loggedToCashbook?: boolean;
 }
 
+interface LedgerEntry {
+  id: string;
+  userId: string;
+  memberName: string;
+  category: "deposit" | "debt";
+  txType: "in" | "out";
+  amount: number;
+  txDate: string;
+  memo: string;
+}
+
 interface PersonalCashItem {
   id: string;
   date: string;
@@ -359,6 +370,74 @@ export default function KyNippoApp() {
   const [needsMonthlyBackup, setNeedsMonthlyBackup] = useState<boolean>(false);
   const [backupTargetMonth, setBackupTargetMonth] = useState<string>("");
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+
+  // 第2弾：預り金・債務残高台帳（SQLite保存・責任者モード限定）
+  const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
+  const [ledgerMember, setLedgerMember] = useState<string>("");
+  const [ledgerCategory, setLedgerCategory] = useState<"deposit" | "debt">("deposit");
+  const [ledgerTxType, setLedgerTxType] = useState<"in" | "out">("in");
+  const [ledgerAmount, setLedgerAmount] = useState<number>(0);
+  const [ledgerDate, setLedgerDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [ledgerMemo, setLedgerMemo] = useState<string>("");
+
+  const fetchLedgerEntries = async (uid?: string) => {
+    try {
+      const q = uid ? `?userId=${encodeURIComponent(uid)}` : "";
+      const res = await fetch(`/api/ledger${q}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) setLedgerEntries(data);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser?.id) {
+      fetchLedgerEntries(currentUser.id);
+    }
+  }, [currentUser?.id]);
+
+  const handleAddLedgerEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetName = ledgerMember || members[0]?.name || currentUser?.name || "";
+    if (!targetName || !ledgerAmount || ledgerAmount <= 0) {
+      showToast("対象者と金額を入力してください");
+      return;
+    }
+    const res = await fetch("/api/ledger", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: currentUser?.id || "default",
+        memberName: targetName,
+        category: ledgerCategory,
+        txType: ledgerTxType,
+        amount: Number(ledgerAmount),
+        txDate: ledgerDate,
+        memo: ledgerMemo.trim(),
+      }),
+    });
+    if (res.ok) {
+      const created = await res.json();
+      setLedgerEntries((prev) => [created, ...prev]);
+      setLedgerAmount(0);
+      setLedgerMemo("");
+      showToast("預り金・債務台帳に記録しました");
+    } else {
+      showToast("台帳の記録に失敗しました");
+    }
+  };
+
+  const handleDeleteLedgerEntry = async (id: string) => {
+    const res = await fetch(`/api/ledger?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) {
+      setLedgerEntries((prev) => prev.filter((x) => x.id !== id));
+      showToast("台帳から削除しました");
+    }
+  };
+
 
   const handleStartEditRecord = (rec: KyRecord) => {
     setEditingRecordId(rec.id);
@@ -692,7 +771,7 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
-    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ky_single" | "team" | "monthly"
+    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
@@ -2877,6 +2956,19 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 {isManagerMode && (
                   <button
                     type="button"
+                    onClick={() => setReportFormat("ledger")}
+                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                      reportFormat === "ledger"
+                        ? "bg-rose-700 text-white border-rose-700"
+                        : "bg-rose-50 text-rose-900 border-rose-300"
+                    }`}
+                  >
+                    📒 預り金・債務台帳
+                  </button>
+                )}
+                {isManagerMode && (
+                  <button
+                    type="button"
                     onClick={() => setReportFormat("pay_statement")}
                     className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "pay_statement"
@@ -2949,7 +3041,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 </button>
               </div>
 
-              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" ? (
+              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" ? (
                 <select
                   value={targetRecord?.id || ""}
                   onChange={(e) => {
@@ -2996,7 +3088,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               </button>
             </div>
 
-            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && (
+            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" && (
               <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
                 表示できる帳票データがありません
               </div>
