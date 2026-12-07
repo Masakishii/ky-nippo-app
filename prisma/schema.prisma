@@ -169,3 +169,31 @@ model CustomReportTemplate {
   customFieldsJson String   @default("[]")
   createdAt        DateTime @default(now())
 }
+
+
+model BoardLane {
+  id           String   @id @default(cuid())
+  title        String
+  laneType     String   @default("site") // "site" | "standby" | "helper" | "off"
+  subInfo      String   @default("")     // 例：車両 千葉1234 (定員6) / 成田線 / 雨天休工
+  shiftBadge   String   @default("")     // 例：夜勤 / 休工
+  requiredCnt  Int      @default(0)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model BoardCard {
+  id             String   @id @default(cuid())
+  laneId         String
+  empNo          String   @default("")
+  name           String
+  affiliation    String   @default("employee") // "employee"(青) | "partner"(緑) | "helper"(橙) | "manager"(紫) | "off"(灰)
+  housing        String   @default("通勤")     // 例：第一寮 101 / 通勤
+  hasLicense     Boolean  @default(true)
+  isDriver       Boolean  @default(false)
+  roleLabel      String   @default("作業員")   // 職長 / サブリーダー / 作業員 / 管理人 / 待機 / 休み
+  qualifications String   @default("")         // 例：1級土木・玉掛け
+  memo           String   @default("")         // 例：朝礼担当 / 直行
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+}

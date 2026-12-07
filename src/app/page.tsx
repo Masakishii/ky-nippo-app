@@ -3361,6 +3361,12 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   📊 カスタム帳票
                 </button>
+                <a
+                  href="/board"
+                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
+                >
+                  🗂️ 縦札配置盤
+                </a>
                 {isManagerMode && (
                   <button
                     type="button"
