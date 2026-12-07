@@ -3200,6 +3200,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     }`}
                   >
                     🏢 組織・権限・現場
+                  </button>
                 )}
                 {isManagerMode && (
                   <button
