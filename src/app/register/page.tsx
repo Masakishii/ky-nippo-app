@@ -8,13 +8,16 @@ export default function RegisterPage() {
   const [branchName, setBranchName] = useState("本社");
   const [region, setRegion] = useState("関東");
   const [ownerName, setOwnerName] = useState("");
-  const [loginId, setLoginId] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
   const [defaultDailyWage, setDefaultDailyWage] = useState(12000);
   const [defaultOvertimeRate, setDefaultOvertimeRate] = useState(2000);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [result, setResult] = useState<{
+    user: { email: string };
     organization: { id: string; name: string; accountType: string; inviteCode: string };
     branch: { name: string };
     member: { name: string };
@@ -23,6 +26,16 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
+
+    if (password.length < 6) {
+      setErrorMsg("パスワードは6文字以上で入力してください");
+      return;
+    }
+    if (password !== passwordConfirm) {
+      setErrorMsg("確認用パスワードが一致しません");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/org/register", {
@@ -34,7 +47,8 @@ export default function RegisterPage() {
           branchName: accountType === "corporate" ? branchName : "個人拠点",
           region,
           ownerName,
-          loginId,
+          email,
+          password,
           defaultDailyWage,
           defaultOvertimeRate,
         }),
@@ -68,7 +82,7 @@ export default function RegisterPage() {
             href="/"
             className="text-xs font-bold text-slate-600 hover:text-slate-900 underline"
           >
-            ← 戻る
+            ← ログインへ戻る
           </a>
         </div>
 
@@ -76,7 +90,7 @@ export default function RegisterPage() {
           <div className="space-y-4">
             <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 space-y-2">
               <div className="text-sm font-extrabold text-emerald-900">
-                ✅ アカウント登録が完了しました！
+                ✅ 登録＆自動ログインが完了しました！
               </div>
               <div className="text-xs text-emerald-950 space-y-1">
                 <div>
@@ -89,8 +103,8 @@ export default function RegisterPage() {
                   {result.branch.name}
                 </div>
                 <div>
-                  <span className="font-bold">マスター管理者：</span>
-                  {result.member.name}
+                  <span className="font-bold">ログインID：</span>
+                  <span className="font-mono">{result.user.email}</span>
                 </div>
                 <div className="pt-2">
                   <span className="text-[11px] font-bold text-slate-600 block">
@@ -182,31 +196,65 @@ export default function RegisterPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  代表者・管理者氏名（必須）
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="例：佐藤 太郎"
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold"
+                />
+              </div>
+
+              {/* ログイン認証情報 */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                <div className="text-[11px] font-extrabold text-slate-700">🔐 ログイン情報（必須）</div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    代表者・管理者氏名（必須）
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                    ログイン用メールアドレス（またはID）
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="例：佐藤 太郎"
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold"
+                    placeholder="例：admin@daiichi-kanri.jp"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-mono"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    ログインID（任意）
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="例：sato@example.com"
-                    value={loginId}
-                    onChange={(e) => setLoginId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
-                  />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      パスワード（6文字以上）
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      placeholder="••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      パスワード（確認）
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      placeholder="••••••"
+                      value={passwordConfirm}
+                      onChange={(e) => setPasswordConfirm(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -252,7 +300,7 @@ export default function RegisterPage() {
               disabled={submitting}
               className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-extrabold rounded-xl shadow-sm text-sm"
             >
-              {submitting ? "登録中..." : "この内容でアカウントを作成する"}
+              {submitting ? "登録中..." : "この内容でアカウントを作成して開始"}
             </button>
           </form>
         )}
