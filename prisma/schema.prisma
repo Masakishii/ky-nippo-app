@@ -156,3 +156,16 @@ model OrgSite {
   isActive         Boolean  @default(true)
   createdAt        DateTime @default(now())
 }
+
+
+model CustomReportTemplate {
+  id               String   @id @default(cuid())
+  organizationId   String
+  name             String
+  periodType       String   @default("monthly") // "daily" | "weekly" | "monthly" | "range"
+  groupBy          String   @default("detail")  // "detail" | "site" | "customer" | "worker"
+  orientation      String   @default("landscape") // "portrait" | "landscape"
+  columnsJson      String   @default("[]")
+  customFieldsJson String   @default("[]")
+  createdAt        DateTime @default(now())
+}

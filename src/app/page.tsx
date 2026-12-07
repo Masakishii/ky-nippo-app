@@ -118,6 +118,17 @@ interface OrgPermissions {
   viewBilling?: boolean;
 }
 
+interface CustomReportTemplateItem {
+  id: string;
+  organizationId: string;
+  name: string;
+  periodType: "daily" | "weekly" | "monthly" | "range";
+  groupBy: "detail" | "site" | "customer" | "worker";
+  orientation: "portrait" | "landscape";
+  columnsJson: string;
+  customFieldsJson: string;
+}
+
 interface OrgInfo {
   id: string;
   ownerUserId: string;
@@ -685,6 +696,134 @@ export default function KyNippoApp() {
   const [bootLoading, setBootLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+
+  // カスタム帳票テンプレート（保存・日次/週次/月次集計・項目選別・CSV/印刷）
+  const AVAILABLE_REPORT_COLUMNS = [
+    { key: "workDate", label: "作業日" },
+    { key: "customerName", label: "元請け・顧客名" },
+    { key: "siteName", label: "現場名" },
+    { key: "shiftType", label: "日勤/夜勤" },
+    { key: "workContent", label: "作業内容" },
+    { key: "workerCount", label: "人工(人数)" },
+    { key: "workersText", label: "従事者名" },
+    { key: "overtimeTotal", label: "残業合計(h)" },
+    { key: "expenseTotal", label: "経費合計(円)" },
+    { key: "kyHazards", label: "KY危険ポイント" },
+    { key: "memo", label: "備考・メモ" },
+  ];
+
+  const [customTemplates, setCustomTemplates] = useState<CustomReportTemplateItem[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+  const [crName, setCrName] = useState<string>("月次 現場別集計シート");
+  const [crPeriodType, setCrPeriodType] = useState<"daily" | "weekly" | "monthly" | "range">("monthly");
+  const [crGroupBy, setCrGroupBy] = useState<"detail" | "site" | "customer" | "worker">("detail");
+  const [crOrientation, setCrOrientation] = useState<"portrait" | "landscape">("landscape");
+  const [crColumns, setCrColumns] = useState<string[]>([
+    "workDate",
+    "customerName",
+    "siteName",
+    "workContent",
+    "workerCount",
+    "overtimeTotal",
+    "expenseTotal",
+  ]);
+  const [crCustomFieldsText, setCrCustomFieldsText] = useState<string>("");
+  const [crTargetDate, setCrTargetDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [crTargetMonth, setCrTargetMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [crRangeStart, setCrRangeStart] = useState<string>(new Date().toISOString().slice(0, 8) + "01");
+  const [crRangeEnd, setCrRangeEnd] = useState<string>(new Date().toISOString().slice(0, 10));
+
+  const fetchCustomTemplates = async (orgId: string) => {
+    try {
+      const res = await fetch(`/api/custom-reports?organizationId=${encodeURIComponent(orgId)}`);
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list)) setCustomTemplates(list);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (orgInfo?.id) {
+      fetchCustomTemplates(orgInfo.id);
+    }
+  }, [orgInfo?.id]);
+
+  const handleToggleCrColumn = (key: string) => {
+    setCrColumns((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleSelectCustomTemplate = (tpl: CustomReportTemplateItem) => {
+    setSelectedTemplateId(tpl.id);
+    setCrName(tpl.name);
+    setCrPeriodType(tpl.periodType);
+    setCrGroupBy(tpl.groupBy);
+    setCrOrientation(tpl.orientation);
+    try {
+      const cols = JSON.parse(tpl.columnsJson || "[]");
+      if (Array.isArray(cols) && cols.length > 0) setCrColumns(cols);
+    } catch {}
+    try {
+      const cfs = JSON.parse(tpl.customFieldsJson || "[]");
+      if (Array.isArray(cfs)) setCrCustomFieldsText(cfs.join(", "));
+    } catch {}
+    handleChangePrintOrientation(tpl.orientation);
+    showToast(`テンプレート「${tpl.name}」を読み込みました`);
+  };
+
+  const handleSaveCustomTemplate = async () => {
+    if (!crName.trim()) {
+      showToast("テンプレート名を入力してください");
+      return;
+    }
+    const customFields = crCustomFieldsText
+      .split(/[,、]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const payload = {
+      id: selectedTemplateId || undefined,
+      organizationId: orgInfo?.id || "default",
+      name: crName.trim(),
+      periodType: crPeriodType,
+      groupBy: crGroupBy,
+      orientation: crOrientation,
+      columns: crColumns,
+      customFields,
+    };
+
+    const res = await fetch("/api/custom-reports", {
+      method: selectedTemplateId ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const saved: CustomReportTemplateItem = await res.json();
+      setCustomTemplates((prev) =>
+        selectedTemplateId
+          ? prev.map((t) => (t.id === saved.id ? saved : t))
+          : [saved, ...prev]
+      );
+      setSelectedTemplateId(saved.id);
+      showToast(selectedTemplateId ? "テンプレートを上書き保存しました" : "新しいテンプレートを保存しました");
+    } else {
+      showToast("テンプレートの保存に失敗しました");
+    }
+  };
+
+  const handleDeleteCustomTemplate = async (id: string) => {
+    const res = await fetch(`/api/custom-reports?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) {
+      setCustomTemplates((prev) => prev.filter((t) => t.id !== id));
+      if (selectedTemplateId === id) setSelectedTemplateId("");
+      showToast("テンプレートを削除しました");
+    }
+  };
+
   const [printOrientation, setPrintOrientation] = useState<"portrait" | "landscape">("portrait");
 
   useEffect(() => {
@@ -1016,7 +1155,7 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
-    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "inspection_landscape" | "ky_single" | "team" | "monthly"
+    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "inspection_landscape" | "custom_report" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
@@ -3209,6 +3348,17 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   📄 作業検収書(横)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("custom_report")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "custom_report"
+                      ? "bg-violet-700 text-white border-violet-700"
+                      : "bg-violet-50 text-violet-900 border-violet-300"
+                  }`}
+                >
+                  📊 カスタム帳票
+                </button>
                 {isManagerMode && (
                   <button
                     type="button"
@@ -3310,7 +3460,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 </button>
               </div>
 
-              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" && reportFormat !== "org_admin" ? (
+              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" && reportFormat !== "org_admin" && reportFormat !== "custom_report" ? (
                 <select
                   value={targetRecord?.id || ""}
                   onChange={(e) => {
@@ -3357,7 +3507,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               </button>
             </div>
 
-            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" && reportFormat !== "org_admin" && (
+            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" && reportFormat !== "org_admin" && reportFormat !== "custom_report" && (
               <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
                 表示できる帳票データがありません
               </div>
