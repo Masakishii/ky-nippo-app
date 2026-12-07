@@ -109,6 +109,50 @@ interface CardWithdrawRequest {
   loggedToCashbook?: boolean;
 }
 
+interface OrgPermissions {
+  manageSites?: boolean;
+  manageKy?: boolean;
+  manageWorkers?: boolean;
+  managePayout?: boolean;
+  manageLedger?: boolean;
+  viewBilling?: boolean;
+}
+
+interface OrgInfo {
+  id: string;
+  ownerUserId: string;
+  name: string;
+  accountType: "corporate" | "personal";
+  inviteCode: string;
+  region: string;
+  defaultDailyWage: number;
+  defaultOvertimeRate: number;
+}
+
+interface OrgMemberItem {
+  id: string;
+  organizationId: string;
+  name: string;
+  loginId: string;
+  role: "master_admin" | "sub_admin" | "worker" | "guest_helper";
+  permissionsJson: string;
+  dailyWage: number;
+  dailyPayLimit: number;
+  overtimeRate: number;
+  allowanceRate: number;
+  isActive: boolean;
+}
+
+interface OrgSiteItem {
+  id: string;
+  organizationId: string;
+  customerName: string;
+  siteName: string;
+  billingUnitPrice: number;
+  uniformDailyWage: number;
+  memo: string;
+}
+
 interface LedgerEntry {
   id: string;
   userId: string;
@@ -642,6 +686,183 @@ export default function KyNippoApp() {
   const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
 
+  // ステップA：組織・アカウント種別・権限・会社ごとの現場管理
+  const [orgInfo, setOrgInfo] = useState<OrgInfo | null>(null);
+  const [orgMembers, setOrgMembers] = useState<OrgMemberItem[]>([]);
+  const [orgSites, setOrgSites] = useState<OrgSiteItem[]>([]);
+
+  const [editingOrgMemberId, setEditingOrgMemberId] = useState<string | null>(null);
+  const [omName, setOmName] = useState<string>("");
+  const [omLoginId, setOmLoginId] = useState<string>("");
+  const [omRole, setOmRole] = useState<"master_admin" | "sub_admin" | "worker" | "guest_helper">("worker");
+  const [omDailyWage, setOmDailyWage] = useState<number>(12000);
+  const [omDailyPayLimit, setOmDailyPayLimit] = useState<number>(10000);
+  const [omOvertimeRate, setOmOvertimeRate] = useState<number>(2000);
+  const [omAllowanceRate, setOmAllowanceRate] = useState<number>(1000);
+  const [omPerms, setOmPerms] = useState<OrgPermissions>({
+    manageSites: true,
+    manageKy: true,
+    manageWorkers: false,
+    managePayout: false,
+    manageLedger: false,
+    viewBilling: false,
+  });
+
+  const [osCustomer, setOsCustomer] = useState<string>("");
+  const [osSiteName, setOsSiteName] = useState<string>("");
+  const [osBillingPrice, setOsBillingPrice] = useState<number>(0);
+  const [osUniformWage, setOsUniformWage] = useState<number>(0);
+  const [osMemo, setOsMemo] = useState<string>("");
+
+  const loadOrganizationData = async (uid: string, compName: string) => {
+    try {
+      const res = await fetch(`/api/org?ownerUserId=${encodeURIComponent(uid)}&companyName=${encodeURIComponent(compName)}`);
+      if (!res.ok) return;
+      const org: OrgInfo = await res.json();
+      setOrgInfo(org);
+      const [mRes, sRes] = await Promise.all([
+        fetch(`/api/org/members?organizationId=${encodeURIComponent(org.id)}`),
+        fetch(`/api/org/sites?organizationId=${encodeURIComponent(org.id)}`),
+      ]);
+      if (mRes.ok) setOrgMembers(await mRes.json());
+      if (sRes.ok) setOrgSites(await sRes.json());
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser?.id) {
+      loadOrganizationData(currentUser.id, currentUser.companyName || "株式会社バイセップス");
+    }
+  }, [currentUser?.id]);
+
+  const handleSaveOrgInfo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!orgInfo) return;
+    const res = await fetch("/api/org", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(orgInfo),
+    });
+    if (res.ok) {
+      setOrgInfo(await res.json());
+      showToast("組織・アカウント設定を保存しました");
+    }
+  };
+
+  const applyRolePreset = (preset: "sales" | "foreman" | "accounting") => {
+    setOmRole("sub_admin");
+    if (preset === "sales") {
+      setOmPerms({ manageSites: true, manageKy: true, manageWorkers: false, managePayout: true, manageLedger: false, viewBilling: true });
+    } else if (preset === "foreman") {
+      setOmPerms({ manageSites: true, manageKy: true, manageWorkers: false, managePayout: false, manageLedger: false, viewBilling: false });
+    } else {
+      setOmPerms({ manageSites: false, manageKy: false, manageWorkers: false, managePayout: true, manageLedger: true, viewBilling: true });
+    }
+  };
+
+  const handleSaveOrgMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!orgInfo || !omName.trim()) {
+      showToast("氏名を入力してください");
+      return;
+    }
+    const payload = {
+      id: editingOrgMemberId || undefined,
+      organizationId: orgInfo.id,
+      name: omName.trim(),
+      loginId: omLoginId.trim(),
+      role: omRole,
+      permissions: omRole === "master_admin"
+        ? { manageSites: true, manageKy: true, manageWorkers: true, managePayout: true, manageLedger: true, viewBilling: true }
+        : omPerms,
+      dailyWage: Number(omDailyWage || 0),
+      dailyPayLimit: Number(omDailyPayLimit || 0),
+      overtimeRate: Number(omOvertimeRate || 0),
+      allowanceRate: Number(omAllowanceRate || 0),
+      isActive: true,
+    };
+    const res = await fetch("/api/org/members", {
+      method: editingOrgMemberId ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const saved: OrgMemberItem = await res.json();
+      setOrgMembers((prev) =>
+        editingOrgMemberId ? prev.map((m) => (m.id === saved.id ? saved : m)) : [...prev, saved]
+      );
+      setEditingOrgMemberId(null);
+      setOmName("");
+      setOmLoginId("");
+      showToast(editingOrgMemberId ? "メンバー情報を更新しました" : "メンバーアカウントを作成しました");
+    }
+  };
+
+  const handleEditOrgMember = (m: OrgMemberItem) => {
+    setEditingOrgMemberId(m.id);
+    setOmName(m.name);
+    setOmLoginId(m.loginId || "");
+    setOmRole(m.role);
+    setOmDailyWage(m.dailyWage);
+    setOmDailyPayLimit(m.dailyPayLimit);
+    setOmOvertimeRate(m.overtimeRate);
+    setOmAllowanceRate(m.allowanceRate);
+    try {
+      setOmPerms(JSON.parse(m.permissionsJson || "{}"));
+    } catch {
+      setOmPerms({});
+    }
+  };
+
+  const handleDeleteOrgMember = async (id: string) => {
+    const res = await fetch(`/api/org/members?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) {
+      setOrgMembers((prev) => prev.filter((m) => m.id !== id));
+      showToast("メンバーを削除しました");
+    }
+  };
+
+  const handleAddOrgSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!orgInfo || !osSiteName.trim()) {
+      showToast("現場名を入力してください");
+      return;
+    }
+    const res = await fetch("/api/org/sites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        organizationId: orgInfo.id,
+        customerName: osCustomer.trim(),
+        siteName: osSiteName.trim(),
+        billingUnitPrice: Number(osBillingPrice || 0),
+        uniformDailyWage: Number(osUniformWage || 0),
+        memo: osMemo.trim(),
+      }),
+    });
+    if (res.ok) {
+      const created: OrgSiteItem = await res.json();
+      setOrgSites((prev) => [created, ...prev]);
+      setOsCustomer("");
+      setOsSiteName("");
+      setOsBillingPrice(0);
+      setOsUniformWage(0);
+      setOsMemo("");
+      showToast("会社共通の現場マスターに登録しました");
+    }
+  };
+
+  const handleDeleteOrgSite = async (id: string) => {
+    const res = await fetch(`/api/org/sites?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) {
+      setOrgSites((prev) => prev.filter((s) => s.id !== id));
+      showToast("現場マスターから削除しました");
+    }
+  };
+
+
   useEffect(() => {
     if (currentUser?.id) {
       fetchLedgerEntries(currentUser.id);
@@ -773,7 +994,7 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
-    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "ky_single" | "team" | "monthly"
+    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
@@ -2971,6 +3192,18 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 {isManagerMode && (
                   <button
                     type="button"
+                    onClick={() => setReportFormat("org_admin")}
+                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                      reportFormat === "org_admin"
+                        ? "bg-emerald-700 text-white border-emerald-700"
+                        : "bg-emerald-50 text-emerald-900 border-emerald-300"
+                    }`}
+                  >
+                    🏢 組織・権限・現場
+                )}
+                {isManagerMode && (
+                  <button
+                    type="button"
                     onClick={() => setReportFormat("pay_statement")}
                     className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "pay_statement"
@@ -3043,7 +3276,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 </button>
               </div>
 
-              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" ? (
+              {reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" && reportFormat !== "org_admin" ? (
                 <select
                   value={targetRecord?.id || ""}
                   onChange={(e) => {
@@ -3090,7 +3323,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               </button>
             </div>
 
-            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" && (
+            {!targetRecord && reportFormat !== "monthly" && reportFormat !== "invoice" && reportFormat !== "payout_list" && reportFormat !== "personal_pay" && reportFormat !== "pay_statement" && reportFormat !== "cashbook" && reportFormat !== "daily_card" && reportFormat !== "ledger" && reportFormat !== "org_admin" && (
               <div className="bg-white p-6 rounded-xl text-center text-xs text-slate-400 border border-slate-200">
                 表示できる帳票データがありません
               </div>

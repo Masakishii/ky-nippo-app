@@ -116,3 +116,43 @@ model DepositDebtLedger {
   memo       String   @default("")
   createdAt  DateTime @default(now())
 }
+
+
+model Organization {
+  id                  String   @id @default(cuid())
+  ownerUserId         String
+  name                String
+  accountType         String   @default("corporate") // "corporate" (法人・自営業) | "personal" (個人)
+  inviteCode          String   @unique
+  region              String   @default("関東")
+  defaultDailyWage    Int      @default(12000)
+  defaultOvertimeRate Int      @default(2000)
+  createdAt           DateTime @default(now())
+}
+
+model OrgMember {
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String
+  loginId         String   @default("")
+  role            String   @default("worker") // "master_admin" | "sub_admin" | "worker" | "guest_helper"
+  permissionsJson String   @default("{}")
+  dailyWage       Int      @default(12000)
+  dailyPayLimit   Int      @default(10000)
+  overtimeRate    Int      @default(2000)
+  allowanceRate   Int      @default(1000)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+}
+
+model OrgSite {
+  id               String   @id @default(cuid())
+  organizationId   String
+  customerName     String   @default("")
+  siteName         String
+  billingUnitPrice Int      @default(0)
+  uniformDailyWage Int      @default(0)
+  memo             String   @default("")
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+}
