@@ -358,6 +358,25 @@ export default function KyNippoApp() {
   // 月1必須ダウンロード・ゲート
   const [needsMonthlyBackup, setNeedsMonthlyBackup] = useState<boolean>(false);
   const [backupTargetMonth, setBackupTargetMonth] = useState<string>("");
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+
+  const handleStartEditRecord = (rec: KyRecord) => {
+    setEditingRecordId(rec.id);
+    setWorkDate(rec.workDate || '');
+    setCustomerName(rec.customerName || '');
+    setSiteName(rec.siteName || '');
+    setWorkersList(Array.isArray(rec.workersList) ? rec.workersList : []);
+    setDetails(Array.isArray(rec.details) && rec.details.length > 0 ? rec.details : []);
+    setActiveTab("input");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast(`${rec.workDate}（${rec.siteName}）を編集モードで開きました`);
+  };
+
+  const handleCancelEditRecord = () => {
+    setEditingRecordId(null);
+    showToast("編集モードを解除しました");
+  };
+
 
   useEffect(() => {
     try {
@@ -1164,8 +1183,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
         leaseFee,
         otherExpense,
       };
-      const res = await fetch("/api/records", {
-        method: "POST",
+      const res = await fetch(editingRecordId ? `/api/records/${editingRecordId}` : "/api/records", {
+        method: editingRecordId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
@@ -1670,6 +1689,20 @@ const handleSaveRecord = async (e: React.FormEvent) => {
       )}
 
       <main className="max-w-xl mx-auto p-3 sm:p-4">
+        {editingRecordId && (
+          <div className="no-print mb-3 bg-amber-50 border-2 border-amber-400 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-amber-900">
+              ✏️ 日報・KYを編集中（保存すると上書き更新されます）
+            </span>
+            <button
+              type="button"
+              onClick={handleCancelEditRecord}
+              className="px-2.5 py-1 bg-white border border-amber-400 text-amber-900 text-[11px] font-bold rounded-lg"
+            >
+              キャンセル
+            </button>
+          </div>
+        )}
         {/* ================= 1. KY・日報入力タブ ================= */}
         {activeTab === "input" && (
           <form onSubmit={handleSaveRecord} className="space-y-4">
@@ -4421,6 +4454,18 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 </div>
               );
             })()}
+
+            {reportFormat === "ky_single" && targetRecord && (
+              <div className="no-print mb-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => handleStartEditRecord(targetRecord)}
+                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg shadow-sm"
+                >
+                  ✏️ このKY・日報を編集・追記する
+                </button>
+              </div>
+            )}
 
             {/* 書式②：KY記録表（個人） */}
             {reportFormat === "ky_single" && targetRecord && (

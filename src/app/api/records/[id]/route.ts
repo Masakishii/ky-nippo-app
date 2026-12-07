@@ -22,3 +22,63 @@ export async function DELETE(
 
   return NextResponse.json({ ok: true });
 }
+
+
+export async function PUT(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const body = await req.json();
+    const updateData: Record<string, any> = {};
+
+    const allowedFields = [
+      "workDate",
+      "customerName",
+      "siteName",
+      "shiftType",
+      "billingMode",
+      "unitPrice",
+      "overtimeUnitPrice",
+      "workerName",
+      "workersList",
+      "details",
+      "kyHazards",
+      "kyMeasures",
+      "hazardPoint",
+      "countermeasure",
+      "allowanceTotal",
+      "carFee",
+      "trainFee",
+      "highwayFee",
+      "parkingFee",
+      "gasAmountLiters",
+      "gasUnitPrice",
+      "materialFee",
+      "leaseFee",
+      "otherExpense",
+      "memo",
+    ];
+
+    for (const key of allowedFields) {
+      if (body[key] !== undefined) {
+        updateData[key] =
+          key === "workersList" || key === "details"
+            ? typeof body[key] === "string"
+              ? body[key]
+              : JSON.stringify(body[key])
+            : body[key];
+      }
+    }
+
+    const updated = await (prisma as any).kyRecord.update({
+      where: { id },
+      data: updateData,
+    });
+    return NextResponse.json(updated);
+  } catch (err) {
+    console.error("PUT /api/records/[id] error:", err);
+    return NextResponse.json({ error: "更新に失敗しました" }, { status: 500 });
+  }
+}
