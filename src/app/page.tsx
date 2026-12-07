@@ -994,7 +994,7 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
-    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "ky_single" | "team" | "monthly"
+    "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "inspection_landscape" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
@@ -3175,6 +3175,17 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   }`}
                 >
                   💳 日払いカード
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("inspection_landscape")}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    reportFormat === "inspection_landscape"
+                      ? "bg-sky-700 text-white border-sky-700"
+                      : "bg-sky-50 text-sky-900 border-sky-300"
+                  }`}
+                >
+                  📄 作業検収書(横)
                 </button>
                 {isManagerMode && (
                   <button
