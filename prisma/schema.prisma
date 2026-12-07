@@ -178,7 +178,8 @@ model BoardLane {
   laneType     String   @default("site") // "site" | "standby" | "helper" | "off"
   subInfo      String   @default("")     // 例：車両 千葉1234 (定員6) / 成田線 / 雨天休工
   shiftBadge   String   @default("")     // 例：夜勤 / 休工
-  requiredCnt  Int      @default(0)
+  requiredCnt   Int      @default(0)
+  requiredQuals String   @default("")
   sortOrder    Int      @default(0)
   createdAt    DateTime @default(now())
 }
@@ -207,4 +208,18 @@ model OrgBranch {
   branchType     String   @default("office") // "hq" (本社) | "branch" (支店) | "office" (営業所)
   sortOrder      Int      @default(0)
   createdAt      DateTime @default(now())
+}
+
+
+model BoardResource {
+  id           String   @id @default(cuid())
+  laneId       String
+  resourceType String   @default("vehicle") // "vehicle" | "machine" | "train"
+  name         String
+  plateOrCode  String   @default("")        // 例：千葉1234 / 重機001 / 成田線
+  capacity     Int      @default(0)         // 車両定員（0は定員チェック対象外）
+  operatorName String   @default("")        // 運転者・担当者
+  status       String   @default("active")  // "active" | "inspection_soon" | "maintenance" | "broken"
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
 }
