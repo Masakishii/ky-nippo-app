@@ -1907,6 +1907,41 @@ const handleSaveRecord = async (e: React.FormEvent) => {
     }
   };
 
+  // 権限ロール判定（OrgMember / 組織オーナー基準）
+  const matchedOrgMember = orgMembers.find(
+    (m) =>
+      (currentUser?.email && m.loginId?.toLowerCase() === currentUser.email.toLowerCase()) ||
+      (currentUser?.name && m.name === currentUser.name)
+  );
+  const currentOrgRole =
+    orgInfo?.ownerUserId && currentUser?.id && orgInfo.ownerUserId === currentUser.id
+      ? "master_admin"
+      : matchedOrgMember?.role || (isManagerMode ? "master_admin" : "worker");
+
+  const ROLE_BADGE_MAP: Record<string, string> = {
+    master_admin: "管理者",
+    sub_admin: "副管理者",
+    sales: "営業担当",
+    foreman: "職長",
+    sub_leader: "サブリーダー",
+    worker: "作業員",
+    guest_helper: "応援",
+    report_only: "帳票単体",
+  };
+  const currentRoleLabel = ROLE_BADGE_MAP[currentOrgRole] || currentOrgRole;
+  const canAccessAdmin = currentOrgRole === "master_admin" || currentOrgRole === "sub_admin";
+  const canAccessBilling = canAccessAdmin || currentOrgRole === "sales";
+  const canAccessBoard =
+    canAccessBilling || currentOrgRole === "foreman" || currentOrgRole === "sub_leader";
+  const isReportOnlyRole = currentOrgRole === "report_only";
+
+  useEffect(() => {
+    if (isReportOnlyRole) {
+      setActiveTab("report");
+      setReportFormat("custom_report");
+    }
+  }, [isReportOnlyRole]);
+
   if (bootLoading) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center">
@@ -2151,7 +2186,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
         <div>
           <h1 className="text-base font-bold leading-tight">KY活動記録 ＆ 作業検収書</h1>
           <p className="text-[11px] text-emerald-100">
-            {currentUser.companyName} / {currentUser.name}
+            {currentUser.companyName} / {currentUser.name} <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-700 text-[10px] font-bold">{currentRoleLabel}</span>
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -3417,31 +3452,15 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   📊 カスタム帳票
                 </button>
-                {(() => {
-                  const myMember = orgMembers.find(
-                    (m) =>
-                      (currentUser?.email && m.loginId?.toLowerCase() === currentUser.email.toLowerCase()) ||
-                      (currentUser?.name && m.name === currentUser.name)
-                  );
-                  const r = String(myMember?.role || "").toLowerCase();
-                  const isAdminOrForeman =
-                    isManagerMode ||
-                    r === "master_admin" ||
-                    r === "admin" ||
-                    r === "foreman" ||
-                    r === "leader" ||
-                    r.includes("職長");
-                  if (!isAdminOrForeman) return null;
-                  return (
-                    <a
-                      href="/board"
-                      className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
-                    >
-                      🗂️ {isManagerMode ? "縦札配置盤(全社)" : "縦札配置盤(自現場)"}
-                    </a>
-                  );
-                })()}
-                {isManagerMode && (
+                {canAccessBoard && (
+                  <a
+                    href="/board"
+                    className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
+                  >
+                    🗂️ {canAccessBilling && isManagerMode ? "縦札配置盤(全社)" : "縦札配置盤(自現場)"}
+                  </a>
+                )}
+                {isManagerMode && canAccessAdmin && (
                   <a
                     href={orgInfo?.id ? `/members?organizationId=${encodeURIComponent(orgInfo.id)}` : "/members"}
                     className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100"
@@ -3455,7 +3474,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   ➕ 新規法人・個人登録
                 </a>
-                {isManagerMode && (
+                {isManagerMode && canAccessAdmin && (
                   <button
                     type="button"
                     onClick={() => setReportFormat("ledger")}
@@ -3468,7 +3487,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     📒 預り金・債務台帳
                   </button>
                 )}
-                {isManagerMode && (
+                {isManagerMode && canAccessAdmin && (
                   <button
                     type="button"
                     onClick={() => setReportFormat("org_admin")}
@@ -3481,7 +3500,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     🏢 組織・権限・現場
                   </button>
                 )}
-                {isManagerMode && (
+                {isManagerMode && canAccessAdmin && (
                   <button
                     type="button"
                     onClick={() => setReportFormat("pay_statement")}
@@ -3494,8 +3513,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     <FileText className="w-3.5 h-3.5" /> 支払明細書(精算)
                   </button>
                 )}
-                {isManagerMode && (
-                  <>
+                {isManagerMode && canAccessBilling && (
                   <button
                     type="button"
                     onClick={() => setReportFormat("invoice")}
@@ -3507,6 +3525,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   >
                     <FileText className="w-3.5 h-3.5" /> 請求書明細(金額)
                   </button>
+                )}
+                {isManagerMode && canAccessAdmin && (
                   <button
                     type="button"
                     onClick={() => setReportFormat("payout_list")}
@@ -3518,8 +3538,6 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   >
                     <Users className="w-3.5 h-3.5" /> 払い出し一覧表
                   </button>
-                  
-                                  </>
                 )}
                 <button
                   type="button"
@@ -5722,7 +5740,9 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             { id: "history", label: "記録一覧", icon: History },
             { id: "report", label: "検収書・請求", icon: Receipt },
             { id: "settings", label: "設定・退会", icon: Settings },
-          ].map((tab) => {
+          ]
+            .filter((tab) => !(isReportOnlyRole && tab.id === "input"))
+            .map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
