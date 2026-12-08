@@ -26,6 +26,13 @@ type MemberRole =
 type MemberStatus = "active" | "suspended" | "retired";
 type MemberAffiliation = "employee" | "partner";
 
+interface OrgBranch {
+  id: string;
+  organizationId: string;
+  name: string;
+  branchType: "hq" | "branch" | "office" | string;
+}
+
 interface OrgMember {
   id: string;
   organizationId: string;
@@ -57,6 +64,12 @@ const ROLE_LABELS: Record<MemberRole, string> = {
   report_only: "帳票スタジオ単体",
 };
 
+const BRANCH_TYPE_LABELS: Record<string, string> = {
+  hq: "本社",
+  branch: "支店",
+  office: "営業所",
+};
+
 const STATUS_LABELS: Record<MemberStatus, { label: string; color: string }> = {
   active: { label: "在籍・有効", color: "bg-emerald-100 text-emerald-800" },
   suspended: { label: "休職・停止", color: "bg-amber-100 text-amber-800" },
@@ -83,12 +96,14 @@ const INITIAL_FORM = {
 export default function MembersPage() {
   const [organizationId, setOrganizationId] = useState<string>("");
   const [members, setMembers] = useState<OrgMember[]>([]);
+  const [branches, setBranches] = useState<OrgBranch[]>([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(INITIAL_FORM);
 
   const [searchText, setSearchText] = useState("");
   const [filterRole, setFilterRole] = useState<string>("all");
+  const [filterBranch, setFilterBranch] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("active");
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
@@ -124,20 +139,29 @@ export default function MembersPage() {
       .catch(() => {});
   }, []);
 
-  const fetchMembers = useCallback(async (orgId: string) => {
-    if (!orgId.trim()) {
+  const fetchOrgData = useCallback(async (orgId: string) => {
+    const trimmed = orgId.trim();
+    if (!trimmed) {
       setMembers([]);
+      setBranches([]);
       return;
     }
     setLoading(true);
     try {
-      const res = await fetch(`/api/org/members?organizationId=${encodeURIComponent(orgId.trim())}`);
-      if (res.ok) {
-        const data = await res.json();
-        setMembers(Array.isArray(data) ? data : []);
+      const [mRes, bRes] = await Promise.all([
+        fetch(`/api/org/members?organizationId=${encodeURIComponent(trimmed)}`),
+        fetch(`/api/org/branches?organizationId=${encodeURIComponent(trimmed)}`),
+      ]);
+      if (mRes.ok) {
+        const mData = await mRes.json();
+        setMembers(Array.isArray(mData) ? mData : []);
+      }
+      if (bRes.ok) {
+        const bData = await bRes.json();
+        setBranches(Array.isArray(bData) ? bData : []);
       }
     } catch {
-      showToast("メンバー一覧の取得に失敗しました", "err");
+      showToast("データの取得に失敗しました", "err");
     } finally {
       setLoading(false);
     }
@@ -145,9 +169,15 @@ export default function MembersPage() {
 
   useEffect(() => {
     if (organizationId) {
-      fetchMembers(organizationId);
+      fetchOrgData(organizationId);
     }
-  }, [organizationId, fetchMembers]);
+  }, [organizationId, fetchOrgData]);
+
+  const getBranchLabel = (branchId: string) => {
+    if (!branchId) return "未設定";
+    const found = branches.find((b) => b.id === branchId || b.name === branchId);
+    return found ? found.name : branchId;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -231,17 +261,30 @@ export default function MembersPage() {
     const status = m.status || (m.isActive ? "active" : "retired");
     if (filterStatus !== "all" && status !== filterStatus) return false;
     if (filterRole !== "all" && m.role !== filterRole) return false;
+    if (filterBranch !== "all") {
+      if (filterBranch === "__unassigned__") {
+        if (m.branchId) return false;
+      } else {
+        const bObj = branches.find((b) => b.id === filterBranch);
+        const match = m.branchId === filterBranch || (bObj && m.branchId === bObj.name);
+        if (!match) return false;
+      }
+    }
     if (searchText.trim()) {
       const q = searchText.trim().toLowerCase();
+      const bName = getBranchLabel(m.branchId).toLowerCase();
       const hit =
         (m.name || "").toLowerCase().includes(q) ||
         (m.empNo || "").toLowerCase().includes(q) ||
-        (m.branchId || "").toLowerCase().includes(q) ||
+        bName.includes(q) ||
         (m.loginId || "").toLowerCase().includes(q);
       if (!hit) return false;
     }
     return true;
   });
+
+  const isLegacyBranchValue =
+    form.branchId && !branches.some((b) => b.id === form.branchId);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 p-4 md:p-6">
@@ -257,6 +300,7 @@ export default function MembersPage() {
       )}
 
       <div className="max-w-6xl mx-auto space-y-6">
+        {/* ヘッダー */}
         <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
           <div className="flex items-center gap-3">
             <Link
@@ -286,7 +330,7 @@ export default function MembersPage() {
             />
             <button
               type="button"
-              onClick={() => fetchMembers(organizationId)}
+              onClick={() => fetchOrgData(organizationId)}
               className="px-3 py-1.5 text-sm bg-slate-800 text-white rounded-lg hover:bg-slate-700"
             >
               読込
@@ -294,6 +338,7 @@ export default function MembersPage() {
           </div>
         </div>
 
+        {/* 登録・編集フォーム */}
         <form
           onSubmit={handleSubmit}
           className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4"
@@ -359,14 +404,29 @@ export default function MembersPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">所属営業所</label>
-              <input
-                type="text"
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                所属営業所（拠点）
+              </label>
+              <select
                 value={form.branchId}
                 onChange={(e) => setForm({ ...form, branchId: e.target.value })}
-                placeholder="例: 千葉営業所"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">-- 未設定 / 全社 --</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}（{BRANCH_TYPE_LABELS[b.branchType] || b.branchType}）
+                  </option>
+                ))}
+                {isLegacyBranchValue && (
+                  <option value={form.branchId}>{form.branchId}（旧設定）</option>
+                )}
+              </select>
+              {branches.length === 0 && (
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  ※拠点はトップの「組織・権限・現場」から追加できます
+                </p>
+              )}
             </div>
 
             <div>
@@ -471,6 +531,7 @@ export default function MembersPage() {
           </div>
         </form>
 
+        {/* 一覧・フィルター */}
         <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[200px]">
@@ -484,7 +545,21 @@ export default function MembersPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={filterBranch}
+                onChange={(e) => setFilterBranch(e.target.value)}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="all">全営業所</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+                <option value="__unassigned__">未設定のみ</option>
+              </select>
+
               <select
                 value={filterRole}
                 onChange={(e) => setFilterRole(e.target.value)}
@@ -558,7 +633,7 @@ export default function MembersPage() {
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-xs">
-                          <div>{m.branchId || "未設定"}</div>
+                          <div>{getBranchLabel(m.branchId)}</div>
                           <div className="text-slate-400">
                             {m.affiliation === "partner" ? "協力会社" : "自社"}
                           </div>
