@@ -2,11 +2,29 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 
+const ROLE_TO_LABEL: Record<string, string> = {
+  master_admin: "管理者",
+  sub_admin: "所長",
+  sales: "営業",
+  foreman: "職長",
+  sub_leader: "サブリーダー",
+  worker: "作業員",
+  guest_helper: "応援",
+  report_only: "作業員",
+};
+
+function mapMemberAffiliation(member: any) {
+  const r = String(member.role || "").toLowerCase();
+  if (r === "master_admin" || r === "sub_admin" || r === "sales") return "manager";
+  if (r === "guest_helper") return "helper";
+  if (member.affiliation === "partner") return "partner";
+  return "employee";
+}
 
 async function resolveBoardAccess() {
   const session = await getSessionUser();
   if (!session) {
-    return { role: "guest" as const, userName: "", email: "" };
+    return { role: "guest" as const, userName: "", email: "", organizationId: "" };
   }
 
   const user = await (prisma as any).user.findUnique({
@@ -20,7 +38,7 @@ async function resolveBoardAccess() {
     where: { ownerUserId: session.userId },
   });
   if (ownedOrg) {
-    return { role: "admin" as const, userName, email };
+    return { role: "admin" as const, userName, email, organizationId: ownedOrg.id };
   }
 
   // 2. OrgMember のロールを確認
@@ -35,13 +53,13 @@ async function resolveBoardAccess() {
 
   if (member) {
     const r = String(member.role || "").toLowerCase();
-    if (r === "master_admin" || r === "admin" || r === "manager") {
-      return { role: "admin" as const, userName: member.name || userName, email };
+    if (r === "master_admin" || r === "sub_admin" || r === "sales" || r === "admin" || r === "manager") {
+      return { role: "admin" as const, userName: member.name || userName, email, organizationId: member.organizationId || "" };
     }
     if (r === "foreman" || r === "leader" || r === "sub_leader" || r.includes("職長")) {
-      return { role: "foreman" as const, userName: member.name || userName, email };
+      return { role: "foreman" as const, userName: member.name || userName, email, organizationId: member.organizationId || "" };
     }
-    return { role: "worker" as const, userName: member.name || userName, email };
+    return { role: "worker" as const, userName: member.name || userName, email, organizationId: member.organizationId || "" };
   }
 
   // 3. 配置盤の個人札に「職長」として登録されている場合は職長扱い
@@ -50,16 +68,15 @@ async function resolveBoardAccess() {
       where: { name: userName, roleLabel: "職長" },
     });
     if (foremanCard) {
-      return { role: "foreman" as const, userName, email };
+      return { role: "foreman" as const, userName, email, organizationId: "" };
     }
   }
 
-  // 組織未作成の初期ログインユーザーは管理者扱い、それ以外は作業員
   const orgCount = await (prisma as any).organization.count();
   if (orgCount === 0) {
-    return { role: "admin" as const, userName, email };
+    return { role: "admin" as const, userName, email, organizationId: "" };
   }
-  return { role: "worker" as const, userName, email };
+  return { role: "worker" as const, userName, email, organizationId: "" };
 }
 
 export async function GET() {
@@ -81,7 +98,6 @@ export async function GET() {
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
 
-    // 初回アクセス時はサンプルレーン＆縦札を自動生成
     if (lanes.length === 0) {
       const defaultLanes = [
         { title: "香取 道路改良", laneType: "site", subInfo: "朝礼8:00", shiftBadge: "", requiredCnt: 6, requiredQuals: "1土木,玉掛", sortOrder: 1 },
@@ -98,7 +114,6 @@ export async function GET() {
       });
     }
 
-    // 車両・重機・電車札が0件ならサンプルを自動生成
     if (resources.length === 0 && lanes.length >= 3) {
       const sampleRes = [
         { laneId: lanes[0].id, resourceType: "vehicle", name: "ハイエース1号", plateOrCode: "千葉 1234", capacity: 6, operatorName: "佐藤", status: "active", sortOrder: 1 },
@@ -119,7 +134,7 @@ export async function GET() {
     });
     if (branches.length === 0) {
       const hq = await (prisma as any).orgBranch.create({
-        data: { organizationId: "default", name: "本社", branchType: "hq", sortOrder: 1 },
+        data: { organizationId: access.organizationId || "default", name: "本社", branchType: "hq", sortOrder: 1 },
       });
       branches = [hq];
     }
@@ -156,6 +171,96 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "操作権限がありません" }, { status: 403 });
     }
     const body = await req.json();
+
+    // メンバー管理（OrgMember）から未配置の在籍メンバーを待機レーンへ一括同期
+    if (body.type === "sync_members") {
+      const branchId = String(body.branchId || "").trim();
+      const whereMember: any = {
+        status: "active",
+        isActive: true,
+      };
+      if (access.organizationId) {
+        whereMember.organizationId = access.organizationId;
+      }
+      if (branchId && branchId !== "ALL") {
+        whereMember.branchId = branchId;
+      }
+
+      const activeMembers = await (prisma as any).orgMember.findMany({
+        where: whereMember,
+        orderBy: [{ empNo: "asc" }, { createdAt: "asc" }],
+      });
+
+      let standbyLane = await (prisma as any).boardLane.findFirst({
+        where: branchId && branchId !== "ALL"
+          ? { laneType: "standby", branchId }
+          : { laneType: "standby" },
+        orderBy: { sortOrder: "asc" },
+      });
+      if (!standbyLane) {
+        standbyLane = await (prisma as any).boardLane.findFirst({
+          where: { laneType: "standby" },
+          orderBy: { sortOrder: "asc" },
+        });
+      }
+      if (!standbyLane) {
+        standbyLane = await (prisma as any).boardLane.create({
+          data: {
+            branchId: branchId && branchId !== "ALL" ? branchId : "",
+            title: "本社待機・応援",
+            laneType: "standby",
+            subInfo: "メンバー名簿より同期",
+            sortOrder: 90,
+          },
+        });
+      }
+
+      const existingCards = await (prisma as any).boardCard.findMany();
+      const existingNames = new Set(
+        existingCards.map((c: any) => String(c.name || "").replace(/\s+/g, ""))
+      );
+      const existingEmpNos = new Set(
+        existingCards.map((c: any) => String(c.empNo || "").trim()).filter(Boolean)
+      );
+
+      let addedCount = 0;
+      let skippedCount = 0;
+
+      for (const m of activeMembers) {
+        const normName = String(m.name || "").replace(/\s+/g, "");
+        const empNo = String(m.empNo || "").trim();
+        if (!normName || existingNames.has(normName) || (empNo && existingEmpNos.has(empNo))) {
+          skippedCount++;
+          continue;
+        }
+        await (prisma as any).boardCard.create({
+          data: {
+            laneId: standbyLane.id,
+            empNo,
+            name: String(m.name).trim(),
+            affiliation: mapMemberAffiliation(m),
+            housing: "通勤",
+            hasLicense: true,
+            isDriver: false,
+            roleLabel: ROLE_TO_LABEL[m.role] || "作業員",
+            qualifications: "",
+            memo: m.phone ? `TEL: ${m.phone}` : "",
+            sortOrder: 50 + addedCount,
+          },
+        });
+        existingNames.add(normName);
+        if (empNo) existingEmpNos.add(empNo);
+        addedCount++;
+      }
+
+      return NextResponse.json({
+        ok: true,
+        addedCount,
+        skippedCount,
+        standbyLaneTitle: standbyLane.title,
+      });
+    }
+
     if (body.type === "lane") {
       const created = await (prisma as any).boardLane.create({
         data: {

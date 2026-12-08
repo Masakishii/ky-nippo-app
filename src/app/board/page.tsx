@@ -87,6 +87,28 @@ export default function AssignmentBoardPage() {
   const [kyRecords, setKyRecords] = useState<KyRecordSummary[]>([]);
   const [creatingKyLaneId, setCreatingKyLaneId] = useState<string | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState<string>("ALL");
+  const [syncingMembers, setSyncingMembers] = useState(false);
+  const handleSyncMembers = async () => {
+    setSyncingMembers(true);
+    try {
+      const res = await fetch("/api/board", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "sync_members", branchId: selectedBranchId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "同期に失敗しました");
+        return;
+      }
+      await fetchBoard();
+      alert(`メンバー名簿から ${data.addedCount} 名を「${data.standbyLaneTitle}」へ同期しました（既存 ${data.skippedCount} 名はスキップ）`);
+    } catch {
+      alert("同期中にエラーが発生しました");
+    } finally {
+      setSyncingMembers(false);
+    }
+  };
 
   const [loading, setLoading] = useState(true);
   const [accessRole, setAccessRole] = useState<"admin" | "foreman" | "worker" | "guest">("admin");
@@ -599,6 +621,14 @@ export default function AssignmentBoardPage() {
               ＋ 個人札
             </button>
             <button
+            type="button"
+            disabled={syncingMembers}
+            onClick={handleSyncMembers}
+            className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg shadow-sm"
+          >
+            {syncingMembers ? "同期中..." : "👥 メンバー同期"}
+          </button>
+          <button
               type="button"
               onClick={() => window.print()}
               className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg font-extrabold"
