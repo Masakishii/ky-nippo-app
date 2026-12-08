@@ -3441,17 +3441,12 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   📄 作業検収書(横)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setReportFormat("custom_report")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
-                    reportFormat === "custom_report"
-                      ? "bg-violet-700 text-white border-violet-700"
-                      : "bg-violet-50 text-violet-900 border-violet-300"
-                  }`}
+                <a
+                  href={orgInfo?.id ? `/reports?organizationId=${encodeURIComponent(orgInfo.id)}` : "/reports"}
+                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-violet-50 text-violet-900 border-violet-300 hover:bg-violet-100"
                 >
                   📊 カスタム帳票
-                </button>
+                </a>
                 {canAccessBoard && (
                   <a
                     href="/board"
