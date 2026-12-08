@@ -3441,6 +3441,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </a>
                   );
                 })()}
+                {isManagerMode && (
+                  <a
+                    href={orgInfo?.id ? `/members?organizationId=${encodeURIComponent(orgInfo.id)}` : "/members"}
+                    className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100"
+                  >
+                    👥 メンバー・権限管理
+                  </a>
+                )}
                 <a
                   href="/register"
                   className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100"
