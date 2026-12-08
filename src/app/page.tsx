@@ -152,7 +152,7 @@ interface OrgMemberItem {
   organizationId: string;
   name: string;
   loginId: string;
-  role: "master_admin" | "sub_admin" | "worker" | "guest_helper";
+  role: "master_admin" | "sub_admin" | "sales" | "foreman" | "sub_leader" | "worker" | "guest_helper" | "report_only";
   permissionsJson: string;
   dailyWage: number;
   dailyPayLimit: number;
@@ -867,7 +867,7 @@ export default function KyNippoApp() {
   const [editingOrgMemberId, setEditingOrgMemberId] = useState<string | null>(null);
   const [omName, setOmName] = useState<string>("");
   const [omLoginId, setOmLoginId] = useState<string>("");
-  const [omRole, setOmRole] = useState<"master_admin" | "sub_admin" | "worker" | "guest_helper">("worker");
+  const [omRole, setOmRole] = useState<"master_admin" | "sub_admin" | "sales" | "foreman" | "sub_leader" | "worker" | "guest_helper" | "report_only">("worker");
   const [omDailyWage, setOmDailyWage] = useState<number>(12000);
   const [omDailyPayLimit, setOmDailyPayLimit] = useState<number>(10000);
   const [omOvertimeRate, setOmOvertimeRate] = useState<number>(2000);
