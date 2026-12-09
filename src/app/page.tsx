@@ -5459,6 +5459,11 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       ))
                     )}
 
+                              </tbody>
+                </table>
+              </div>
+            )}
+
             {/* 書式⑥：日払いカード（チャージ・出金申請＆印刷対応） */}
             {(reportFormat as string) === "daily_card" && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-amber-300 space-y-4">
@@ -5752,10 +5757,6 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               </div>
             )}
 
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
         )}
 
