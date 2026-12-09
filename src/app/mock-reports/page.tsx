@@ -6,6 +6,16 @@ import { ArrowLeft, Printer, Plus, Trash2 } from "lucide-react";
 
 type TabKey = "inspection" | "ledger" | "org" | "daily_card" | "cashbook";
 
+interface LedgerItem {
+  id: string;
+  date: string;
+  member: string;
+  category: "deposit" | "debt";
+  type: "in" | "out";
+  amount: number;
+  memo: string;
+}
+
 export default function MockReportsPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("inspection");
 
@@ -27,7 +37,7 @@ export default function MockReportsPage() {
   });
 
   // 2. 預り金・債務台帳 モック状態
-  const [ledgerItems, setLedgerItems] = useState([
+  const [ledgerItems, setLedgerItems] = useState<LedgerItem[]>([
     { id: "l1", date: "2026-12-01", member: "佐藤 健一", category: "deposit" as const, type: "in" as const, amount: 20000, memo: "安全靴・装備預り" },
     { id: "l2", date: "2026-12-04", member: "鈴木 誠", category: "debt" as const, type: "in" as const, amount: 15000, memo: "交通費・昼食立替" },
     { id: "l3", date: "2026-12-07", member: "鈴木 誠", category: "debt" as const, type: "out" as const, amount: 5000, memo: "週払精算一部充当" },
