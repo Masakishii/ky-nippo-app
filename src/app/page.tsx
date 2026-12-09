@@ -5714,46 +5714,342 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               </div>
             )}
 
-            {/* 書式⑨：組織・権限・現場（一覧＆印刷対応） */}
+            {/* 書式⑨：組織・権限・現場（一覧・編集＆印刷対応） */}
             {(reportFormat as string) === "org_admin" && isManagerMode && canAccessAdmin && (
-              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-emerald-300 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-emerald-800 pb-2">
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-teal-200 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-teal-800 pb-2">
                   <div>
-                    <h2 className="text-lg font-bold text-emerald-900">組織・権限・現場 一覧</h2>
+                    <h2 className="text-lg font-bold text-teal-950">組織・権限・現場 管理</h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      組織：{orgInfo?.name || editCompanyName || "未設定"} ／ 登録メンバー：{members.length} 名
+                      自社組織・支店・メンバー権限・現場マスタの編集（印刷時は一覧表のみ出力）
                     </p>
+                  </div>
+                  <div className="text-xs text-slate-600 font-bold">
+                    メンバー {(orgMembers || []).length}名 ／ 現場 {(orgSites || []).length}件 ／ 支店 {(orgBranches || []).length}件
                   </div>
                 </div>
 
-                <table className="w-full border-collapse border border-slate-400 text-xs">
-                  <thead>
-                    <tr className="bg-slate-100">
-                      <th className="border border-slate-400 px-2 py-1.5 text-left">社員番号 / ID</th>
-                      <th className="border border-slate-400 px-2 py-1.5 text-left">氏名</th>
-                      <th className="border border-slate-400 px-2 py-1.5 text-left">権限</th>
-                      <th className="border border-slate-400 px-2 py-1.5 text-left">所属・現場</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {members.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="border border-slate-400 p-4 text-center text-slate-400">
-                          メンバー情報がありません
-                        </td>
-                      </tr>
+                {/* 1. 組織基本情報 */}
+                {orgInfo && (
+                  <form onSubmit={handleSaveOrgInfo} className="no-print bg-teal-50/60 border border-teal-200 rounded-lg p-3 space-y-2">
+                    <div className="text-xs font-bold text-teal-900">1. 組織基本情報</div>
+                    <div className="flex flex-wrap gap-2 items-center">
+                      <input
+                        type="text"
+                        value={(orgInfo as any).companyName || ""}
+                        onChange={(e) => setOrgInfo((prev: any) => (prev ? { ...prev, companyName: e.target.value } : prev))}
+                        placeholder="会社名・屋号"
+                        className="border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white flex-1 min-w-[200px]"
+                      />
+                      <button
+                        type="submit"
+                        className="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-4 py-1.5 rounded"
+                      >
+                        組織名を保存
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* 2. 支店・営業所管理 */}
+                <div className="space-y-2">
+                  <h3 className="text-sm font-bold text-slate-800 border-l-4 border-teal-600 pl-2">支店・営業所一覧</h3>
+                  <form onSubmit={handleAddOrgBranch} className="no-print flex flex-wrap gap-2 items-center bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+                    <input
+                      type="text"
+                      value={newBranchName}
+                      onChange={(e) => setNewBranchName(e.target.value)}
+                      placeholder="支店・営業所名"
+                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white flex-1 min-w-[160px]"
+                    />
+                    <select
+                      value={newBranchType}
+                      onChange={(e) => setNewBranchType(e.target.value as any)}
+                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                    >
+                      <option value="headquarters">本社</option>
+                      <option value="branch">支店</option>
+                      <option value="office">営業所</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-3 py-1 rounded"
+                    >
+                      支店を追加
+                    </button>
+                  </form>
+                  <div className="flex flex-wrap gap-2">
+                    {(orgBranches || []).length === 0 ? (
+                      <p className="text-xs text-slate-400">登録された支店はありません。</p>
                     ) : (
-                      members.map((m) => (
-                        <tr key={m.id}>
-                          <td className="border border-slate-400 px-2 py-1.5">{(m as any).employeeNo || (m as any).loginId || m.id}</td>
-                          <td className="border border-slate-400 px-2 py-1.5 font-bold">{m.name}</td>
-                          <td className="border border-slate-400 px-2 py-1.5">{(m as any).role}</td>
-                          <td className="border border-slate-400 px-2 py-1.5">{(m as any).department || (m as any).siteName || "-"}</td>
-                        </tr>
+                      (orgBranches || []).map((b: any) => (
+                        <div key={b.id} className="inline-flex items-center gap-2 bg-slate-100 border border-slate-300 rounded-full px-3 py-1 text-xs">
+                          <span className="font-bold text-slate-800">{b.name}</span>
+                          <span className="text-[10px] text-slate-500">({b.branchType || "branch"})</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteOrgBranch(b.id)}
+                            className="no-print text-rose-600 hover:underline font-bold"
+                          >
+                            ×
+                          </button>
+                        </div>
                       ))
                     )}
-                  </tbody>
-                </table>
+                  </div>
+                </div>
+
+                {/* 3. メンバー・権限管理 */}
+                <div className="space-y-2">
+                  <h3 className="text-sm font-bold text-slate-800 border-l-4 border-teal-600 pl-2">メンバー・権限一覧</h3>
+                  <form onSubmit={handleSaveOrgMember} className="no-print bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-700">
+                        {editingOrgMemberId ? "メンバー編集モード" : "新規メンバー追加"}
+                      </span>
+                      {editingOrgMemberId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingOrgMemberId(null);
+                            setOmName("");
+                            setOmLoginId("");
+                          }}
+                          className="text-[11px] text-slate-500 hover:underline"
+                        >
+                          編集キャンセル
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <input
+                        type="text"
+                        value={omName}
+                        onChange={(e) => setOmName(e.target.value)}
+                        placeholder="氏名（必須）"
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={omLoginId}
+                        onChange={(e) => setOmLoginId(e.target.value)}
+                        placeholder="ログインID"
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                      />
+                      <select
+                        value={omRole}
+                        onChange={(e) => setOmRole(e.target.value as any)}
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                      >
+                        <option value="admin">管理者 (admin)</option>
+                        <option value="sub_admin">副管理者 (sub_admin)</option>
+                        <option value="foreman">職長 (foreman)</option>
+                        <option value="accounting">経理 (accounting)</option>
+                        <option value="worker">作業員 (worker)</option>
+                      </select>
+                      <input
+                        type="number"
+                        value={omDailyWage}
+                        onChange={(e) => setOmDailyWage(Number(e.target.value || 0))}
+                        placeholder="日当(円)"
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                      />
+                      <input
+                        type="number"
+                        value={omDailyPayLimit}
+                        onChange={(e) => setOmDailyPayLimit(Number(e.target.value || 0))}
+                        placeholder="日払い上限(円)"
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                      />
+                      <input
+                        type="number"
+                        value={omOvertimeRate}
+                        onChange={(e) => setOmOvertimeRate(Number(e.target.value || 0))}
+                        placeholder="残業単価(円/h)"
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                      />
+                      <input
+                        type="number"
+                        value={omAllowanceRate}
+                        onChange={(e) => setOmAllowanceRate(Number(e.target.value || 0))}
+                        placeholder="手当(円)"
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                      />
+                      <button
+                        type="submit"
+                        className="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-3 py-1 rounded"
+                      >
+                        {editingOrgMemberId ? "更新を保存" : "メンバー追加"}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-slate-700">
+                      {[
+                        ["manageSites", "現場管理"],
+                        ["manageKy", "KY管理"],
+                        ["manageWorkers", "作業員管理"],
+                        ["managePayout", "支払管理"],
+                        ["manageLedger", "台帳管理"],
+                        ["viewBilling", "請求閲覧"],
+                      ].map(([key, label]) => (
+                        <label key={key} className="inline-flex items-center gap-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean((omPerms as any)?.[key])}
+                            onChange={(e) =>
+                              setOmPerms((prev: any) => ({ ...(prev || {}), [key]: e.target.checked }))
+                            }
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </form>
+
+                  <table className="w-full border-collapse border border-slate-300 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">氏名</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">ログインID</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">権限</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">日当</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">日払上限</th>
+                        <th className="no-print border border-slate-300 px-2 py-1.5 text-center">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(orgMembers || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="border border-slate-300 px-2 py-4 text-center text-slate-400">
+                            登録されたメンバーはありません。
+                          </td>
+                        </tr>
+                      ) : (
+                        (orgMembers || []).map((m: any) => (
+                          <tr key={m.id}>
+                            <td className="border border-slate-300 px-2 py-1.5 font-bold">{m.name}</td>
+                            <td className="border border-slate-300 px-2 py-1.5">{m.loginId || "-"}</td>
+                            <td className="border border-slate-300 px-2 py-1.5">{m.role || "worker"}</td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right">
+                              ¥{Number(m.dailyWage || 0).toLocaleString()}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right">
+                              ¥{Number(m.dailyPayLimit || 0).toLocaleString()}
+                            </td>
+                            <td className="no-print border border-slate-300 px-2 py-1.5 text-center space-x-2">
+                              <button
+                                type="button"
+                                onClick={() => handleEditOrgMember(m)}
+                                className="text-teal-700 hover:underline font-bold"
+                              >
+                                編集
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteOrgMember(m.id)}
+                                className="text-rose-600 hover:underline font-bold"
+                              >
+                                削除
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* 4. 現場マスタ管理 */}
+                <div className="space-y-2">
+                  <h3 className="text-sm font-bold text-slate-800 border-l-4 border-teal-600 pl-2">現場マスタ一覧</h3>
+                  <form onSubmit={handleAddOrgSite} className="no-print bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-2 sm:grid-cols-6 gap-2">
+                    <input
+                      type="text"
+                      value={osCustomer}
+                      onChange={(e) => setOsCustomer(e.target.value)}
+                      placeholder="元請・取引先名"
+                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={osSiteName}
+                      onChange={(e) => setOsSiteName(e.target.value)}
+                      placeholder="現場名（必須）"
+                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                    />
+                    <input
+                      type="number"
+                      value={osBillingPrice}
+                      onChange={(e) => setOsBillingPrice(Number(e.target.value || 0))}
+                      placeholder="請求単価(円)"
+                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                    />
+                    <input
+                      type="number"
+                      value={osUniformWage}
+                      onChange={(e) => setOsUniformWage(Number(e.target.value || 0))}
+                      placeholder="一律日当(円)"
+                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={osMemo}
+                      onChange={(e) => setOsMemo(e.target.value)}
+                      placeholder="メモ・備考"
+                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                    />
+                    <button
+                      type="submit"
+                      className="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-3 py-1 rounded"
+                    >
+                      現場を追加
+                    </button>
+                  </form>
+
+                  <table className="w-full border-collapse border border-slate-300 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">取引先</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">現場名</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">請求単価</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">一律日当</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">備考</th>
+                        <th className="no-print border border-slate-300 px-2 py-1.5 text-center">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(orgSites || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="border border-slate-300 px-2 py-4 text-center text-slate-400">
+                            登録された現場はありません。
+                          </td>
+                        </tr>
+                      ) : (
+                        (orgSites || []).map((s: any) => (
+                          <tr key={s.id}>
+                            <td className="border border-slate-300 px-2 py-1.5">{s.customer || s.clientName || "-"}</td>
+                            <td className="border border-slate-300 px-2 py-1.5 font-bold">{s.siteName || s.name || "-"}</td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right">
+                              ¥{Number(s.billingPrice || 0).toLocaleString()}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right">
+                              ¥{Number(s.uniformWage || 0).toLocaleString()}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5">{s.memo || "-"}</td>
+                            <td className="no-print border border-slate-300 px-2 py-1.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteOrgSite(s.id)}
+                                className="text-rose-600 hover:underline font-bold"
+                              >
+                                削除
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
