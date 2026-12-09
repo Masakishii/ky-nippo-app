@@ -38,15 +38,22 @@ export default function MockReportsPage() {
 
   // 2. 預り金・債務台帳 モック状態
   const [ledgerItems, setLedgerItems] = useState<LedgerItem[]>([
-    { id: "l1", date: "2026-12-01", member: "佐藤 健一", category: "deposit" as const, type: "in" as const, amount: 20000, memo: "安全靴・装備預り" },
-    { id: "l2", date: "2026-12-04", member: "鈴木 誠", category: "debt" as const, type: "in" as const, amount: 15000, memo: "交通費・昼食立替" },
-    { id: "l3", date: "2026-12-07", member: "鈴木 誠", category: "debt" as const, type: "out" as const, amount: 5000, memo: "週払精算一部充当" },
+    { id: "l1", date: "2026-12-01", member: "佐藤 健一", category: "deposit", type: "in", amount: 20000, memo: "安全靴・装備預り" },
+    { id: "l2", date: "2026-12-04", member: "鈴木 誠", category: "debt", type: "in", amount: 15000, memo: "交通費・昼食立替" },
+    { id: "l3", date: "2026-12-07", member: "鈴木 誠", category: "debt", type: "out", amount: 5000, memo: "週払精算一部充当" },
   ]);
-  const [newLedger, setNewLedger] = useState({
+  const [newLedger, setNewLedger] = useState<{
+    date: string;
+    member: string;
+    category: "deposit" | "debt";
+    type: "in" | "out";
+    amount: number;
+    memo: string;
+  }>({
     date: "2026-12-09",
     member: "佐藤 健一",
-    category: "deposit" as "deposit" | "debt",
-    type: "in" as "in" | "out",
+    category: "deposit",
+    type: "in",
     amount: 5000,
     memo: "",
   });
@@ -78,9 +85,14 @@ export default function MockReportsPage() {
       { id: "c3", date: "2026-12-08", kind: "use" as const, amount: 5000, label: "ATM出金" },
     ],
   });
-  const [newCardTx, setNewCardTx] = useState({
+  const [newCardTx, setNewCardTx] = useState<{
+    date: string;
+    kind: "charge" | "use";
+    amount: number;
+    label: "ATM出金" | string;
+  }>({
     date: "2026-12-09",
-    kind: "use" as "charge" | "use",
+    kind: "use",
     amount: 5000,
     label: "ATM出金",
   });
@@ -91,9 +103,14 @@ export default function MockReportsPage() {
     { id: "k2", date: "2026-12-03", kind: "expense" as const, amount: 12800, memo: "スーパー・食費" },
     { id: "k3", date: "2026-12-06", kind: "expense" as const, amount: 6400, memo: "ガソリン・高速" },
   ]);
-  const [newCash, setNewCash] = useState({
+  const [newCash, setNewCash] = useState<{
+    date: string;
+    kind: "income" | "expense";
+    amount: number;
+    memo: string;
+  }>({
     date: "2026-12-09",
-    kind: "expense" as "income" | "expense",
+    kind: "expense",
     amount: 3000,
     memo: "",
   });
@@ -332,7 +349,7 @@ export default function MockReportsPage() {
               />
               <select
                 value={newLedger.category}
-                onChange={(e) => setNewLedger({ ...newLedger, category: e.target.value as any })}
+                onChange={(e) => setNewLedger({ ...newLedger, category: e.target.value as "deposit" | "debt" })}
                 className="px-2 py-1.5 border rounded bg-white"
               >
                 <option value="deposit">預り金</option>
@@ -340,7 +357,7 @@ export default function MockReportsPage() {
               </select>
               <select
                 value={newLedger.type}
-                onChange={(e) => setNewLedger({ ...newLedger, type: e.target.value as any })}
+                onChange={(e) => setNewLedger({ ...newLedger, type: e.target.value as "in" | "out" })}
                 className="px-2 py-1.5 border rounded bg-white"
               >
                 <option value="in">入金・発生 (+)</option>
@@ -540,7 +557,7 @@ export default function MockReportsPage() {
               />
               <select
                 value={newCardTx.kind}
-                onChange={(e) => setNewCardTx({ ...newCardTx, kind: e.target.value as any })}
+                onChange={(e) => setNewCardTx({ ...newCardTx, kind: e.target.value as "charge" | "use" })}
                 className="px-2 py-1.5 border rounded bg-white"
               >
                 <option value="use">出金・利用 (-)</option>
@@ -620,7 +637,7 @@ export default function MockReportsPage() {
               />
               <select
                 value={newCash.kind}
-                onChange={(e) => setNewCash({ ...newCash, kind: e.target.value as any })}
+                onChange={(e) => setNewCash({ ...newCash, kind: e.target.value as "income" | "expense" })}
                 className="px-2 py-1.5 border rounded bg-white"
               >
                 <option value="expense">支出 (-)</option>
