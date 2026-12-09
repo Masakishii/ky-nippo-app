@@ -12,6 +12,9 @@ import {
   Plus,
   CheckCircle2,
   AlertCircle,
+  FolderOpen,
+  Edit3,
+  X,
 } from "lucide-react";
 
 interface CustomReportTemplate {
@@ -23,6 +26,19 @@ interface CustomReportTemplate {
   orientation: "portrait" | "landscape";
   columnsJson: string;
   customFieldsJson: string;
+}
+
+interface SavedCustomEntrySet {
+  id: string;
+  organizationId: string;
+  templateId?: string;
+  title: string;
+  periodType: "daily" | "weekly" | "monthly" | "range";
+  groupBy: "detail" | "site" | "customer" | "worker";
+  periodLabel: string;
+  customFields: string[];
+  rowValues: Record<string, Record<string, string>>;
+  updatedAt: string;
 }
 
 interface KyRecord {
@@ -59,6 +75,7 @@ const AVAILABLE_COLUMNS = [
 ];
 
 const getTodayStr = () => new Date().toISOString().slice(0, 10);
+const getStorageKey = (orgId: string) => `ky_custom_report_entries_${orgId || "default"}`;
 
 export default function CustomReportsPage() {
   const [organizationId, setOrganizationId] = useState<string>("default");
@@ -80,7 +97,18 @@ export default function CustomReportsPage() {
     "overtimeTotal",
     "expenseTotal",
   ]);
-  const [customFieldsText, setCustomFieldsText] = useState("");
+
+  // 複数カスタム項目（配列＋追加用入力）
+  const [customFields, setCustomFields] = useState<string[]>([]);
+  const [newFieldName, setNewFieldName] = useState("");
+
+  // 行ごとのカスタム入力値: rowKey -> fieldName -> value
+  const [rowValues, setRowValues] = useState<Record<string, Record<string, string>>>({});
+
+  // 保存済み入力データセット（再編集・削除用）
+  const [savedEntrySets, setSavedEntrySets] = useState<SavedCustomEntrySet[]>([]);
+  const [activeEntrySetId, setActiveEntrySetId] = useState<string>("");
+  const [entrySetTitle, setEntrySetTitle] = useState<string>("");
 
   const [targetDate, setTargetDate] = useState(getTodayStr());
   const [targetMonth, setTargetMonth] = useState(getTodayStr().slice(0, 7));
@@ -92,6 +120,27 @@ export default function CustomReportsPage() {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3000);
   };
+
+  const loadSavedEntrySets = useCallback((orgId: string) => {
+    try {
+      const raw = localStorage.getItem(getStorageKey(orgId));
+      if (!raw) {
+        setSavedEntrySets([]);
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) setSavedEntrySets(parsed);
+    } catch {
+      setSavedEntrySets([]);
+    }
+  }, []);
+
+  const persistEntrySets = useCallback((orgId: string, list: SavedCustomEntrySet[]) => {
+    setSavedEntrySets(list);
+    try {
+      localStorage.setItem(getStorageKey(orgId), JSON.stringify(list));
+    } catch {}
+  }, []);
 
   const fetchTemplates = useCallback(async (orgId: string) => {
     try {
@@ -109,6 +158,7 @@ export default function CustomReportsPage() {
     const fromStorage = localStorage.getItem("daiichi_org_id");
     const initialOrg = fromUrl || fromStorage || "default";
     setOrganizationId(initialOrg);
+    loadSavedEntrySets(initialOrg);
 
     (async () => {
       setLoading(true);
@@ -126,16 +176,46 @@ export default function CustomReportsPage() {
         setLoading(false);
       }
     })();
-  }, [fetchTemplates]);
+  }, [fetchTemplates, loadSavedEntrySets]);
 
-  const customFields = useMemo(
-    () =>
-      customFieldsText
-        .split(/[,、]/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    [customFieldsText]
-  );
+  const handleAddCustomField = () => {
+    const parts = newFieldName
+      .split(/[,、]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    setCustomFields((prev) => {
+      const next = [...prev];
+      parts.forEach((p) => {
+        if (!next.includes(p)) next.push(p);
+      });
+      return next;
+    });
+    setNewFieldName("");
+  };
+
+  const handleRemoveCustomField = (fieldName: string) => {
+    setCustomFields((prev) => prev.filter((f) => f !== fieldName));
+    setRowValues((prev) => {
+      const next: Record<string, Record<string, string>> = {};
+      Object.entries(prev).forEach(([rk, fields]) => {
+        const copy = { ...fields };
+        delete copy[fieldName];
+        next[rk] = copy;
+      });
+      return next;
+    });
+  };
+
+  const handleCellChange = (rowKey: string, fieldName: string, val: string) => {
+    setRowValues((prev) => ({
+      ...prev,
+      [rowKey]: {
+        ...(prev[rowKey] || {}),
+        [fieldName]: val,
+      },
+    }));
+  };
 
   const handleSelectTemplate = (tpl: CustomReportTemplate) => {
     setSelectedId(tpl.id);
@@ -149,7 +229,7 @@ export default function CustomReportsPage() {
     } catch {}
     try {
       const cfs = JSON.parse(tpl.customFieldsJson || "[]");
-      if (Array.isArray(cfs)) setCustomFieldsText(cfs.join(", "));
+      if (Array.isArray(cfs)) setCustomFields(cfs);
     } catch {}
     showToast(`「${tpl.name}」を読み込みました`);
   };
@@ -200,6 +280,13 @@ export default function CustomReportsPage() {
     setColumns((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   };
 
+  const periodLabel = useMemo(() => {
+    if (periodType === "monthly") return `${targetMonth} 月次`;
+    if (periodType === "daily") return `${targetDate} 日次`;
+    if (periodType === "weekly") return `${targetDate} 基準 週次`;
+    return `${rangeStart} 〜 ${rangeEnd}`;
+  }, [periodType, targetMonth, targetDate, rangeStart, rangeEnd]);
+
   // 期間フィルタリング
   const filteredRecords = useMemo(() => {
     return records
@@ -229,14 +316,15 @@ export default function CustomReportsPage() {
     Number(r.leaseFee || 0) +
     Number(r.otherExpense || 0);
 
-  // 集計行の生成
+  // 集計行の生成（一意な _rowKey を付与）
   const tableRows = useMemo(() => {
     if (groupBy === "detail") {
-      return filteredRecords.map((r) => {
+      return filteredRecords.map((r, idx) => {
         const wList = Array.isArray(r.workersList) ? r.workersList : [];
         const workerCount = Math.max(wList.length, 1);
         const overtimeTotal = wList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
         return {
+          _rowKey: `detail_${r.id || idx}`,
           workDate: r.workDate || "",
           customerName: r.customerName || "",
           siteName: r.siteName || "",
@@ -262,6 +350,7 @@ export default function CustomReportsPage() {
         const exp = calcExpense(r);
         if (!map.has(key)) {
           map.set(key, {
+            _rowKey: `${groupBy}_${key}`,
             workDate: `${r.workDate}〜`,
             customerName: r.customerName || "",
             siteName: groupBy === "site" ? r.siteName || "" : "(全現場まとめ)",
@@ -301,6 +390,7 @@ export default function CustomReportsPage() {
         const wName = w.name || "未設定";
         if (!wMap.has(wName)) {
           wMap.set(wName, {
+            _rowKey: `worker_${wName}`,
             workDate: "",
             customerName: "-",
             siteName: "",
@@ -328,6 +418,66 @@ export default function CustomReportsPage() {
     }));
   }, [filteredRecords, groupBy]);
 
+  // 入力データの保存（新規保存 or 選択中のデータセットを上書き更新）
+  const handleSaveEntrySet = (forceNew = false) => {
+    const title = (entrySetTitle || `${name}（${periodLabel}）`).trim();
+    if (!title) {
+      showToast("保存データの名称を入力してください", "err");
+      return;
+    }
+
+    const nowStr = new Date().toLocaleString("ja-JP");
+    const targetId = forceNew || !activeEntrySetId ? `entry_${Date.now()}` : activeEntrySetId;
+
+    const item: SavedCustomEntrySet = {
+      id: targetId,
+      organizationId: organizationId || "default",
+      templateId: selectedId || undefined,
+      title,
+      periodType,
+      groupBy,
+      periodLabel,
+      customFields: [...customFields],
+      rowValues: JSON.parse(JSON.stringify(rowValues)),
+      updatedAt: nowStr,
+    };
+
+    const exists = !forceNew && activeEntrySetId && savedEntrySets.some((s) => s.id === activeEntrySetId);
+    const nextList = exists
+      ? savedEntrySets.map((s) => (s.id === activeEntrySetId ? item : s))
+      : [item, ...savedEntrySets];
+
+    persistEntrySets(organizationId, nextList);
+    setActiveEntrySetId(item.id);
+    setEntrySetTitle(item.title);
+    showToast(exists ? `入力データ「${item.title}」を更新しました` : `入力データ「${item.title}」を保存しました`);
+  };
+
+  // 保存済み入力データの読み込み（再編集用）
+  const handleLoadEntrySet = (entry: SavedCustomEntrySet) => {
+    setActiveEntrySetId(entry.id);
+    setEntrySetTitle(entry.title);
+    setPeriodType(entry.periodType);
+    setGroupBy(entry.groupBy);
+    if (Array.isArray(entry.customFields)) {
+      setCustomFields(entry.customFields);
+    }
+    setRowValues(entry.rowValues || {});
+    showToast(`「${entry.title}」を読み込みました（再編集可能）`);
+  };
+
+  // 保存済み入力データの削除
+  const handleDeleteEntrySet = (id: string) => {
+    if (!confirm("この保存済み入力データを削除しますか？")) return;
+    const nextList = savedEntrySets.filter((s) => s.id !== id);
+    persistEntrySets(organizationId, nextList);
+    if (activeEntrySetId === id) {
+      setActiveEntrySetId("");
+      setEntrySetTitle("");
+    }
+    showToast("保存データを削除しました");
+  };
+
   const totals = useMemo(
     () =>
       tableRows.reduce(
@@ -347,7 +497,7 @@ export default function CustomReportsPage() {
     const headers = [...activeColDefs.map((c) => c.label), ...customFields];
     const rows = tableRows.map((row: any) => [
       ...activeColDefs.map((c) => String(row[c.key] ?? "")),
-      ...customFields.map(() => ""),
+      ...customFields.map((cf) => String(rowValues[row._rowKey]?.[cf] ?? "")),
     ]);
     const csv =
       "\uFEFF" +
@@ -370,7 +520,12 @@ export default function CustomReportsPage() {
         @media print {
           @page { size: A4 ${orientation}; margin: 10mm; }
           .no-print { display: none !important; }
+          .print-only-val { display: inline !important; }
+          .no-print-input { display: none !important; }
           body { background: white !important; }
+        }
+        @media screen {
+          .print-only-val { display: none; }
         }
       `}</style>
 
@@ -552,13 +707,6 @@ export default function CustomReportsPage() {
             )}
 
             <div className="ml-auto flex items-center gap-2">
-              <input
-                type="text"
-                value={customFieldsText}
-                onChange={(e) => setCustomFieldsText(e.target.value)}
-                placeholder="追加空欄列（例: 検印, 確認者）"
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white w-56"
-              />
               <button
                 type="button"
                 onClick={handleSaveTemplate}
@@ -567,6 +715,63 @@ export default function CustomReportsPage() {
                 <Save className="w-3.5 h-3.5" />
                 {selectedId ? "テンプレ上書き保存" : "テンプレ保存"}
               </button>
+            </div>
+          </div>
+
+          {/* 複数カスタム項目の追加・管理 */}
+          <div className="bg-violet-50/60 p-3.5 rounded-lg border border-violet-200 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-violet-950">
+                独自入力項目（複数追加OK・表の各行に直接入力できます）
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newFieldName}
+                  onChange={(e) => setNewFieldName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddCustomField();
+                    }
+                  }}
+                  placeholder="項目名を入力（例: 検印, 確認者, 請求備考）"
+                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white w-64"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomField}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-violet-700 hover:bg-violet-800 text-white rounded-lg"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  項目を追加
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {customFields.length === 0 ? (
+                <span className="text-[11px] text-slate-500">
+                  まだ独自項目がありません。上の入力欄から「検印」「確認者」などを追加してください。
+                </span>
+              ) : (
+                customFields.map((cf) => (
+                  <span
+                    key={cf}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-white text-violet-900 border border-violet-300"
+                  >
+                    {cf}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCustomField(cf)}
+                      className="text-slate-400 hover:text-rose-600"
+                      title="項目を削除"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))
+              )}
             </div>
           </div>
 
@@ -596,13 +801,109 @@ export default function CustomReportsPage() {
           </div>
         </div>
 
-        {/* プレビュー・印刷シート */}
+        {/* 入力データの保存・再編集・削除パネル */}
+        <div className="no-print bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <FolderOpen className="w-4 h-4 text-emerald-700" />
+              <h2 className="text-sm font-bold text-slate-800">
+                入力データの保存・再編集・削除
+              </h2>
+              {activeEntrySetId && (
+                <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                  編集中
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={entrySetTitle}
+                onChange={(e) => setEntrySetTitle(e.target.value)}
+                placeholder={`${name}（${periodLabel}）`}
+                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg w-60"
+              />
+              <button
+                type="button"
+                onClick={() => handleSaveEntrySet(false)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {activeEntrySetId ? "入力データを上書き保存" : "入力データを保存"}
+              </button>
+              {activeEntrySetId && (
+                <button
+                  type="button"
+                  onClick={() => handleSaveEntrySet(true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-slate-700 hover:bg-slate-800 text-white rounded-lg"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  別名で新規保存
+                </button>
+              )}
+            </div>
+          </div>
+
+          {savedEntrySets.length === 0 ? (
+            <div className="text-xs text-slate-400 py-2">
+              保存済みの入力データはありません。下の表に項目値を入力して「入力データを保存」を押すと、後から再編集・削除できます。
+            </div>
+          ) : (
+            <div className="divide-y border border-slate-200 rounded-lg">
+              {savedEntrySets.map((item) => {
+                const isCurrent = activeEntrySetId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs ${
+                      isCurrent ? "bg-emerald-50/70" : "bg-white hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-slate-800 flex items-center gap-2">
+                        <span>{item.title}</span>
+                        <span className="text-[11px] font-normal text-slate-500">
+                          [{item.periodLabel} / {item.groupBy}]
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        項目: {item.customFields?.length ? item.customFields.join("、") : "なし"} ／ 更新: {item.updatedAt}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadEntrySet(item)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        再編集（読込）
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEntrySet(item.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        削除
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* プレビュー・入力・印刷シート */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
           <div className="flex items-end justify-between border-b-2 border-slate-800 pb-2">
             <div>
               <h2 className="text-xl font-bold">{name || "カスタム集計帳票"}</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                対象件数: {tableRows.length} 行 ／ 延べ人工: {totals.workers} 名 ／ 残業計: {totals.overtime} h ／ 経費計: ¥{totals.expense.toLocaleString()}
+                期間: {periodLabel} ／ 対象件数: {tableRows.length} 行 ／ 延べ人工: {totals.workers} 名 ／ 残業計: {totals.overtime} h ／ 経費計: ¥{totals.expense.toLocaleString()}
               </p>
             </div>
             <div className="text-right text-xs text-slate-500">
@@ -620,7 +921,10 @@ export default function CustomReportsPage() {
                     </th>
                   ))}
                   {customFields.map((cf, i) => (
-                    <th key={i} className="border border-slate-400 px-2 py-2 text-center font-bold min-w-[70px]">
+                    <th
+                      key={i}
+                      className="border border-slate-400 px-2 py-2 text-center font-bold min-w-[110px] bg-violet-50"
+                    >
                       {cf}
                     </th>
                   ))}
@@ -641,7 +945,7 @@ export default function CustomReportsPage() {
                   </tr>
                 ) : (
                   tableRows.map((row: any, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50">
+                    <tr key={row._rowKey || idx} className="hover:bg-slate-50">
                       {activeColDefs.map((c) => (
                         <td key={c.key} className="border border-slate-400 px-2 py-1.5">
                           {c.key === "expenseTotal"
@@ -653,9 +957,21 @@ export default function CustomReportsPage() {
                             : row[c.key]}
                         </td>
                       ))}
-                      {customFields.map((_, i) => (
-                        <td key={i} className="border border-slate-400 px-2 py-1.5" />
-                      ))}
+                      {customFields.map((cf, i) => {
+                        const cellVal = rowValues[row._rowKey]?.[cf] ?? "";
+                        return (
+                          <td key={i} className="border border-slate-400 px-1.5 py-1">
+                            <span className="print-only-val">{cellVal}</span>
+                            <input
+                              type="text"
+                              value={cellVal}
+                              onChange={(e) => handleCellChange(row._rowKey, cf, e.target.value)}
+                              placeholder={`${cf}を入力`}
+                              className="no-print-input w-full px-1.5 py-1 text-xs border border-slate-200 focus:border-violet-500 rounded bg-white"
+                            />
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))
                 )}
