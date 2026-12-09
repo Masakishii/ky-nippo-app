@@ -5355,7 +5355,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       })
                     )}
             {/* 書式⑤：個人出納帳（私生活・端末内保存＆印刷対応） */}
-            {reportFormat === "cashbook" && (
+            {(reportFormat as string) === "cashbook" && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-indigo-200 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-indigo-800 pb-2">
                   <div>
@@ -5459,13 +5459,13 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             )}
 
             {/* 書式⑥：日払いカード（チャージ・出金申請＆印刷対応） */}
-            {reportFormat === "daily_card" && (
+            {(reportFormat as string) === "daily_card" && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-amber-300 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-800 pb-2">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">日払いカード 明細</h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      対象月：{reportMonth}月分 ／ 利用者：{currentMember?.name || activeWorkerName || "未設定"}
+                      対象月：{reportMonth}月分 ／ 利用者：{activeWorker?.name || activeWorker || "未設定"}
                     </p>
                   </div>
                   <div className="text-right">
@@ -5499,8 +5499,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     />
                     <input
                       type="text"
-                      value={cardWithdrawMemo}
-                      onChange={(e) => setCardWithdrawMemo(e.target.value)}
+                      value={cardWithdrawMethod}
+                      onChange={(e) => setCardWithdrawMethod(e.target.value as any)}
                       placeholder="出金メモ"
                       className="px-2 py-1.5 border rounded bg-white w-36"
                     />
@@ -5532,9 +5532,9 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     ) : (
                       cardRequests.map((req) => (
                         <tr key={req.id}>
-                          <td className="border border-slate-400 px-2 py-1.5">{req.requestedAt}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{((req as any).requestedAt || (req as any).date || (req as any).createdAt || '-')}</td>
                           <td className="border border-slate-400 px-2 py-1.5">出金利用</td>
-                          <td className="border border-slate-400 px-2 py-1.5">{req.memo || "-"}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{((req as any).memo || (req as any).method || '-') || "-"}</td>
                           <td className="border border-slate-400 px-2 py-1.5 text-right font-bold">
                             -¥{Number(req.amount || 0).toLocaleString()}
                           </td>
@@ -5547,7 +5547,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             )}
 
             {/* 書式⑦：作業検収書（横・編集＆印刷対応） */}
-            {reportFormat === "inspection_landscape" && (
+            {(reportFormat as string) === "inspection_landscape" && (
               <div className="print-sheet bg-white p-6 rounded-xl shadow-sm border border-sky-300 space-y-4">
                 <div className="flex items-start justify-between border-b-2 border-slate-800 pb-3">
                   <div>
@@ -5564,7 +5564,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-300">
                   <div><span className="text-slate-500 font-bold">発注元・顧客：</span><span className="font-bold">{targetRecord?.customerName || "-"}</span></div>
                   <div><span className="text-slate-500 font-bold">現場名：</span><span className="font-bold">{targetRecord?.siteName || reportSiteForMonthly || "全現場まとめ"}</span></div>
-                  <div><span className="text-slate-500 font-bold">職長・担当者：</span><span>{targetRecord?.foremanName || currentMember?.name || "-"}</span></div>
+                  <div><span className="text-slate-500 font-bold">職長・担当者：</span><span>{((targetRecord as any)?.foremanName || (targetRecord as any)?.workerName || '-') || activeWorker?.name || "-"}</span></div>
                 </div>
 
                 <table className="w-full border-collapse border border-slate-400 text-xs">
@@ -5582,7 +5582,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           {targetRecord.details?.[0]?.measure || targetRecord.workSummary || "作業検収対象"}
                         </td>
                         <td className="border border-slate-400 px-2 py-1.5">
-                          {(targetRecord.workersList || []).map((w) => w.name).join("、") || targetRecord.foremanName || "-"}
+                          {(targetRecord.workersList || []).map((w) => w.name).join("、") || ((targetRecord as any).foremanName || '-') || "-"}
                         </td>
                         <td className="border border-slate-400 px-2 py-1.5 text-right font-bold">
                           {(targetRecord.workersList || []).reduce((s, w) => s + Number(w.overtimeHours || 0), 0)}h
@@ -5612,7 +5612,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             )}
 
             {/* 書式⑧：預り金・債務台帳（追加＆印刷対応） */}
-            {reportFormat === "ledger" && isManagerMode && canAccessAdmin && (
+            {(reportFormat as string) === "ledger" && isManagerMode && canAccessAdmin && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-rose-300 space-y-4">
                 <div className="flex items-center justify-between border-b-2 border-rose-800 pb-2">
                   <h2 className="text-lg font-bold text-rose-900">預り金・債務残高台帳</h2>
@@ -5691,13 +5691,13 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     ) : (
                       ledgerEntries.map((ent) => (
                         <tr key={ent.id}>
-                          <td className="border border-slate-400 px-2 py-1.5">{ent.entryDate}</td>
-                          <td className="border border-slate-400 px-2 py-1.5 font-bold">{ent.memberName}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{((ent as any).entryDate || (ent as any).date || '-')}</td>
+                          <td className="border border-slate-400 px-2 py-1.5 font-bold">{((ent as any).memberName || (ent as any).member || '-')}</td>
                           <td className="border border-slate-400 px-2 py-1.5">
-                            {ent.category === "deposit" ? "預り金" : "債務"}（{ent.txType === "in" ? "+入/増" : "-出/減"}）
+                            {ent.category === "deposit" ? "預り金" : "債務"}（{((ent as any).txType || (ent as any).type || 'in') === "in" ? "+入/増" : "-出/減"}）
                           </td>
                           <td className="border border-slate-400 px-2 py-1.5 text-right font-bold">
-                            {ent.txType === "out" ? "-" : "+"}¥{Number(ent.amount || 0).toLocaleString()}
+                            {((ent as any).txType || (ent as any).type || 'in') === "out" ? "-" : "+"}¥{Number(ent.amount || 0).toLocaleString()}
                           </td>
                           <td className="border border-slate-400 px-2 py-1.5">{ent.memo || "-"}</td>
                         </tr>
@@ -5709,7 +5709,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             )}
 
             {/* 書式⑨：組織・権限・現場（一覧＆印刷対応） */}
-            {reportFormat === "org_admin" && isManagerMode && canAccessAdmin && (
+            {(reportFormat as string) === "org_admin" && isManagerMode && canAccessAdmin && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-emerald-300 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-emerald-800 pb-2">
                   <div>
@@ -5739,10 +5739,10 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     ) : (
                       members.map((m) => (
                         <tr key={m.id}>
-                          <td className="border border-slate-400 px-2 py-1.5">{m.employeeNo || m.loginId || m.id}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{(m as any).employeeNo || (m as any).loginId || m.id}</td>
                           <td className="border border-slate-400 px-2 py-1.5 font-bold">{m.name}</td>
-                          <td className="border border-slate-400 px-2 py-1.5">{m.role}</td>
-                          <td className="border border-slate-400 px-2 py-1.5">{m.department || m.siteName || "-"}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{(m as any).role}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{(m as any).department || (m as any).siteName || "-"}</td>
                         </tr>
                       ))
                     )}
