@@ -5465,7 +5465,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">日払いカード 明細</h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      対象月：{reportMonth}月分 ／ 利用者：{activeWorker?.name || activeWorker || "未設定"}
+                      対象月：{reportMonth}月分 ／ 利用者：{String((typeof activeWorker === "object" && activeWorker !== null ? (activeWorker as any).name : activeWorker) || "未設定")}
                     </p>
                   </div>
                   <div className="text-right">
