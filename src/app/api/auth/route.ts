@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { createSession, clearSession, getSessionUser } from "@/lib/auth";
@@ -6,7 +6,7 @@ import { createSession, clearSession, getSessionUser } from "@/lib/auth";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { action, email, password, name, companyName } = body;
+    const { action, email, loginId, password, name, companyName } = body;
 
     if (action === "logout") {
       await clearSession();
@@ -107,15 +107,16 @@ export async function POST(req: Request) {
       });
     }
 
-    if (!email || !password) {
+    const identifier = String(loginId || email || "").trim();
+    if (!identifier || !password) {
       return NextResponse.json(
-        { error: "メールアドレスとパスワードを入力してください" },
+        { error: "ログインIDまたはメールアドレス、およびパスワードを入力してください" },
         { status: 400 }
       );
     }
 
     if (action === "register") {
-      const exists = await prisma.user.findUnique({ where: { email } });
+      const exists = await prisma.user.findUnique({ where: { email: identifier } });
       if (exists) {
         return NextResponse.json(
           { error: "このメールアドレスは既に登録されています" },
@@ -123,10 +124,10 @@ export async function POST(req: Request) {
         );
       }
       const passwordHash = await bcrypt.hash(password, 10);
-      const displayName = name || email.split("@")[0];
+      const displayName = name || identifier.split("@")[0];
       const user = await prisma.user.create({
         data: {
-          email,
+          email: identifier,
           passwordHash,
           name: displayName,
           companyName: companyName || "株式会社 サンプル工業",
@@ -151,33 +152,155 @@ export async function POST(req: Request) {
       });
     }
 
-    // ログイン
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      return NextResponse.json(
-        { error: "メールアドレスまたはパスワードが正しくありません" },
-        { status: 401 }
-      );
+    // 1. まず User テーブルからログイン試行
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [{ email: identifier }, { email: identifier.toLowerCase() }],
+      },
+    });
+    if (user) {
+      const valid = await bcrypt.compare(password, user.passwordHash);
+      if (!valid) {
+        return NextResponse.json(
+          { error: "ログインIDまたはパスワードが正しくありません" },
+          { status: 401 }
+        );
+      }
+      const linkedMember = await (prisma as any).orgMember.findFirst({
+        where: {
+          OR: [
+            { userId: user.id },
+            { loginId: user.email },
+            { loginId: user.email.toLowerCase() },
+          ],
+        },
+      });
+      if (linkedMember && (linkedMember.status === "retired" || linkedMember.isActive === false)) {
+        return NextResponse.json(
+          { error: "退職済みのアカウントのためログインできません" },
+          { status: 403 }
+        );
+      }
+      if (linkedMember && linkedMember.status === "suspended") {
+        return NextResponse.json(
+          { error: "現在休職・停止中のアカウントです" },
+          { status: 403 }
+        );
+      }
+
+      await createSession(user.id, user.email);
+      return NextResponse.json({
+        user: {
+          id: user.id,
+          email: user.email,
+          name: linkedMember?.name || user.name,
+          companyName: user.companyName,
+          postalCode: user.postalCode,
+          address: user.address,
+          defaultDriver: user.defaultDriver,
+          defaultJobType: user.defaultJobType,
+          orgRole: linkedMember?.role || null,
+          organizationId: linkedMember?.organizationId || null,
+        },
+      });
     }
-    const valid = await bcrypt.compare(password, user.passwordHash);
-    if (!valid) {
+
+    // 2. OrgMember 個別ログイン（loginId / empNo / name）
+    const member = await (prisma as any).orgMember.findFirst({
+      where: {
+        OR: [
+          { loginId: identifier },
+          { loginId: identifier.toLowerCase() },
+          { empNo: identifier },
+          { name: identifier },
+        ],
+      },
+    });
+
+    if (!member) {
       return NextResponse.json(
-        { error: "メールアドレスまたはパスワードが正しくありません" },
+        { error: "ログインIDまたはパスワードが正しくありません" },
         { status: 401 }
       );
     }
 
-    await createSession(user.id, user.email);
+    if (member.status === "retired" || member.isActive === false) {
+      return NextResponse.json(
+        { error: "退職済みのアカウントのためログインできません" },
+        { status: 403 }
+      );
+    }
+    if (member.status === "suspended") {
+      return NextResponse.json(
+        { error: "現在休職・停止中のアカウントです" },
+        { status: 403 }
+      );
+    }
+
+    let passwordOk = false;
+    if (member.passwordHash && String(member.passwordHash).trim() !== "") {
+      if (String(member.passwordHash).startsWith("$2")) {
+        passwordOk = await bcrypt.compare(password, member.passwordHash);
+      } else {
+        passwordOk = password === member.passwordHash;
+      }
+    } else {
+      // 未設定時は入力パスワードを初期パスワードとして設定（ただし空文字不可）
+      passwordOk = String(password).length >= 4;
+      if (passwordOk) {
+        const hashed = await bcrypt.hash(password, 10);
+        await (prisma as any).orgMember.update({
+          where: { id: member.id },
+          data: { passwordHash: hashed },
+        });
+      }
+    }
+
+    if (!passwordOk) {
+      return NextResponse.json(
+        { error: "ログインIDまたはパスワードが正しくありません" },
+        { status: 401 }
+      );
+    }
+
+    // セッション用のホスト User を解決（紐づきUser → 組織オーナー → 先頭User）
+    let hostUser = member.userId
+      ? await prisma.user.findUnique({ where: { id: member.userId } })
+      : null;
+
+    if (!hostUser && member.organizationId) {
+      const org = await (prisma as any).organization.findUnique({
+        where: { id: member.organizationId },
+      });
+      if (org?.ownerUserId) {
+        hostUser = await prisma.user.findUnique({ where: { id: org.ownerUserId } });
+      }
+    }
+    if (!hostUser) {
+      hostUser = await prisma.user.findFirst();
+    }
+    if (!hostUser) {
+      return NextResponse.json(
+        { error: "組織のベースアカウントが見つかりません。先に管理者アカウントを作成してください" },
+        { status: 400 }
+      );
+    }
+
+    const sessionEmail = member.loginId || hostUser.email;
+    await createSession(hostUser.id, sessionEmail);
+
     return NextResponse.json({
       user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        companyName: user.companyName,
-        postalCode: user.postalCode,
-        address: user.address,
-        defaultDriver: user.defaultDriver,
-        defaultJobType: user.defaultJobType,
+        id: member.id,
+        email: sessionEmail,
+        name: member.name,
+        companyName: hostUser.companyName,
+        postalCode: hostUser.postalCode,
+        address: hostUser.address,
+        defaultDriver: `${member.empNo ? member.empNo + " " : ""}${member.name}`.trim(),
+        defaultJobType: hostUser.defaultJobType,
+        orgRole: member.role,
+        organizationId: member.organizationId,
       },
     });
   } catch (e) {
