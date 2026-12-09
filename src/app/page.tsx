@@ -1200,6 +1200,14 @@ export default function KyNippoApp() {
   const [filterMonth, setFilterMonth] = useState("ALL");
 
   const [reportFormat, setReportFormat] = useState<
+  const [inspMockHeader, setInspMockHeader] = useState<any>({
+    customer: "株式会社 〇〇建設 御中",
+    siteName: "〇〇現場 定期・作業検収",
+    note: "上記の通り作業を完了し、検収をお願い申し上げます。",
+  });
+  const [inspMockRows, setInspMockRows] = useState<any[]>([
+    { id: "r1", date: "1日", work: "現場作業一式", workers: 3, unitPrice: 18000, memo: "" },
+  ]);
     "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "inspection_landscape" | "custom_report" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
@@ -5554,65 +5562,177 @@ const handleSaveRecord = async (e: React.FormEvent) => {
 
             {/* 書式⑦：作業検収書（横・編集＆印刷対応） */}
             {(reportFormat as string) === "inspection_landscape" && (
-              <div className="print-sheet bg-white p-6 rounded-xl shadow-sm border border-sky-300 space-y-4">
-                <div className="flex items-start justify-between border-b-2 border-slate-800 pb-3">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-wide">作業検収書（横）</h2>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      対象月：{reportMonth}月分 ／ 作業日：{targetRecord?.workDate || `${reportMonth}-01`}
-                    </p>
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-sky-200 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-slate-800 pb-3">
+                  <div className="space-y-1 flex-1 min-w-[220px]">
+                    <h2 className="text-xl font-bold text-slate-900">作業検収書（横）</h2>
+                    <p className="text-xs text-slate-600">対象月：{reportMonth}月分</p>
+                    <div className="no-print grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={inspMockHeader.customer}
+                        onChange={(e) => setInspMockHeader((p: any) => ({ ...p, customer: e.target.value }))}
+                        placeholder="元請・提出先"
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-slate-50"
+                      />
+                      <input
+                        type="text"
+                        value={inspMockHeader.siteName}
+                        onChange={(e) => setInspMockHeader((p: any) => ({ ...p, siteName: e.target.value }))}
+                        placeholder="現場名・件名"
+                        className="border border-slate-300 rounded px-2 py-1 text-xs bg-slate-50"
+                      />
+                    </div>
+                    <div className="hidden print:block text-sm font-bold text-slate-900 pt-1">
+                      {inspMockHeader.customer} ／ {inspMockHeader.siteName}
+                    </div>
                   </div>
-                  <div className="text-right text-xs font-bold text-slate-700">
-                    {editCompanyName || orgInfo?.name || "自社名未設定"}
+                  <div className="text-right space-y-1">
+                    <div className="text-xs font-bold text-slate-700">
+                      {(orgInfo as any)?.companyName || "自社名未設定"}
+                    </div>
+                    <div className="inline-grid grid-cols-3 border border-slate-400 text-[10px] text-center">
+                      <div className="border-r border-slate-400 px-3 py-0.5 bg-slate-100">検収印</div>
+                      <div className="border-r border-slate-400 px-3 py-0.5 bg-slate-100">確認印</div>
+                      <div className="px-3 py-0.5 bg-slate-100">担当印</div>
+                      <div className="border-t border-r border-slate-400 h-10" />
+                      <div className="border-t border-r border-slate-400 h-10" />
+                      <div className="border-t border-slate-400 h-10" />
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-300">
-                  <div><span className="text-slate-500 font-bold">発注元・顧客：</span><span className="font-bold">{targetRecord?.customerName || "-"}</span></div>
-                  <div><span className="text-slate-500 font-bold">現場名：</span><span className="font-bold">{targetRecord?.siteName || reportSiteForMonthly || "全現場まとめ"}</span></div>
-                  <div><span className="text-slate-500 font-bold">職長・担当者：</span><span>{((targetRecord as any)?.foremanName || (targetRecord as any)?.workerName || '-') || activeWorker?.name || "-"}</span></div>
+                <div className="no-print flex justify-between items-center">
+                  <span className="text-xs text-slate-600">各セルを直接編集できます（ボタン類は印刷時に非表示）</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInspMockRows((prev: any[]) => [
+                        ...prev,
+                        { id: "r" + Date.now(), date: "", work: "", workers: 1, unitPrice: 18000, memo: "" },
+                      ])
+                    }
+                    className="bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold px-3 py-1.5 rounded"
+                  >
+                    ＋ 明細行を追加
+                  </button>
                 </div>
 
-                <table className="w-full border-collapse border border-slate-400 text-xs">
+                <table className="w-full text-xs border-collapse border border-slate-400">
                   <thead>
                     <tr className="bg-slate-100">
-                      <th className="border border-slate-400 px-2 py-1.5 text-left">作業項目・KY対策</th>
-                      <th className="border border-slate-400 px-2 py-1.5 text-left">作業員</th>
-                      <th className="border border-slate-400 px-2 py-1.5 text-right w-20">残業</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-24">日付</th>
+                      <th className="border border-slate-400 px-2 py-1.5">作業内容・工種</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-20 text-right">人数/数量</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-28 text-right">単価(円)</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-28 text-right">金額(円)</th>
+                      <th className="border border-slate-400 px-2 py-1.5">備考</th>
+                      <th className="no-print border border-slate-400 px-2 py-1.5 w-14 text-center">削除</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {targetRecord ? (
-                      <tr>
-                        <td className="border border-slate-400 px-2 py-1.5">
-                          {targetRecord.details?.[0]?.measure || targetRecord.workSummary || "作業検収対象"}
-                        </td>
-                        <td className="border border-slate-400 px-2 py-1.5">
-                          {(targetRecord.workersList || []).map((w) => w.name).join("、") || ((targetRecord as any).foremanName || '-') || "-"}
-                        </td>
-                        <td className="border border-slate-400 px-2 py-1.5 text-right font-bold">
-                          {(targetRecord.workersList || []).reduce((s, w) => s + Number(w.overtimeHours || 0), 0)}h
-                        </td>
-                      </tr>
-                    ) : (
-                      <tr>
-                        <td colSpan={3} className="border border-slate-400 p-4 text-center text-slate-400">
-                          表示対象の作業記録がありません（記録一覧または対象月を確認してください）
-                        </td>
-                      </tr>
-                    )}
+                    {inspMockRows.map((row: any, idx: number) => {
+                      const subtotal = Number(row.workers || 0) * Number(row.unitPrice || 0);
+                      return (
+                        <tr key={row.id}>
+                          <td className="border border-slate-400 p-1">
+                            <input
+                              type="text"
+                              value={row.date}
+                              onChange={(e) =>
+                                setInspMockRows((prev: any[]) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
+                                )
+                              }
+                              className="w-full px-1 py-0.5 text-xs bg-transparent"
+                            />
+                          </td>
+                          <td className="border border-slate-400 p-1">
+                            <input
+                              type="text"
+                              value={row.work}
+                              onChange={(e) =>
+                                setInspMockRows((prev: any[]) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, work: e.target.value } : r))
+                                )
+                              }
+                              className="w-full px-1 py-0.5 text-xs bg-transparent"
+                            />
+                          </td>
+                          <td className="border border-slate-400 p-1">
+                            <input
+                              type="number"
+                              value={row.workers}
+                              onChange={(e) =>
+                                setInspMockRows((prev: any[]) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, workers: Number(e.target.value || 0) } : r))
+                                )
+                              }
+                              className="w-full px-1 py-0.5 text-xs text-right bg-transparent"
+                            />
+                          </td>
+                          <td className="border border-slate-400 p-1">
+                            <input
+                              type="number"
+                              value={row.unitPrice}
+                              onChange={(e) =>
+                                setInspMockRows((prev: any[]) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, unitPrice: Number(e.target.value || 0) } : r))
+                                )
+                              }
+                              className="w-full px-1 py-0.5 text-xs text-right bg-transparent"
+                            />
+                          </td>
+                          <td className="border border-slate-400 px-2 py-1 text-right font-bold">
+                            ¥{subtotal.toLocaleString()}
+                          </td>
+                          <td className="border border-slate-400 p-1">
+                            <input
+                              type="text"
+                              value={row.memo}
+                              onChange={(e) =>
+                                setInspMockRows((prev: any[]) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, memo: e.target.value } : r))
+                                )
+                              }
+                              className="w-full px-1 py-0.5 text-xs bg-transparent"
+                            />
+                          </td>
+                          <td className="no-print border border-slate-400 p-1 text-center">
+                            <button
+                              type="button"
+                              onClick={() => setInspMockRows((prev: any[]) => prev.filter((_, i) => i !== idx))}
+                              className="text-rose-600 hover:underline font-bold text-[11px]"
+                            >
+                              削除
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    <tr className="bg-slate-50 font-bold">
+                      <td colSpan={4} className="border border-slate-400 px-2 py-1.5 text-right">
+                        合計金額（税抜）
+                      </td>
+                      <td className="border border-slate-400 px-2 py-1.5 text-right text-sm">
+                        ¥
+                        {inspMockRows
+                          .reduce((s: number, r: any) => s + Number(r.workers || 0) * Number(r.unitPrice || 0), 0)
+                          .toLocaleString()}
+                      </td>
+                      <td colSpan={2} className="border border-slate-400 px-2 py-1.5" />
+                    </tr>
                   </tbody>
                 </table>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-1">
-                  <div className="border border-slate-300 rounded-lg p-3 h-20 flex flex-col justify-between">
-                    <span className="font-bold text-slate-600">発注元 検収印・サイン</span>
-                    <span className="text-slate-400">（印刷後に署名・押印）</span>
-                  </div>
-                  <div className="border border-slate-300 rounded-lg p-3 h-20 flex flex-col justify-between">
-                    <span className="font-bold text-slate-600">受注・施工会社</span>
-                    <span className="font-bold">{editCompanyName || orgInfo?.name || ""}</span>
-                  </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600">備考・特記事項</label>
+                  <textarea
+                    rows={2}
+                    value={inspMockHeader.note}
+                    onChange={(e) => setInspMockHeader((p: any) => ({ ...p, note: e.target.value }))}
+                    className="w-full border border-slate-300 rounded p-2 text-xs"
+                  />
                 </div>
               </div>
             )}
