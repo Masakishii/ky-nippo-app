@@ -5354,6 +5354,403 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         );
                       })
                     )}
+            {/* 書式⑤：個人出納帳（私生活・端末内保存＆印刷対応） */}
+            {reportFormat === "cashbook" && (
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-indigo-200 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-indigo-800 pb-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-indigo-950">個人出納帳（私生活）</h2>
+                    <p className="text-xs text-slate-600 mt-0.5">対象月：{reportMonth}月分（端末内保存・そのまま印刷/PDF出力）</p>
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-xs font-bold">
+                    <span className="text-emerald-700">
+                      収入: ¥{cashbookItems.filter((i) => i.type === "income").reduce((s, i) => s + Number(i.amount || 0), 0).toLocaleString()}
+                    </span>
+                    <span className="text-rose-700">
+                      支出: ¥{cashbookItems.filter((i) => i.type === "expense").reduce((s, i) => s + Number(i.amount || 0), 0).toLocaleString()}
+                    </span>
+                    <span className="text-indigo-900">
+                      残高: ¥{(
+                        cashbookItems.filter((i) => i.type === "income").reduce((s, i) => s + Number(i.amount || 0), 0) -
+                        cashbookItems.filter((i) => i.type === "expense").reduce((s, i) => s + Number(i.amount || 0), 0)
+                      ).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <form onSubmit={handleAddCashbookItem} className="no-print grid grid-cols-1 sm:grid-cols-5 gap-2 bg-indigo-50/70 p-3 rounded-lg border border-indigo-200 text-xs">
+                  <input
+                    type="date"
+                    value={cbDate}
+                    onChange={(e) => setCbDate(e.target.value)}
+                    className="px-2 py-1.5 border rounded bg-white"
+                  />
+                  <select
+                    value={cbType}
+                    onChange={(e) => setCbType(e.target.value as "income" | "expense")}
+                    className="px-2 py-1.5 border rounded bg-white"
+                  >
+                    <option value="expense">支出 (-)</option>
+                    <option value="income">収入 (+)</option>
+                  </select>
+                  <input
+                    type="number"
+                    value={cbAmount || ""}
+                    onChange={(e) => setCbAmount(Number(e.target.value) || 0)}
+                    placeholder="金額"
+                    className="px-2 py-1.5 border rounded bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={cbMemo}
+                    onChange={(e) => setCbMemo(e.target.value)}
+                    placeholder="項目・メモ"
+                    className="px-2.5 py-1.5 border rounded bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                  >
+                    記録する
+                  </button>
+                </form>
+
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">日付</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">区分</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">項目・メモ</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-right">金額</th>
+                      <th className="no-print border border-slate-400 px-2 py-1.5 text-center">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cashbookItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="border border-slate-400 p-4 text-center text-slate-400">
+                          出納記録がありません（上のフォームから追加できます）
+                        </td>
+                      </tr>
+                    ) : (
+                      cashbookItems.map((it) => (
+                        <tr key={it.id}>
+                          <td className="border border-slate-400 px-2 py-1.5">{it.date}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{it.type === "income" ? "収入" : "支出"}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{it.memo || "-"}</td>
+                          <td className="border border-slate-400 px-2 py-1.5 text-right font-bold">
+                            {it.type === "income" ? "+" : "-"}¥{Number(it.amount || 0).toLocaleString()}
+                          </td>
+                          <td className="no-print border border-slate-400 px-2 py-1.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCashbookItem(it.id)}
+                              className="text-rose-600 hover:underline font-bold"
+                            >
+                              削除
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* 書式⑥：日払いカード（チャージ・出金申請＆印刷対応） */}
+            {reportFormat === "daily_card" && (
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-amber-300 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-800 pb-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">日払いカード 明細</h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      対象月：{reportMonth}月分 ／ 利用者：{currentMember?.name || activeWorkerName || "未設定"}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[11px] text-slate-500">現在カード残高</div>
+                    <div className="text-xl font-bold text-slate-900">¥{Number(cardBalance || 0).toLocaleString()}</div>
+                  </div>
+                </div>
+
+                <div className="no-print flex flex-wrap items-center gap-2 bg-amber-50 p-3 rounded-lg border border-amber-200 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleChargeDailyCard(10000)}
+                    className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                  >
+                    +¥10,000 チャージ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChargeDailyCard(30000)}
+                    className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-900 text-white font-bold"
+                  >
+                    +¥30,000 チャージ
+                  </button>
+                  <form onSubmit={handleRequestCardWithdraw} className="flex flex-wrap items-center gap-2 ml-auto">
+                    <input
+                      type="number"
+                      value={cardWithdrawAmount || ""}
+                      onChange={(e) => setCardWithdrawAmount(Number(e.target.value) || 0)}
+                      placeholder="出金額"
+                      className="px-2 py-1.5 border rounded bg-white w-28"
+                    />
+                    <input
+                      type="text"
+                      value={cardWithdrawMemo}
+                      onChange={(e) => setCardWithdrawMemo(e.target.value)}
+                      placeholder="出金メモ"
+                      className="px-2 py-1.5 border rounded bg-white w-36"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
+                    >
+                      出金記録
+                    </button>
+                  </form>
+                </div>
+
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">申請日時</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">区分</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">メモ</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-right">金額</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cardRequests.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="border border-slate-400 p-4 text-center text-slate-400">
+                          日払いカードの利用履歴はありません
+                        </td>
+                      </tr>
+                    ) : (
+                      cardRequests.map((req) => (
+                        <tr key={req.id}>
+                          <td className="border border-slate-400 px-2 py-1.5">{req.requestedAt}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">出金利用</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{req.memo || "-"}</td>
+                          <td className="border border-slate-400 px-2 py-1.5 text-right font-bold">
+                            -¥{Number(req.amount || 0).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* 書式⑦：作業検収書（横・編集＆印刷対応） */}
+            {reportFormat === "inspection_landscape" && (
+              <div className="print-sheet bg-white p-6 rounded-xl shadow-sm border border-sky-300 space-y-4">
+                <div className="flex items-start justify-between border-b-2 border-slate-800 pb-3">
+                  <div>
+                    <h2 className="text-xl font-bold tracking-wide">作業検収書（横）</h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      対象月：{reportMonth}月分 ／ 作業日：{targetRecord?.workDate || `${reportMonth}-01`}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs font-bold text-slate-700">
+                    {editCompanyName || orgInfo?.name || "自社名未設定"}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-300">
+                  <div><span className="text-slate-500 font-bold">発注元・顧客：</span><span className="font-bold">{targetRecord?.customerName || "-"}</span></div>
+                  <div><span className="text-slate-500 font-bold">現場名：</span><span className="font-bold">{targetRecord?.siteName || reportSiteForMonthly || "全現場まとめ"}</span></div>
+                  <div><span className="text-slate-500 font-bold">職長・担当者：</span><span>{targetRecord?.foremanName || currentMember?.name || "-"}</span></div>
+                </div>
+
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">作業項目・KY対策</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">作業員</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-right w-20">残業</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {targetRecord ? (
+                      <tr>
+                        <td className="border border-slate-400 px-2 py-1.5">
+                          {targetRecord.details?.[0]?.measure || targetRecord.workSummary || "作業検収対象"}
+                        </td>
+                        <td className="border border-slate-400 px-2 py-1.5">
+                          {(targetRecord.workersList || []).map((w) => w.name).join("、") || targetRecord.foremanName || "-"}
+                        </td>
+                        <td className="border border-slate-400 px-2 py-1.5 text-right font-bold">
+                          {(targetRecord.workersList || []).reduce((s, w) => s + Number(w.overtimeHours || 0), 0)}h
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr>
+                        <td colSpan={3} className="border border-slate-400 p-4 text-center text-slate-400">
+                          表示対象の作業記録がありません（記録一覧または対象月を確認してください）
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-1">
+                  <div className="border border-slate-300 rounded-lg p-3 h-20 flex flex-col justify-between">
+                    <span className="font-bold text-slate-600">発注元 検収印・サイン</span>
+                    <span className="text-slate-400">（印刷後に署名・押印）</span>
+                  </div>
+                  <div className="border border-slate-300 rounded-lg p-3 h-20 flex flex-col justify-between">
+                    <span className="font-bold text-slate-600">受注・施工会社</span>
+                    <span className="font-bold">{editCompanyName || orgInfo?.name || ""}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 書式⑧：預り金・債務台帳（追加＆印刷対応） */}
+            {reportFormat === "ledger" && isManagerMode && canAccessAdmin && (
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-rose-300 space-y-4">
+                <div className="flex items-center justify-between border-b-2 border-rose-800 pb-2">
+                  <h2 className="text-lg font-bold text-rose-900">預り金・債務残高台帳</h2>
+                  <span className="text-xs text-slate-600">{ledgerEntries.length} 件</span>
+                </div>
+
+                <form onSubmit={handleAddLedgerEntry} className="no-print grid grid-cols-1 sm:grid-cols-6 gap-2 bg-rose-50/60 p-3 rounded-lg border border-rose-200 text-xs">
+                  <input
+                    type="date"
+                    value={ledgerDate}
+                    onChange={(e) => setLedgerDate(e.target.value)}
+                    className="px-2 py-1.5 border rounded bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={ledgerMember}
+                    onChange={(e) => setLedgerMember(e.target.value)}
+                    placeholder="対象メンバー氏名"
+                    className="px-2 py-1.5 border rounded bg-white"
+                  />
+                  <select
+                    value={ledgerCategory}
+                    onChange={(e) => setLedgerCategory(e.target.value as "deposit" | "debt")}
+                    className="px-2 py-1.5 border rounded bg-white"
+                  >
+                    <option value="deposit">預り金</option>
+                    <option value="debt">債務</option>
+                  </select>
+                  <select
+                    value={ledgerTxType}
+                    onChange={(e) => setLedgerTxType(e.target.value as "in" | "out")}
+                    className="px-2 py-1.5 border rounded bg-white"
+                  >
+                    <option value="in">入金・発生 (+)</option>
+                    <option value="out">出金・返済 (-)</option>
+                  </select>
+                  <input
+                    type="number"
+                    value={ledgerAmount || ""}
+                    onChange={(e) => setLedgerAmount(Number(e.target.value) || 0)}
+                    placeholder="金額"
+                    className="px-2 py-1.5 border rounded bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded bg-rose-700 hover:bg-rose-800 text-white font-bold"
+                  >
+                    登録
+                  </button>
+                  <input
+                    type="text"
+                    value={ledgerMemo}
+                    onChange={(e) => setLedgerMemo(e.target.value)}
+                    placeholder="メモ・事由"
+                    className="sm:col-span-6 px-2.5 py-1.5 border rounded bg-white"
+                  />
+                </form>
+
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">日付</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">氏名</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">区分</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-right">金額</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">メモ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ledgerEntries.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="border border-slate-400 p-4 text-center text-slate-400">
+                          台帳データがありません
+                        </td>
+                      </tr>
+                    ) : (
+                      ledgerEntries.map((ent) => (
+                        <tr key={ent.id}>
+                          <td className="border border-slate-400 px-2 py-1.5">{ent.entryDate}</td>
+                          <td className="border border-slate-400 px-2 py-1.5 font-bold">{ent.memberName}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">
+                            {ent.category === "deposit" ? "預り金" : "債務"}（{ent.txType === "in" ? "+入/増" : "-出/減"}）
+                          </td>
+                          <td className="border border-slate-400 px-2 py-1.5 text-right font-bold">
+                            {ent.txType === "out" ? "-" : "+"}¥{Number(ent.amount || 0).toLocaleString()}
+                          </td>
+                          <td className="border border-slate-400 px-2 py-1.5">{ent.memo || "-"}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* 書式⑨：組織・権限・現場（一覧＆印刷対応） */}
+            {reportFormat === "org_admin" && isManagerMode && canAccessAdmin && (
+              <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-emerald-300 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-emerald-800 pb-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-emerald-900">組織・権限・現場 一覧</h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      組織：{orgInfo?.name || editCompanyName || "未設定"} ／ 登録メンバー：{members.length} 名
+                    </p>
+                  </div>
+                </div>
+
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">社員番号 / ID</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">氏名</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">権限</th>
+                      <th className="border border-slate-400 px-2 py-1.5 text-left">所属・現場</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {members.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="border border-slate-400 p-4 text-center text-slate-400">
+                          メンバー情報がありません
+                        </td>
+                      </tr>
+                    ) : (
+                      members.map((m) => (
+                        <tr key={m.id}>
+                          <td className="border border-slate-400 px-2 py-1.5">{m.employeeNo || m.loginId || m.id}</td>
+                          <td className="border border-slate-400 px-2 py-1.5 font-bold">{m.name}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{m.role}</td>
+                          <td className="border border-slate-400 px-2 py-1.5">{m.department || m.siteName || "-"}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
                   </tbody>
                 </table>
               </div>
