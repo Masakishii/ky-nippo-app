@@ -5354,6 +5354,11 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         );
                       })
                     )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
             {/* 書式⑤：個人出納帳（私生活・端末内保存＆印刷対応） */}
             {(reportFormat as string) === "cashbook" && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-indigo-200 space-y-4">
@@ -5453,10 +5458,6 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         </tr>
                       ))
                     )}
-                  </tbody>
-                </table>
-              </div>
-            )}
 
             {/* 書式⑥：日払いカード（チャージ・出金申請＆印刷対応） */}
             {(reportFormat as string) === "daily_card" && (
