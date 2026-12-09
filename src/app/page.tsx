@@ -4588,7 +4588,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       );
 
                 let sumBase = 0;
-                let sumAllowAndOt = 0;
+                let sumOtExclAllowance = 0;
+                let sumAllowOnly = 0;
                 let sumDeduct = 0;
 
                 targetRecs.forEach((r) => {
@@ -4607,23 +4608,27 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   const ot = Math.round(otHrs * otRate);
                   const allow = Number(matchedMember?.allowance || 0) + Number(r.allowanceTotal || 0);
                   sumBase += base;
-                  sumAllowAndOt += ot + allow;
+                  sumOtExclAllowance += ot;
+                  sumAllowOnly += allow;
                   sumDeduct += Number(r.trainFee || 0) + Number(r.highwayFee || 0) + Number(r.parkingFee || 0);
                 });
 
-                // 日払い者は日払い表では基本日当ベース、清算表では「手当・残業の清算分」を初期値にする
+                // 週払いは「前週火曜〜当週月曜」の「手当を除いた残高」がベース
+                const weeklyBalanceExclAllowance = Math.max(0, sumBase + sumOtExclAllowance - sumDeduct);
                 const rawNet =
                   payoutSheetTab === "daily"
                     ? Math.max(0, sumBase)
                     : savedType === "日払い"
-                    ? Math.max(0, sumAllowAndOt)
-                    : Math.max(0, sumBase + sumAllowAndOt - sumDeduct);
+                    ? Math.max(0, sumOtExclAllowance + sumAllowOnly)
+                    : (savedType === "週払い" || savedType === "日払＋週払")
+                    ? weeklyBalanceExclAllowance
+                    : Math.max(0, sumBase + sumOtExclAllowance + sumAllowOnly - sumDeduct);
 
                 const defaultPayout =
                   payoutSheetTab === "daily"
                     ? Math.floor(rawNet / 1000) * 1000
                     : (savedType === "週払い" || savedType === "日払＋週払")
-                    ? Math.min(30000, Math.floor(rawNet / 5000) * 5000)
+                    ? Math.min(30000, Math.floor(weeklyBalanceExclAllowance / 5000) * 5000)
                     : payoutRounding1000
                     ? Math.floor(rawNet / 1000) * 1000
                     : rawNet;
@@ -4784,7 +4789,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       <p className="text-[11px] text-slate-600">
                         {payoutSheetTab === "daily"
                           ? "※日払い者の手当関係は清算日に受領。月払い者の臨時日払いも下から追加可能。"
-                          : `精算：${cycle.startStr}〜${cycle.endStr} ／ 週払(5,000円単位・上限3万円)：${weeklyRange.label}`}
+                          : `精算：${cycle.startStr}〜${cycle.endStr} ／ 週払(手当除残高・5,000円単位・上限3万円)：${weeklyRange.label}`}
                       </p>
                     </div>
                     <div className="text-right space-y-1">
