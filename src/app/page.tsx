@@ -3389,7 +3389,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <button
                   type="button"
                   onClick={() => setReportFormat("slip")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                  className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                     reportFormat === "slip"
                       ? "bg-emerald-600 text-white border-emerald-600"
                       : "bg-slate-50 text-slate-600 border-slate-200"
@@ -3400,7 +3400,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <button
                   type="button"
                   onClick={() => setReportFormat("personal_pay")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                  className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                     reportFormat === "personal_pay"
                       ? "bg-emerald-700 text-white border-emerald-700"
                       : "bg-emerald-50 text-emerald-800 border-emerald-200"
@@ -3411,7 +3411,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <button
                   type="button"
                   onClick={() => setReportFormat("cashbook")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                  className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                     reportFormat === "cashbook"
                       ? "bg-indigo-600 text-white border-indigo-600"
                       : "bg-indigo-50 text-indigo-800 border-indigo-200"
@@ -3422,7 +3422,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <button
                   type="button"
                   onClick={() => setReportFormat("daily_card")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                  className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                     reportFormat === "daily_card"
                       ? "bg-slate-900 text-white border-slate-900"
                       : "bg-amber-50 text-amber-900 border-amber-300"
@@ -3433,7 +3433,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <button
                   type="button"
                   onClick={() => setReportFormat("inspection_landscape")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                  className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                     reportFormat === "inspection_landscape"
                       ? "bg-sky-700 text-white border-sky-700"
                       : "bg-sky-50 text-sky-900 border-sky-300"
@@ -3443,14 +3443,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 </button>
                 <a
                   href={orgInfo?.id ? `/reports?organizationId=${encodeURIComponent(orgInfo.id)}` : "/reports"}
-                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-violet-50 text-violet-900 border-violet-300 hover:bg-violet-100"
+                  className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-violet-50 text-violet-900 border-violet-300 hover:bg-violet-100"
                 >
                   📊 カスタム帳票
                 </a>
                 {canAccessBoard && (
                   <a
                     href="/board"
-                    className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
+                    className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
                   >
                     🗂️ {canAccessBilling && isManagerMode ? "縦札配置盤(全社)" : "縦札配置盤(自現場)"}
                   </a>
@@ -3458,14 +3458,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 {isManagerMode && canAccessAdmin && (
                   <a
                     href={orgInfo?.id ? `/members?organizationId=${encodeURIComponent(orgInfo.id)}` : "/members"}
-                    className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100"
+                    className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100"
                   >
                     👥 メンバー・権限管理
                   </a>
                 )}
                 <a
                   href="/register"
-                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100"
+                  className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100"
                 >
                   ➕ 新規法人・個人登録
                 </a>
@@ -3473,7 +3473,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <button
                     type="button"
                     onClick={() => setReportFormat("ledger")}
-                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "ledger"
                         ? "bg-rose-700 text-white border-rose-700"
                         : "bg-rose-50 text-rose-900 border-rose-300"
@@ -3486,7 +3486,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <button
                     type="button"
                     onClick={() => setReportFormat("org_admin")}
-                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "org_admin"
                         ? "bg-emerald-700 text-white border-emerald-700"
                         : "bg-emerald-50 text-emerald-900 border-emerald-300"
@@ -3499,7 +3499,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <button
                     type="button"
                     onClick={() => setReportFormat("pay_statement")}
-                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "pay_statement"
                         ? "bg-slate-900 text-white border-slate-900"
                         : "bg-slate-100 text-slate-800 border-slate-300"
@@ -3512,7 +3512,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <button
                     type="button"
                     onClick={() => setReportFormat("invoice")}
-                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "invoice"
                         ? "bg-blue-600 text-white border-blue-600"
                         : "bg-slate-50 text-slate-600 border-slate-200"
@@ -3525,7 +3525,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <button
                     type="button"
                     onClick={() => setReportFormat("payout_list")}
-                    className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                    className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "payout_list"
                         ? "bg-emerald-800 text-white border-emerald-800"
                         : "bg-emerald-50 text-emerald-900 border-emerald-300"
@@ -3537,7 +3537,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <button
                   type="button"
                   onClick={() => setReportFormat("ky_single")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                  className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                     reportFormat === "ky_single"
                       ? "bg-emerald-600 text-white border-emerald-600"
                       : "bg-slate-50 text-slate-600 border-slate-200"
@@ -3548,7 +3548,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <button
                   type="button"
                   onClick={() => setReportFormat("team")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                  className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                     reportFormat === "team"
                       ? "bg-emerald-600 text-white border-emerald-600"
                       : "bg-slate-50 text-slate-600 border-slate-200"
@@ -3559,7 +3559,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <button
                   type="button"
                   onClick={() => setReportFormat("monthly")}
-                  className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                  className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                     reportFormat === "monthly"
                       ? "bg-emerald-600 text-white border-emerald-600"
                       : "bg-slate-50 text-slate-600 border-slate-200"
