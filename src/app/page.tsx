@@ -1199,8 +1199,7 @@ export default function KyNippoApp() {
   const [filterSite, setFilterSite] = useState("ALL");
   const [filterMonth, setFilterMonth] = useState("ALL");
 
-  const [reportFormat, setReportFormat] = useState<
-  const [inspMockHeader, setInspMockHeader] = useState<any>({
+const [inspMockHeader, setInspMockHeader] = useState<any>({
     customer: "株式会社 〇〇建設 御中",
     siteName: "〇〇現場 定期・作業検収",
     note: "上記の通り作業を完了し、検収をお願い申し上げます。",
@@ -1208,6 +1207,7 @@ export default function KyNippoApp() {
   const [inspMockRows, setInspMockRows] = useState<any[]>([
     { id: "r1", date: "1日", work: "現場作業一式", workers: 3, unitPrice: 18000, memo: "" },
   ]);
+  const [reportFormat, setReportFormat] = useState<
     "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "inspection_landscape" | "custom_report" | "ky_single" | "team" | "monthly"
   >("slip");
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
