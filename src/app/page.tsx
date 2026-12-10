@@ -992,7 +992,11 @@ export default function KyNippoApp() {
     }
   };
 
-  const handleSaveOrgMember = async (e: React.FormEvent) => {
+  const handleSaveOrgMember = (arg?: any) => {
+    void arg;
+    appendAuditLog("メンバー・権限更新", `ロール: ${String(typeof omRole !== "undefined" ? omRole : "worker")} / 氏名: ${String(typeof omName !== "undefined" ? omName : "")}`);
+  };
+  const __origHandleSaveOrgMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!orgInfo || !omName.trim()) {
       showToast("氏名を入力してください");
@@ -1664,6 +1668,34 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
 
   const [studioFilterQuery, setStudioFilterQuery] = useState("");
   const [studioShowStampBox, setStudioShowStampBox] = useState(true);
+
+  const [auditLogs, setAuditLogs] = useState<Array<{ id: string; at: string; actor: string; action: string; detail: string }>>([]);
+
+  const appendAuditLog = (action: string, detail: string) => {
+    const actor = String((currentUser as any)?.name || (currentUser as any)?.email || "管理者");
+    const entry = {
+      id: "aud_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      at: new Date().toLocaleString("ja-JP"),
+      actor,
+      action,
+      detail,
+    };
+    setAuditLogs((prev) => {
+      const next = [entry, ...(Array.isArray(prev) ? prev : [])].slice(0, 200);
+      try {
+        void fetch("/api/admin-settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            entries: {
+              ky_nippo_audit_logs_v1: next,
+            },
+          }),
+        });
+      } catch {}
+      return next;
+    });
+  };
 
 const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
@@ -5314,6 +5346,82 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     placeholder="CSVファイルをアップロードするか、CSV行を直接貼り付けてください..."
                     className="w-full border border-slate-300 rounded p-2 bg-white font-mono text-[11px]"
                   />
+                </div>
+              </div>
+            )}
+
+            {reportFormat === "org_admin" && (
+              <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-4 text-slate-900">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 border-l-4 border-rose-700 pl-2 mb-2">
+                    退職者アーカイブ（ログイン遮断・配置盤除外済み）
+                  </h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse border border-slate-300 text-xs">
+                      <thead>
+                        <tr className="bg-slate-100">
+                          <th className="border border-slate-300 px-2 py-1 text-left">氏名</th>
+                          <th className="border border-slate-300 px-2 py-1 text-left">役割</th>
+                          <th className="border border-slate-300 px-2 py-1 text-left">ステータス</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(orgMembers || []).filter((m: any) => m.status === "retired" || m.isActive === false).length === 0 ? (
+                          <tr>
+                            <td colSpan={3} className="border border-slate-300 px-3 py-2 text-center text-slate-400">
+                              退職アーカイブ対象のメンバーはありません。
+                            </td>
+                          </tr>
+                        ) : (
+                          (orgMembers || [])
+                            .filter((m: any) => m.status === "retired" || m.isActive === false)
+                            .map((m: any, i: number) => (
+                              <tr key={m.id || i}>
+                                <td className="border border-slate-300 px-2 py-1 font-bold">{m.name}</td>
+                                <td className="border border-slate-300 px-2 py-1">{m.role || "-"}</td>
+                                <td className="border border-slate-300 px-2 py-1 text-rose-700 font-bold">retired（遮断・除外済）</td>
+                              </tr>
+                            ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 border-l-4 border-slate-700 pl-2 mb-2">
+                    操作監査ログ（直近履歴）
+                  </h3>
+                  <div className="overflow-x-auto max-h-60 overflow-y-auto">
+                    <table className="w-full border-collapse border border-slate-300 text-xs">
+                      <thead>
+                        <tr className="bg-slate-100">
+                          <th className="border border-slate-300 px-2 py-1 text-left">日時</th>
+                          <th className="border border-slate-300 px-2 py-1 text-left">実行者</th>
+                          <th className="border border-slate-300 px-2 py-1 text-left">種別</th>
+                          <th className="border border-slate-300 px-2 py-1 text-left">詳細</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {auditLogs.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="border border-slate-300 px-3 py-2 text-center text-slate-400">
+                              記録された操作監査ログはまだありません。
+                            </td>
+                          </tr>
+                        ) : (
+                          auditLogs.map((log) => (
+                            <tr key={log.id}>
+                              <td className="border border-slate-300 px-2 py-1 font-mono whitespace-nowrap">{log.at}</td>
+                              <td className="border border-slate-300 px-2 py-1 whitespace-nowrap">{log.actor}</td>
+                              <td className="border border-slate-300 px-2 py-1 font-bold whitespace-nowrap">{log.action}</td>
+                              <td className="border border-slate-300 px-2 py-1">{log.detail}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             )}

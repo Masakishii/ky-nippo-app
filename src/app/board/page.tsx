@@ -498,7 +498,8 @@ export default function AssignmentBoardPage() {
     };
   }, []);
 
-const filteredCards = cards.filter((c) => {
+const filteredCards = cards.filter((c: any) => {
+    if (c && (c.status === "retired" || c.isActive === false)) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.trim().toLowerCase();
     return (
