@@ -4921,7 +4921,284 @@ const handleSaveRecord = async (e: React.FormEvent) => {
 
             
             {/* 書式⑥：個人受取明細（各々の仮・日々残高計算） */}
-            {reportFormat === "personal_pay" && (() => {
+            
+            {reportFormat === "inspection_landscape" && (
+              <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold bg-slate-800 text-white px-2 py-0.5 rounded">
+                      横型帳票ビュー
+                    </span>
+                    <h2 className="text-lg font-bold tracking-wider mt-1">
+                      作業検収書（横・{reportMonth}）
+                    </h2>
+                  </div>
+                  <span className="text-xs font-bold text-slate-600">
+                    対象件数：{records.length}件
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse border border-slate-400 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">日付</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">顧客・元請</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">現場名</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">作業内容</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-right">請求単価</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {records.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="border border-slate-400 px-3 py-4 text-center text-slate-400">
+                            表示対象の日報データがありません。
+                          </td>
+                        </tr>
+                      ) : (
+                        records.map((r: any) => (
+                          <tr key={r.id}>
+                            <td className="border border-slate-400 px-2 py-1 font-mono">{r.workDate}</td>
+                            <td className="border border-slate-400 px-2 py-1">{r.customerName || "-"}</td>
+                            <td className="border border-slate-400 px-2 py-1 font-bold">{r.siteName || "-"}</td>
+                            <td className="border border-slate-400 px-2 py-1">{r.workSummary || "-"}</td>
+                            <td className="border border-slate-400 px-2 py-1 text-right font-mono">
+                              ¥{Number(r.unitPrice || 0).toLocaleString()}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {reportFormat === "cashbook" && (
+              <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold bg-indigo-800 text-white px-2 py-0.5 rounded">
+                      出納帳ビュー
+                    </span>
+                    <h2 className="text-lg font-bold tracking-wider mt-1">
+                      個人出納帳（私生活・{reportMonth}）
+                    </h2>
+                  </div>
+                  <span className="text-xs font-bold text-slate-600">
+                    対象名義：{targetPerson || "全員"}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse border border-slate-400 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">日付</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">項目・現場</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-right">収入・支給</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-right">支出・控除</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {records.map((r: any) => {
+                        const income = Number(r.unitPrice || 0) + Number(r.allowanceTotal || 0);
+                        const expense = Number(r.trainFee || 0) + Number(r.highwayFee || 0) + Number(r.parkingFee || 0);
+                        return (
+                          <tr key={r.id}>
+                            <td className="border border-slate-400 px-2 py-1 font-mono">{r.workDate}</td>
+                            <td className="border border-slate-400 px-2 py-1">{r.siteName || r.workSummary || "-"}</td>
+                            <td className="border border-slate-400 px-2 py-1 text-right font-mono text-emerald-800">
+                              ¥{income.toLocaleString()}
+                            </td>
+                            <td className="border border-slate-400 px-2 py-1 text-right font-mono text-rose-800">
+                              ¥{expense.toLocaleString()}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {reportFormat === "daily_card" && (
+              <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold bg-amber-800 text-white px-2 py-0.5 rounded">
+                      日払いカードビュー
+                    </span>
+                    <h2 className="text-lg font-bold tracking-wider mt-1">
+                      日払いカード明細（{reportMonth}）
+                    </h2>
+                  </div>
+                  <span className="text-xs font-bold text-slate-600">
+                    対象名義：{targetPerson || "全員"}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse border border-slate-400 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">日付</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">現場名</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">担当</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-right">日当目安</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {records.map((r: any) => (
+                        <tr key={r.id}>
+                          <td className="border border-slate-400 px-2 py-1 font-mono">{r.workDate}</td>
+                          <td className="border border-slate-400 px-2 py-1 font-bold">{r.siteName || "-"}</td>
+                          <td className="border border-slate-400 px-2 py-1">{r.workerName || targetPerson || "-"}</td>
+                          <td className="border border-slate-400 px-2 py-1 text-right font-mono">
+                            ¥{Number(r.unitPrice || 0).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {reportFormat === "ledger" && (
+              <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
+                <div className="border-b-2 border-slate-800 pb-2 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold bg-rose-800 text-white px-2 py-0.5 rounded">
+                      預り金・債務台帳ビュー
+                    </span>
+                    <h2 className="text-lg font-bold tracking-wider mt-1">
+                      預り金・債務残高台帳
+                    </h2>
+                  </div>
+                  <span className="text-xs font-bold text-slate-600">
+                    登録人員：{Object.keys(debtBalances || {}).length}名
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse border border-slate-400 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 px-2 py-1.5 text-left">氏名</th>
+                        <th className="border border-slate-400 px-2 py-1.5 text-right">債務残高</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(debtBalances || {}).length === 0 ? (
+                        <tr>
+                          <td colSpan={2} className="border border-slate-400 px-3 py-4 text-center text-slate-400">
+                            登録済みの債務残高データはありません。
+                          </td>
+                        </tr>
+                      ) : (
+                        Object.entries(debtBalances || {}).map(([person, bal]) => (
+                          <tr key={person}>
+                            <td className="border border-slate-400 px-2 py-1 font-bold">{person}</td>
+                            <td className="border border-slate-400 px-2 py-1 text-right font-mono font-bold text-rose-800">
+                              ¥{Number(bal || 0).toLocaleString()}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {reportFormat === "org_admin" && (
+              <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
+                <div className="border-b-2 border-slate-800 pb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold bg-slate-800 text-white px-2 py-0.5 rounded">
+                      組織・権限・現場管理
+                    </span>
+                    <h2 className="text-lg font-bold tracking-wider mt-1">
+                      組織マスタ・CSV一括インポート
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <a
+                      href="/branches"
+                      className="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1.5 rounded"
+                    >
+                      営業所管理画面（/branches）
+                    </a>
+                    <a
+                      href="/members"
+                      className="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3 py-1.5 rounded"
+                    >
+                      メンバー・権限管理（/members）
+                    </a>
+                  </div>
+                </div>
+
+                <div className="bg-sky-50/70 border border-sky-200 rounded-lg p-3 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-sky-950">名簿・現場 CSV一括インポート</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={csvImportType}
+                        onChange={(e) => setCsvImportType(e.target.value as "members" | "sites")}
+                        className="border border-slate-300 rounded px-2 py-1 bg-white font-bold"
+                      >
+                        <option value="members">名簿CSV（作業員・スタッフ）</option>
+                        <option value="sites">現場CSV（現場・請求単価）</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => downloadCsvTemplate("members")}
+                        className="bg-white border border-sky-300 hover:bg-sky-100 text-sky-900 font-bold px-2.5 py-1 rounded"
+                      >
+                        名簿テンプレDL
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadCsvTemplate("sites")}
+                        className="bg-white border border-sky-300 hover:bg-sky-100 text-sky-900 font-bold px-2.5 py-1 rounded"
+                      >
+                        現場テンプレDL
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => setCsvImportText(String(reader.result || ""));
+                        reader.readAsText(file);
+                      }}
+                      className="text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRunCsvImport}
+                      className="bg-sky-700 hover:bg-sky-800 text-white font-bold px-3 py-1 rounded"
+                    >
+                      CSVを一括登録する
+                    </button>
+                    {csvImportStatus && <span className="font-bold text-sky-900">{csvImportStatus}</span>}
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={csvImportText}
+                    onChange={(e) => setCsvImportText(e.target.value)}
+                    placeholder="CSVファイルをアップロードするか、CSV行を直接貼り付けてください..."
+                    className="w-full border border-slate-300 rounded p-2 bg-white font-mono text-[11px]"
+                  />
+                </div>
+              </div>
+            )}
+
+{reportFormat === "personal_pay" && (() => {
               const cycle = getSpecialPayCycle(reportMonth);
               const workerOptions: string[] = Array.from(
                 new Set([

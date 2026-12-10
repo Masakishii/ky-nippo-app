@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { requireAuth, requireManager } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -55,8 +56,12 @@ export async function POST(req: Request) {
     const role = VALID_ROLES.has(String(body.role)) ? String(body.role) : "worker";
     const { status, isActive } = normalizeStatusAndActive(body);
 
+    const rawPass = typeof body.password === "string" ? body.password.trim() : "";
+    const passwordHash = rawPass ? await bcrypt.hash(rawPass, 10) : undefined;
+
     const created = await (prisma as any).orgMember.create({
       data: {
+        ...(passwordHash ? { passwordHash } : {}),
         organizationId: String(body.organizationId),
         branchId: String(body.branchId || "").trim(),
         empNo: String(body.empNo || "").trim(),
@@ -97,9 +102,13 @@ export async function PUT(req: Request) {
     const role = VALID_ROLES.has(String(body.role)) ? String(body.role) : "worker";
     const { status, isActive } = normalizeStatusAndActive(body);
 
+    const rawPass = typeof body.password === "string" ? body.password.trim() : "";
+    const passwordHash = rawPass ? await bcrypt.hash(rawPass, 10) : undefined;
+
     const updated = await (prisma as any).orgMember.update({
       where: { id: String(body.id) },
       data: {
+        ...(passwordHash ? { passwordHash } : {}),
         branchId: String(body.branchId || "").trim(),
         empNo: String(body.empNo || "").trim(),
         name: String(body.name || "").trim(),
