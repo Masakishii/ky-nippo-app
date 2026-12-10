@@ -1,4 +1,5 @@
 "use client";
+import BranchAndVehicleManager from "@/components/BranchAndVehicleManager";
 import CustomReportStudio from "@/components/CustomReportStudio";
 import { calculateWorkAndNightHours } from "@/lib/timeCalc";
 import { DEFAULT_BANK_CONFIG, buildZenginText, buildYayoiCsv, buildFreeeCsv, triggerTextDownload, type BankAccountsConfig, type TransferItem, type AccountingJournalEntry } from "@/lib/zenginAndAccounting";
@@ -5290,6 +5291,18 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             )}
 
 {reportFormat === "org_admin" && (
+              <div className="mb-4">
+                <BranchAndVehicleManager
+                  organizationId={orgInfo?.id}
+                  onChanged={() => {
+                    try {
+                      if (typeof fetchOrgData === "function") void fetchOrgData();
+                    } catch {}
+                  }}
+                />
+              </div>
+            )}
+            {reportFormat === "org_admin" && (
               <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
                 <div className="border-b-2 border-slate-800 pb-2 flex flex-wrap items-center justify-between gap-2">
                   <div>
