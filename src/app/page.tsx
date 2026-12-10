@@ -1801,7 +1801,7 @@ const [baseUpRules, setBaseUpRules] = useState<
       return [];
     }
   });
-  const [newWorkerAdj, setNewWorkerAdj] = useState({ ((currentUser as any)?.name || ""): "", effectiveDate: "", amountDelta: "0", memo: "" });
+  const [newWorkerAdj, setNewWorkerAdj] = useState({ targetPerson: "", effectiveDate: "", amountDelta: "0", memo: "" });
   const updateWorkerAdjustments = (next: typeof workerAdjustments) => {
     setWorkerAdjustments(next);
     try { localStorage.setItem("ky_nippo_worker_adj_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_worker_adj_v1", next); } catch {}
@@ -6953,7 +6953,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                 memo: newWorkerAdj.memo.trim(),
                               },
                             ]);
-                            setNewWorkerAdj({ ((currentUser as any)?.name || ""): "", effectiveDate: "", amountDelta: "0", memo: "" });
+                            setNewWorkerAdj({ targetPerson: "", effectiveDate: "", amountDelta: "0", memo: "" });
                           }}
                           className="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1 rounded"
                         >
