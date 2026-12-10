@@ -474,9 +474,19 @@ export default function AssignmentBoardPage() {
         const data = res.ok ? await res.json() : null;
         const u = data?.user || data || null;
         const roleStr = String(u?.role || "").toLowerCase();
-        const roleIsAdmin = ["admin", "manager", "owner", "管理者", "責任者", "代表"].some((k) =>
-          roleStr.includes(k)
-        );
+        const roleIsAdmin = [
+          "admin",
+          "manager",
+          "owner",
+          "master_admin",
+          "sub_admin",
+          "sales",
+          "管理者",
+          "責任者",
+          "代表",
+          "所長",
+          "営業",
+        ].some((k) => roleStr.includes(k));
         let forcedWorkerMode = false;
         try {
           if (localStorage.getItem("ky_nippo_manager_mode") === "0") forcedWorkerMode = true;

@@ -142,8 +142,8 @@ export async function GET() {
       branches = [hq];
     }
 
-    const isWorkerOrNonManager =
-      access.role === "worker" || access.role === "foreman" || !__guard.ctx.isManager;
+    const isAdminUser = access.role === "admin" || Boolean(__guard.ctx?.isManager);
+    const isWorkerOrNonManager = !isAdminUser && (access.role === "worker" || access.role === "foreman");
 
     if (isWorkerOrNonManager) {
       const myNormName = String(access.userName || __guard.ctx.name || "").replace(/\s+/g, "");
