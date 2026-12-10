@@ -1254,7 +1254,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
       const [rateChangeRules, setRateChangeRules] = useState<
     Array<{
       id: string;
-      ((currentUser as any)?.name || ""): string;
+      targetPerson: string;
       effectiveDate: string;
       dailyWage: number | null;
       lodgingFeePerDay: number | null;
@@ -1791,7 +1791,7 @@ const [baseUpRules, setBaseUpRules] = useState<
   };
 
   const [workerAdjustments, setWorkerAdjustments] = useState<
-    Array<{ id: string; ((currentUser as any)?.name || ""): string; effectiveDate: string; amountDelta: number; memo: string }>
+    Array<{ id: string; targetPerson: string; effectiveDate: string; amountDelta: number; memo: string }>
   >(() => {
     if (typeof window === "undefined") return [];
     try {
