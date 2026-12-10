@@ -1662,6 +1662,9 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     }
   };
 
+  const [studioFilterQuery, setStudioFilterQuery] = useState("");
+  const [studioShowStampBox, setStudioShowStampBox] = useState(true);
+
 const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -4980,6 +4983,35 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             
             {reportFormat === "inspection_landscape" && (
               <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-slate-800">帳票スタジオ絞り込み:</span>
+                    <input
+                      type="text"
+                      value={studioFilterQuery}
+                      onChange={(e) => setStudioFilterQuery(e.target.value)}
+                      placeholder="顧客・現場名・作業内容で検索..."
+                      className="border border-slate-300 rounded px-2 py-1 bg-white text-xs"
+                    />
+                    {studioFilterQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setStudioFilterQuery("")}
+                        className="text-[11px] underline text-slate-600"
+                      >
+                        クリア
+                      </button>
+                    )}
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={studioShowStampBox}
+                      onChange={(e) => setStudioShowStampBox(e.target.checked)}
+                    />
+                    社印・確認欄を表示
+                  </label>
+                </div>
                 <div className="border-b-2 border-slate-800 pb-2 flex items-center justify-between">
                   <div>
                     <span className="text-[10px] font-bold bg-slate-800 text-white px-2 py-0.5 rounded">
@@ -5166,7 +5198,39 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               </div>
             )}
 
-            {reportFormat === "org_admin" && (
+            
+            {studioShowStampBox && (reportFormat === "inspection_landscape" || reportFormat === "cashbook" || reportFormat === "daily_card") && (
+              <div className="print-sheet bg-white px-4 py-3 rounded-xl border border-slate-300 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-800">
+                <div className="font-bold">
+                  帳票合計（請求単価ベース）：
+                  <span className="font-mono text-sm text-indigo-900 ml-1">
+                    ¥
+                    {records
+                      .filter((r: any) => {
+                        if (!studioFilterQuery.trim()) return true;
+                        const q = studioFilterQuery.trim().toLowerCase();
+                        return [r.customerName, r.siteName, r.workSummary]
+                          .some((v) => String(v || "").toLowerCase().includes(q));
+                      })
+                      .reduce((sum: number, r: any) => sum + Number(r.unitPrice || 0), 0)
+                      .toLocaleString()}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-16 h-16 border border-slate-500 rounded flex flex-col items-center justify-center text-[10px] text-slate-600">
+                    <span>承認</span>
+                  </div>
+                  <div className="w-16 h-16 border border-slate-500 rounded flex flex-col items-center justify-center text-[10px] text-slate-600">
+                    <span>確認</span>
+                  </div>
+                  <div className="w-16 h-16 border border-slate-500 rounded flex flex-col items-center justify-center text-[10px] text-slate-600">
+                    <span>担当</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+{reportFormat === "org_admin" && (
               <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
                 <div className="border-b-2 border-slate-800 pb-2 flex flex-wrap items-center justify-between gap-2">
                   <div>

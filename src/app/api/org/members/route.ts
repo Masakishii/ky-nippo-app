@@ -1,3 +1,4 @@
+import { getSessionUser } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { requireAuth, requireManager } from "@/lib/access";
 import { NextResponse } from "next/server";
@@ -35,6 +36,23 @@ export async function GET(req: Request) {
 
     const where: any = { organizationId };
     if (branchId) where.branchId = branchId;
+
+    const session = await getSessionUser();
+    const BRANCH_SCOPED_ROLES = new Set(["sub_admin", "sales"]);
+    if (session) {
+      const actor = await (prisma as any).orgMember.findFirst({
+        where: {
+          organizationId,
+          OR: [
+            ...(session.email ? [{ loginId: session.email }, { loginId: session.email.toLowerCase() }] : []),
+            ...(session.userId ? [{ userId: session.userId }] : []),
+          ],
+        },
+      });
+      if (actor && BRANCH_SCOPED_ROLES.has(String(actor.role)) && actor.branchId) {
+        where.branchId = String(actor.branchId);
+      }
+    }
 
     const list = await (prisma as any).orgMember.findMany({
       where,
