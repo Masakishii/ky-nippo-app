@@ -79,6 +79,23 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   broken: { label: "故障中", cls: "bg-rose-600 text-white" },
 };
 
+async function syncBoardSnapshotToDb(payload: Record<string, unknown>) {
+  try {
+    await fetch("/api/admin-settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        entries: {
+          ky_nippo_board_sync_v1: {
+            ...payload,
+            syncedAt: new Date().toISOString(),
+          },
+        },
+      }),
+    });
+  } catch {}
+}
+
 export default function AssignmentBoardPage() {
   const [lanes, setLanes] = useState<BoardLane[]>([]);
   const [cards, setCards] = useState<BoardCard[]>([]);
