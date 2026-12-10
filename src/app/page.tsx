@@ -6976,7 +6976,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           ) : (
                             workerAdjustments.map((a) => (
                               <tr key={a.id}>
-                                <td className="border border-slate-300 px-2 py-1.5 font-bold">{a.((currentUser as any)?.name || "")}</td>
+                                <td className="border border-slate-300 px-2 py-1.5 font-bold">{a.targetPerson}</td>
                                 <td className="border border-slate-300 px-2 py-1.5 font-mono">{a.effectiveDate} 〜</td>
                                 <td className={`border border-slate-300 px-2 py-1.5 text-right font-bold ${a.amountDelta >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
                                   {a.amountDelta >= 0 ? `+¥${a.amountDelta.toLocaleString()}` : `-¥${Math.abs(a.amountDelta).toLocaleString()}`}
