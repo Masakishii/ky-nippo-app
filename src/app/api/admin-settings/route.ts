@@ -125,12 +125,7 @@ export async function PUT(req: Request) {
       });
     }
 
-    void sendExternalNotification({
-        event: "debt_report",
-        title: "債務回収の同意ステータス変更",
-        body: `作業員：${myName}\n状態：${consented ? "週払い半分回収に同意" : "不同意（一括請求）"}`,
-      }).catch(() => {});
-      return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("PUT /api/admin-settings error:", err);
     return NextResponse.json({ error: "設定の保存に失敗しました" }, { status: 500 });
@@ -199,6 +194,11 @@ export async function PATCH(req: Request) {
         update: { valueJson: JSON.stringify(map) },
         create: { key, valueJson: JSON.stringify(map) },
       });
+      void sendExternalNotification({
+        event: "debt_report",
+        title: "債務回収の同意ステータス変更",
+        body: `作業員：${myName}\n状態：${consented ? "週払い半分回収に同意" : "不同意（一括請求）"}`,
+      }).catch(() => {});
       return NextResponse.json({ ok: true });
     }
 
