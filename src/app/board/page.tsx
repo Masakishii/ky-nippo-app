@@ -445,7 +445,43 @@ export default function AssignmentBoardPage() {
     }
   };
 
-  const filteredCards = cards.filter((c) => {
+    const [boardMe, setBoardMe] = useState<{ name?: string; role?: string } | null>(null);
+  const [boardAuthChecked, setBoardAuthChecked] = useState(false);
+  const [isBoardManager, setIsBoardManager] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/me", { cache: "no-store" });
+        const data = res.ok ? await res.json() : null;
+        const u = data?.user || data || null;
+        const roleStr = String(u?.role || "").toLowerCase();
+        const roleIsAdmin = ["admin", "manager", "owner", "管理者", "責任者", "代表"].some((k) =>
+          roleStr.includes(k)
+        );
+        let forcedWorkerMode = false;
+        try {
+          if (localStorage.getItem("ky_nippo_manager_mode") === "0") forcedWorkerMode = true;
+        } catch {}
+        if (active) {
+          setBoardMe(u ? { name: u.name || u.userName || "", role: u.role || "" } : null);
+          setIsBoardManager(Boolean(roleIsAdmin && !forcedWorkerMode));
+          setBoardAuthChecked(true);
+        }
+      } catch {
+        if (active) {
+          setIsBoardManager(false);
+          setBoardAuthChecked(true);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+const filteredCards = cards.filter((c) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.trim().toLowerCase();
     return (
@@ -546,6 +582,96 @@ export default function AssignmentBoardPage() {
           >
             ← KY記録表・日報へ戻る
           </a>
+        </div>
+      </div>
+    );
+  }
+
+  if (!boardAuthChecked) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6 text-sm text-slate-600">
+        配置情報を読み込み中...
+      </div>
+    );
+  }
+
+  if (!isBoardManager) {
+    const myName = String(boardMe?.name || "").trim();
+    const myAssignedLanes = lanes.filter((lane: any) =>
+      cards.some((c: any) => {
+        const cName = String(c?.name || c?.workerName || c?.title || "").trim();
+        return c.laneId === lane.id && myName && cName === myName;
+      })
+    );
+
+    return (
+      <div className="min-h-screen bg-slate-100 p-4">
+        <div className="max-w-3xl mx-auto space-y-4">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">縦札配置盤（自分の配置現場のみ・閲覧専用）</h1>
+              <p className="text-xs text-slate-600">
+                利用者：{myName || "未ログイン"} ／ 作業員モードのため、自分の配置現場のみ表示（編集・他人の個人情報閲覧不可）
+              </p>
+            </div>
+            <a
+              href="/"
+              className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+            >
+              トップへ戻る
+            </a>
+          </div>
+
+          {myAssignedLanes.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+              現在、あなたが配置されている現場はありません。
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {myAssignedLanes.map((lane: any) => {
+                const membersInLane = cards.filter((c: any) => c.laneId === lane.id);
+                return (
+                  <div key={lane.id} className="bg-white rounded-xl shadow-sm border border-emerald-200 p-4 space-y-3">
+                    <div className="border-b border-slate-200 pb-2">
+                      <h2 className="text-base font-bold text-slate-900 whitespace-pre-wrap break-words">
+                        {lane.title}
+                      </h2>
+                      {lane.address && (
+                        <p className="text-xs text-slate-600 mt-0.5">{lane.address}</p>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-bold text-slate-700">同じ現場のメンバー（氏名・役割のみ表示）</div>
+                      <div className="flex flex-wrap gap-2">
+                        {membersInLane.map((card: any) => {
+                          const cName = String(card?.name || card?.workerName || card?.title || "作業員");
+                          const isSelf = myName && cName.trim() === myName;
+                          const roleCls = ROLE_BADGE[card.roleLabel] || "bg-slate-600 text-white";
+                          return (
+                            <div
+                              key={card.id}
+                              className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 ${
+                                isSelf
+                                  ? "bg-emerald-50 border-emerald-400 font-bold text-emerald-950"
+                                  : "bg-slate-50 border-slate-200 text-slate-800"
+                              }`}
+                            >
+                              <span>{cName}{isSelf ? "（あなた）" : ""}</span>
+                              {card.roleLabel && (
+                                <span className={`inline-block px-1 py-0.5 rounded text-[10px] font-bold ${roleCls}`}>
+                                  {card.roleLabel}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     );

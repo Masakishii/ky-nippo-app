@@ -1219,6 +1219,11 @@ export default function KyNippoApp() {
   const [otherExpense, setOtherExpense] = useState<number>(0);
 
   const [isManagerMode, setIsManagerMode] = useState<boolean>(true);
+  useEffect(() => {
+    try {
+      localStorage.setItem("ky_nippo_manager_mode", isManagerMode ? "1" : "0");
+    } catch {}
+  }, [isManagerMode]);
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>("");
   const [editManagerPin, setEditManagerPin] = useState<string>("1234");
@@ -1441,6 +1446,107 @@ const [dormPolicy, setDormPolicy] = useState<any>(() => {
     try {
       localStorage.setItem("ky_nippo_dorm_policy_v1", JSON.stringify(next));
     } catch {}
+  };
+
+  const salary36MonthsList = (() => {
+    const list: string[] = [];
+    const now = new Date();
+    for (let i = 0; i < 36; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      list.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    }
+    return list;
+  })();
+  const [selectedSalaryDownloadMonth, setSelectedSalaryDownloadMonth] = useState<string>(
+    salary36MonthsList[0] || new Date().toISOString().slice(0, 7)
+  );
+  const downloadSalary36MonthsCsv = (personName: string, singleMonth?: string) => {
+    const targetMonths = singleMonth ? [singleMonth] : salary36MonthsList;
+    const header = ["対象年月", "氏名", "出勤日数", "基本給計", "残業代計", "手当計", "総支給計", "控除計(寮費・日払等)", "差引支給額"];
+    const rows: string[][] = [header];
+
+    const matchedM = (members || []).find((m: any) => m.name === personName);
+    const matchedOrgM = (orgMembers || []).find((m: any) => m.name === personName);
+
+    targetMonths.forEach((ym) => {
+      const monthRecs = (records || []).filter((r: any) => {
+        const ds = String(r.workDate || "").slice(0, 7);
+        if (ds !== ym) return false;
+        if (!personName || personName === "ALL") return true;
+        return (
+          r.workerName === personName ||
+          (Array.isArray(r.workersList) && r.workersList.some((w: any) => w.name === personName))
+        );
+      });
+
+      let sumBasic = 0;
+      let sumOt = 0;
+      let sumAllow = 0;
+      let sumDeduct = 0;
+      const workedDates = new Set<string>();
+
+      monthRecs.forEach((r: any) => {
+        const ds = String(r.workDate || "").slice(0, 10);
+        workedDates.add(ds);
+        const wEntry = Array.isArray(r.workersList) ? r.workersList.find((w: any) => w.name === personName) : null;
+        const baseWage =
+          Number(r.unitPrice || 0) ||
+          Number(matchedM?.dailyWage || 0) ||
+          Number(matchedOrgM?.dailyWage || 0) ||
+          Number(personalDailyWage || 0);
+        const otHrs = wEntry
+          ? Number(wEntry.overtimeHours || 0)
+          : Array.isArray(r.workersList)
+          ? r.workersList.reduce((s: number, w: any) => s + Number(w.overtimeHours || 0), 0)
+          : 0;
+        const otRate =
+          Number(r.overtimeUnitPrice || 0) > 0
+            ? Number(r.overtimeUnitPrice)
+            : baseWage > 0
+            ? Math.round((baseWage / 8) * 1.25)
+            : 0;
+        const otPay = Math.round(otHrs * otRate);
+        const skillPay = Number(r.skillPoints || 0) * 500;
+        const drvPay = Number(r.driverAllowance || 0) + Number(r.carFee || 0);
+        const otherAllow = Number(r.allowanceTotal || 0) + Number(matchedM?.allowance || matchedOrgM?.allowanceRate || 0);
+        const deduct =
+          Number(lodgingFeePerDay || 0) +
+          Number(r.trainFee || 0) +
+          Number(r.highwayFee || 0) +
+          Number(r.parkingFee || 0);
+
+        sumBasic += baseWage;
+        sumOt += otPay;
+        sumAllow += skillPay + drvPay + otherAllow;
+        sumDeduct += deduct;
+      });
+
+      const grossPay = sumBasic + sumOt + sumAllow;
+      const netPay = grossPay - sumDeduct;
+      rows.push([
+        ym,
+        personName === "ALL" ? "全体" : personName,
+        String(workedDates.size),
+        String(sumBasic),
+        String(sumOt),
+        String(sumAllow),
+        String(grossPay),
+        String(sumDeduct),
+        String(netPay),
+      ]);
+    });
+
+    const csv = "\uFEFF" + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const suffix = singleMonth ? singleMonth : "36months";
+    a.download = `給与明細_${personName === "ALL" ? "全体" : personName}_${suffix}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
 const [reportFormat, setReportFormat] = useState<
@@ -3913,6 +4019,35 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 )}
 
                 <div className="print-sheet bg-white p-4 sm:p-6 rounded-xl shadow-sm border-2 border-slate-400 text-slate-900">
+                {/* 過去36か月 支払明細ダウンロード */}
+                <div className="no-print bg-sky-50/70 border border-sky-200 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-sky-950">過去36か月分 支払明細ダウンロード（CSV）</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      value={selectedSalaryDownloadMonth}
+                      onChange={(e) => setSelectedSalaryDownloadMonth(e.target.value)}
+                      className="border border-sky-300 rounded px-2 py-1 bg-white text-xs"
+                    >
+                      {salary36MonthsList.map((ym) => (
+                        <option key={ym} value={ym}>{ym}月分</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => downloadSalary36MonthsCsv("ALL", selectedSalaryDownloadMonth)}
+                      className="bg-sky-700 hover:bg-sky-800 text-white font-bold px-2.5 py-1 rounded"
+                    >
+                      選択月をダウンロード
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadSalary36MonthsCsv("ALL")}
+                      className="bg-slate-800 hover:bg-slate-900 text-white font-bold px-2.5 py-1 rounded"
+                    >
+                      36か月分を一括ダウンロード
+                    </button>
+                  </div>
+                </div>
                   <div className="flex items-start justify-between gap-2 mb-3">
                     <div className="border-2 border-slate-700 px-2 py-0.5 text-xs font-bold tracking-widest">
                       社 ・ 請
@@ -4403,6 +4538,35 @@ const handleSaveRecord = async (e: React.FormEvent) => {
 
               return (
                 <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-emerald-300 space-y-3">
+                {/* 過去36か月 給与明細ダウンロード */}
+                <div className="no-print bg-emerald-50/70 border border-emerald-200 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-emerald-950">過去36か月分 給与明細ダウンロード（CSV）</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      value={selectedSalaryDownloadMonth}
+                      onChange={(e) => setSelectedSalaryDownloadMonth(e.target.value)}
+                      className="border border-emerald-300 rounded px-2 py-1 bg-white text-xs"
+                    >
+                      {salary36MonthsList.map((ym) => (
+                        <option key={ym} value={ym}>{ym}月分</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => downloadSalary36MonthsCsv(targetPerson, selectedSalaryDownloadMonth)}
+                      className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-2.5 py-1 rounded"
+                    >
+                      選択月をダウンロード
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadSalary36MonthsCsv(targetPerson)}
+                      className="bg-slate-800 hover:bg-slate-900 text-white font-bold px-2.5 py-1 rounded"
+                    >
+                      36か月分を一括ダウンロード
+                    </button>
+                  </div>
+                </div>
                   <div className="border-b-2 border-emerald-700 pb-2 flex items-start justify-between gap-2 flex-wrap">
                     <div>
                       <span className="text-[10px] font-bold bg-emerald-700 text-white px-2 py-0.5 rounded">
