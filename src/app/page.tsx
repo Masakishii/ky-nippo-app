@@ -1,4 +1,5 @@
 "use client";
+import CustomReportStudio from "@/components/CustomReportStudio";
 import { calculateWorkAndNightHours } from "@/lib/timeCalc";
 import { DEFAULT_BANK_CONFIG, buildZenginText, buildYayoiCsv, buildFreeeCsv, triggerTextDownload, type BankAccountsConfig, type TransferItem, type AccountingJournalEntry } from "@/lib/zenginAndAccounting";
 
@@ -1666,7 +1667,8 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     }
   };
 
-  const [studioFilterQuery, setStudioFilterQuery] = useState("");
+    const [showProStudio, setShowProStudio] = useState<boolean>(false);
+const [studioFilterQuery, setStudioFilterQuery] = useState("");
   const [studioShowStampBox, setStudioShowStampBox] = useState(true);
 
   const [auditLogs, setAuditLogs] = useState<Array<{ id: string; at: string; actor: string; action: string; detail: string }>>([]);
@@ -5014,6 +5016,31 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             {/* 書式⑥：個人受取明細（各々の仮・日々残高計算） */}
             
             {reportFormat === "inspection_landscape" && (
+              <div className="print:hidden mb-3 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-slate-900 to-indigo-950 text-white px-4 py-2.5 rounded-xl shadow">
+                <div className="text-xs sm:text-sm font-bold flex items-center gap-2">
+                  <span className="bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2 py-0.5 rounded">NEW</span>
+                  <span>カスタム帳票スタジオ（列変更・プリセット・角印・締め日小計・直接編集・電子サイン・会計CSV）</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowProStudio((v) => !v)}
+                  className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs px-3 py-1.5 rounded-lg shadow"
+                >
+                  {showProStudio ? "標準の検収書ビューに戻す" : "カスタム帳票スタジオを開く"}
+                </button>
+              </div>
+            )}
+            {reportFormat === "inspection_landscape" && showProStudio && (
+              <CustomReportStudio
+                records={records}
+                reportMonth={reportMonth}
+                orgName={orgInfo?.name || editCompanyName}
+                postalCode={editPostalCode}
+                address={editAddress}
+                branches={orgBranches}
+              />
+            )}
+            {reportFormat === "inspection_landscape" && !showProStudio && (
               <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border-2 border-slate-800 space-y-3 text-slate-900">
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
