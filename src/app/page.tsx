@@ -1553,6 +1553,59 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     } catch {}
   };
 
+  const [csvImportType, setCsvImportType] = useState<"members" | "sites">("members");
+  const [csvImportText, setCsvImportText] = useState("");
+  const [csvImportStatus, setCsvImportStatus] = useState("");
+
+  const downloadCsvTemplate = (kind: "members" | "sites") => {
+    const sample =
+      kind === "members"
+        ? "\uFEFF氏名,社員番号,営業所名,役割,所属区分,日当,日払い上限,残業単価,手当単価,電話,緊急連絡先,CCUS_ID,ログインID\n山田 太郎,1001,本社,worker,employee,13000,10000,2200,1000,090-1111-2222,090-3333-4444,,yamada\n"
+        : "\uFEFF現場名,顧客・元請名,請求単価,統一人工日当,メモ\n香取 道路改良,香取建設,22000,13000,朝礼8:00\n";
+    const blob = new Blob([sample], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = kind === "members" ? "template_members.csv" : "template_sites.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRunCsvImport = async () => {
+    if (!csvImportText.trim()) {
+      setCsvImportStatus("CSVファイルを選択するか、CSVテキストを入力してください。");
+      return;
+    }
+    setCsvImportStatus("インポート中...");
+    try {
+      const orgId =
+        (typeof activeOrgId !== "undefined" && activeOrgId) ||
+        (typeof currentUser !== "undefined" && (currentUser as any)?.organizationId) ||
+        "default";
+      const res = await fetch("/api/org/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: csvImportType,
+          organizationId: orgId,
+          csvText: csvImportText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCsvImportStatus("エラー: " + (data.error || res.status));
+        return;
+      }
+      const errNote = Array.isArray(data.errors) && data.errors.length > 0 ? `（注意: ${data.errors.join(" / ")}）` : "";
+      setCsvImportStatus(`完了：${data.importedCount}件を登録しました。${errNote}`);
+      setCsvImportText("");
+    } catch {
+      setCsvImportStatus("通信エラーが発生しました。");
+    }
+  };
+
 const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -8402,6 +8455,68 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             {/* 書式⑨：組織・権限・現場（一覧・編集＆印刷対応） */}
             {(reportFormat as string) === "org_admin" && isManagerMode && canAccessAdmin && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-teal-200 space-y-5">
+                <div className="mb-3 bg-sky-50/70 border border-sky-200 rounded-lg p-3 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-sky-950">名簿・現場 CSV一括インポート</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={csvImportType}
+                        onChange={(e) => setCsvImportType(e.target.value as "members" | "sites")}
+                        className="border border-slate-300 rounded px-2 py-1 bg-white font-bold"
+                      >
+                        <option value="members">名簿CSV（作業員・スタッフ）</option>
+                        <option value="sites">現場CSV（現場・請求単価）</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => downloadCsvTemplate("members")}
+                        className="bg-white border border-sky-300 hover:bg-sky-100 text-sky-900 font-bold px-2.5 py-1 rounded"
+                      >
+                        名簿テンプレDL
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadCsvTemplate("sites")}
+                        className="bg-white border border-sky-300 hover:bg-sky-100 text-sky-900 font-bold px-2.5 py-1 rounded"
+                      >
+                        現場テンプレDL
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          setCsvImportText(String(reader.result || ""));
+                        };
+                        reader.readAsText(file);
+                      }}
+                      className="text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRunCsvImport}
+                      className="bg-sky-700 hover:bg-sky-800 text-white font-bold px-3 py-1 rounded"
+                    >
+                      CSVを一括登録する
+                    </button>
+                    {csvImportStatus && <span className="font-bold text-sky-900">{csvImportStatus}</span>}
+                  </div>
+
+                  <textarea
+                    rows={3}
+                    value={csvImportText}
+                    onChange={(e) => setCsvImportText(e.target.value)}
+                    placeholder="CSVファイルをアップロードするか、CSV行を直接貼り付けてください..."
+                    className="w-full border border-slate-300 rounded p-2 bg-white font-mono text-[11px]"
+                  />
+                </div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2 text-xs">
                   <span className="font-bold text-indigo-950">営業所・拠点マスタは専用管理画面でも編集できます</span>
                   <a
