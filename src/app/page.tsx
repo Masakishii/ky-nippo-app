@@ -1254,7 +1254,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
       const [rateChangeRules, setRateChangeRules] = useState<
     Array<{
       id: string;
-      targetPerson: string;
+      ((currentUser as any)?.name || ""): string;
       effectiveDate: string;
       dailyWage: number | null;
       lodgingFeePerDay: number | null;
@@ -1791,7 +1791,7 @@ const [baseUpRules, setBaseUpRules] = useState<
   };
 
   const [workerAdjustments, setWorkerAdjustments] = useState<
-    Array<{ id: string; targetPerson: string; effectiveDate: string; amountDelta: number; memo: string }>
+    Array<{ id: string; ((currentUser as any)?.name || ""): string; effectiveDate: string; amountDelta: number; memo: string }>
   >(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -1801,7 +1801,7 @@ const [baseUpRules, setBaseUpRules] = useState<
       return [];
     }
   });
-  const [newWorkerAdj, setNewWorkerAdj] = useState({ targetPerson: "", effectiveDate: "", amountDelta: "0", memo: "" });
+  const [newWorkerAdj, setNewWorkerAdj] = useState({ ((currentUser as any)?.name || ""): "", effectiveDate: "", amountDelta: "0", memo: "" });
   const updateWorkerAdjustments = (next: typeof workerAdjustments) => {
     setWorkerAdjustments(next);
     try { localStorage.setItem("ky_nippo_worker_adj_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_worker_adj_v1", next); } catch {}
@@ -4986,7 +4986,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </h2>
                   </div>
                   <span className="text-xs font-bold text-slate-600">
-                    対象名義：{targetPerson || "全員"}
+                    対象名義：{((currentUser as any)?.name || "") || "全員"}
                   </span>
                 </div>
                 <div className="overflow-x-auto">
@@ -5034,7 +5034,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </h2>
                   </div>
                   <span className="text-xs font-bold text-slate-600">
-                    対象名義：{targetPerson || "全員"}
+                    対象名義：{((currentUser as any)?.name || "") || "全員"}
                   </span>
                 </div>
                 <div className="overflow-x-auto">
@@ -5052,7 +5052,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         <tr key={r.id}>
                           <td className="border border-slate-400 px-2 py-1 font-mono">{r.workDate}</td>
                           <td className="border border-slate-400 px-2 py-1 font-bold">{r.siteName || "-"}</td>
-                          <td className="border border-slate-400 px-2 py-1">{r.workerName || targetPerson || "-"}</td>
+                          <td className="border border-slate-400 px-2 py-1">{r.workerName || ((currentUser as any)?.name || "") || "-"}</td>
                           <td className="border border-slate-400 px-2 py-1 text-right font-mono">
                             ¥{Number(r.unitPrice || 0).toLocaleString()}
                           </td>
@@ -5207,15 +5207,15 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   ...records.flatMap((r) => r.workersList.map((w) => w.name)),
                 ].filter(Boolean))
               );
-              const targetPerson = selectedPersonalWorker || currentUser.name;
-              const matchedMember = members.find((m) => m.name === targetPerson);
+              const ((currentUser as any)?.name || "") = selectedPersonalWorker || currentUser.name;
+              const matchedMember = members.find((m) => m.name === ((currentUser as any)?.name || ""));
 
               const periodRecs = records
                 .filter(
                   (r) =>
                     r.workDate >= cycle.startStr &&
                     r.workDate <= cycle.endStr &&
-                    (r.workersList.some((w) => w.name === targetPerson) || r.workerName === targetPerson)
+                    (r.workersList.some((w) => w.name === ((currentUser as any)?.name || "")) || r.workerName === ((currentUser as any)?.name || ""))
                 )
                 .sort((a, b) => a.workDate.localeCompare(b.workDate));
 
@@ -5224,7 +5224,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               let sumDeduct = 0;
 
               const dailyRows = periodRecs.map((r) => {
-                const wEntry = r.workersList.find((w) => w.name === targetPerson);
+                const wEntry = r.workersList.find((w) => w.name === ((currentUser as any)?.name || ""));
                 const otHrs = Number(wEntry?.overtimeHours || 0);
                 const baseWage = matchedMember?.dailyWage || personalDailyWage || 0;
                 const otRate =
@@ -5260,10 +5260,10 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-emerald-300 space-y-3">
                 {/* 本人向け：債務残高の事前報告通知バナー */}
                 {(() => {
-                  const myBal = Number(debtBalances[targetPerson] || 0);
+                  const myBal = Number(debtBalances[((currentUser as any)?.name || "")] || 0);
                   if (myBal <= 0) return null;
                   const myPending = debtRepayReports.find(
-                    (r) => r.personName === targetPerson && r.status === "pending"
+                    (r) => r.personName === ((currentUser as any)?.name || "") && r.status === "pending"
                   );
                   return (
                     <div className="no-print bg-rose-50 border-2 border-rose-400 rounded-lg p-3 space-y-2 text-xs">
@@ -5271,8 +5271,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         【通知】債務残高（¥{myBal.toLocaleString()}）の入金事前報告のお願い
                       </div>
                       {(() => {
-                        const myTenure = getWorkerTenureYears(targetPerson);
-                        const myPlan = debtPlans[targetPerson];
+                        const myTenure = getWorkerTenureYears(((currentUser as any)?.name || ""));
+                        const myPlan = debtPlans[((currentUser as any)?.name || "")];
                         const eligibleInstallment = (myTenure >= debtMinTenureYears && Boolean(myPlan?.trusted)) || Boolean(myPlan?.longTermApproved);
                         return (
                           <div className="space-y-1 text-slate-700">
@@ -5297,7 +5297,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                   checked={Boolean(myPlan?.consentedHalfWeekly)}
                                   onChange={(e) =>
                                     {
-                                      updateDebtPlan(targetPerson, {
+                                      updateDebtPlan(((currentUser as any)?.name || ""), {
                                         consentedHalfWeekly: e.target.checked,
                                         planType: e.target.checked ? "half_weekly" : "lump_sum",
                                       });
@@ -5363,7 +5363,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                               updateDebtRepayReports([
                                 {
                                   id: "dr-" + Date.now(),
-                                  personName: targetPerson,
+                                  personName: ((currentUser as any)?.name || ""),
                                   mode: myDebtReportMode,
                                   amount: amt,
                                   memo: myDebtReportMemo.trim(),
@@ -5409,14 +5409,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </select>
                     <button
                       type="button"
-                      onClick={() => downloadSalary36MonthsCsv(targetPerson, selectedSalaryDownloadMonth)}
+                      onClick={() => downloadSalary36MonthsCsv(((currentUser as any)?.name || ""), selectedSalaryDownloadMonth)}
                       className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-2.5 py-1 rounded"
                     >
                       選択月をダウンロード
                     </button>
                     <button
                       type="button"
-                      onClick={() => downloadSalary36MonthsCsv(targetPerson)}
+                      onClick={() => downloadSalary36MonthsCsv(((currentUser as any)?.name || ""))}
                       className="bg-slate-800 hover:bg-slate-900 text-white font-bold px-2.5 py-1 rounded"
                     >
                       36か月分を一括ダウンロード
@@ -5448,7 +5448,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     <div>
                       <label className="block text-[10px] font-bold text-slate-700 mb-0.5">対象者</label>
                       <select
-                        value={targetPerson}
+                        value={((currentUser as any)?.name || "")}
                         onChange={(e) => setSelectedPersonalWorker(e.target.value)}
                         className="w-full px-2 py-1 border border-slate-300 rounded bg-white text-xs font-bold"
                       >
@@ -6905,8 +6905,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       </h3>
                       <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-5 gap-2">
                         <select
-                          value={newWorkerAdj.targetPerson}
-                          onChange={(e) => setNewWorkerAdj((p) => ({ ...p, targetPerson: e.target.value }))}
+                          value={newWorkerAdj.((currentUser as any)?.name || "")}
+                          onChange={(e) => setNewWorkerAdj((p) => ({ ...p, ((currentUser as any)?.name || ""): e.target.value }))}
                           className="border border-slate-300 rounded px-2 py-1 bg-white"
                         >
                           <option value="">作業員を選択...</option>
@@ -6942,18 +6942,18 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         <button
                           type="button"
                           onClick={() => {
-                            if (!newWorkerAdj.targetPerson || !newWorkerAdj.effectiveDate || !Number(newWorkerAdj.amountDelta)) return;
+                            if (!newWorkerAdj.((currentUser as any)?.name || "") || !newWorkerAdj.effectiveDate || !Number(newWorkerAdj.amountDelta)) return;
                             updateWorkerAdjustments([
                               ...workerAdjustments,
                               {
                                 id: "wa" + Date.now(),
-                                targetPerson: newWorkerAdj.targetPerson,
+                                ((currentUser as any)?.name || ""): newWorkerAdj.((currentUser as any)?.name || ""),
                                 effectiveDate: newWorkerAdj.effectiveDate,
                                 amountDelta: Number(newWorkerAdj.amountDelta),
                                 memo: newWorkerAdj.memo.trim(),
                               },
                             ]);
-                            setNewWorkerAdj({ targetPerson: "", effectiveDate: "", amountDelta: "0", memo: "" });
+                            setNewWorkerAdj({ ((currentUser as any)?.name || ""): "", effectiveDate: "", amountDelta: "0", memo: "" });
                           }}
                           className="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1 rounded"
                         >
@@ -6976,7 +6976,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           ) : (
                             workerAdjustments.map((a) => (
                               <tr key={a.id}>
-                                <td className="border border-slate-300 px-2 py-1.5 font-bold">{a.targetPerson}</td>
+                                <td className="border border-slate-300 px-2 py-1.5 font-bold">{a.((currentUser as any)?.name || "")}</td>
                                 <td className="border border-slate-300 px-2 py-1.5 font-mono">{a.effectiveDate} 〜</td>
                                 <td className={`border border-slate-300 px-2 py-1.5 text-right font-bold ${a.amountDelta >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
                                   {a.amountDelta >= 0 ? `+¥${a.amountDelta.toLocaleString()}` : `-¥${Math.abs(a.amountDelta).toLocaleString()}`}
