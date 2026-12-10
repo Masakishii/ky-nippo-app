@@ -1357,6 +1357,11 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
         prioritizeRegularAllowances: boolean;
         regularAllowanceNote: string;
         settledByRetirement?: boolean;
+        depositBalance?: number;
+        depositPurpose?: "general" | "medical_emergency";
+        longTermApproved?: boolean;
+        graceUntil?: string;
+        graceReason?: string;
       }
     >
   >(() => {
@@ -1379,6 +1384,11 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
       prioritizeRegularAllowances: boolean;
       regularAllowanceNote: string;
       settledByRetirement?: boolean;
+      depositBalance?: number;
+      depositPurpose?: "general" | "medical_emergency";
+      longTermApproved?: boolean;
+      graceUntil?: string;
+      graceReason?: string;
     }>
   ) => {
     setDebtPlans((prev) => {
@@ -4728,7 +4738,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       {(() => {
                         const myTenure = getWorkerTenureYears(targetPerson);
                         const myPlan = debtPlans[targetPerson];
-                        const eligibleInstallment = myTenure >= debtMinTenureYears && Boolean(myPlan?.trusted);
+                        const eligibleInstallment = (myTenure >= debtMinTenureYears && Boolean(myPlan?.trusted)) || Boolean(myPlan?.longTermApproved);
                         return (
                           <div className="space-y-1 text-slate-700">
                             <p>
@@ -4736,7 +4746,13 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                             </p>
                             {eligibleInstallment && (
                               <p className="text-indigo-800 font-bold">
-                                ※ 勤続{myTenure}年（信用対象）のため、分割払い／定額払いも選択可能です。職長・運転手等の定期手当がある場合は、その手当が優先的に返済へ充当されます。
+                                ※ {myPlan?.longTermApproved ? "預け入れ（預り金）実績による長期回収許可対象" : `勤続${myTenure}年（信用対象）`}のため、分割払い／定額払い（長期回収含む）も選択可能です。職長・運転手等の定期手当がある場合は、その手当が優先的に返済へ充当されます。
+                              </p>
+                            )}
+                            {myPlan?.graceUntil && (
+                              <p className="bg-sky-50 border border-sky-300 rounded px-2 py-1 text-sky-900 font-bold">
+                                【返済猶予・期間延長中】延長期限：{myPlan.graceUntil} まで
+                                {myPlan.graceReason ? `（理由：${myPlan.graceReason}）` : ""}
                               </p>
                             )}
                             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -6968,7 +6984,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                           prioritizeRegularAllowances: false,
                                           regularAllowanceNote: "職長・運転手手当を優先充当",
                                         };
-                                        const canInstallment = tenureYrs >= debtMinTenureYears && plan.trusted;
+                                        const canInstallment = (tenureYrs >= debtMinTenureYears && plan.trusted) || Boolean(plan.longTermApproved);
                                         return (
                                           <div className="mt-1.5 pt-1.5 border-t border-slate-200 space-y-1 text-[11px]">
                                             <div className="flex flex-wrap items-center gap-2">
@@ -7052,6 +7068,96 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                                 </label>
                                               </div>
                                             )}
+
+                                            {/* 預け入れ（預り金）連動・長期回収・返済猶予（期間延長） */}
+                                            <div className="bg-emerald-50/60 border border-emerald-200 rounded p-1.5 space-y-1.5">
+                                              <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-bold text-emerald-950">預け入れ残高:</span>
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  value={plan.depositBalance ?? 0}
+                                                  onChange={(e) =>
+                                                    updateDebtPlan(name, { depositBalance: Math.max(0, Number(e.target.value || 0)) })
+                                                  }
+                                                  className="w-24 border border-emerald-300 rounded px-1 py-0.5 text-right bg-white font-mono"
+                                                  placeholder="預り金(円)"
+                                                />
+                                                <select
+                                                  value={plan.depositPurpose || "general"}
+                                                  onChange={(e) =>
+                                                    updateDebtPlan(name, { depositPurpose: e.target.value as "general" | "medical_emergency" })
+                                                  }
+                                                  className="border border-emerald-300 rounded px-1.5 py-0.5 bg-white"
+                                                >
+                                                  <option value="general">用途：通常（相殺可）</option>
+                                                  <option value="medical_emergency">用途：病気・けが・急病治療用（相殺保留）</option>
+                                                </select>
+                                                <label className="inline-flex items-center gap-1 cursor-pointer">
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={Boolean(plan.longTermApproved)}
+                                                    onChange={(e) =>
+                                                      updateDebtPlan(name, { longTermApproved: e.target.checked })
+                                                    }
+                                                  />
+                                                  <span className="font-bold text-emerald-800">長期回収を許可（預り金担保）</span>
+                                                </label>
+                                                {Number(plan.depositBalance || 0) > 0 && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      const dep = Number(plan.depositBalance || 0);
+                                                      const offsetAmt = Math.min(Number(bal), dep);
+                                                      if (offsetAmt <= 0) return;
+                                                      const warn =
+                                                        plan.depositPurpose === "medical_emergency"
+                                                          ? "※この預け入れは『病気・けが・急病治療用』に設定されています。本当に相殺しますか？\n"
+                                                          : "";
+                                                      if (
+                                                        !window.confirm(
+                                                          `${warn}${name} の預け入れ（¥${dep.toLocaleString()}）から ¥${offsetAmt.toLocaleString()} を債務へ相殺しますか？`
+                                                        )
+                                                      ) {
+                                                        return;
+                                                      }
+                                                      updateDebtBalances({ ...debtBalances, [name]: Math.max(0, Number(bal) - offsetAmt) });
+                                                      updateDebtPlan(name, { depositBalance: Math.max(0, dep - offsetAmt) });
+                                                    }}
+                                                    className="bg-teal-700 hover:bg-teal-800 text-white font-bold px-2 py-0.5 rounded"
+                                                  >
+                                                    預け入れから相殺
+                                                  </button>
+                                                )}
+                                              </div>
+
+                                              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-emerald-200/70">
+                                                <span className="font-bold text-sky-900">返済猶予・期間延長:</span>
+                                                <input
+                                                  type="date"
+                                                  value={plan.graceUntil || ""}
+                                                  onChange={(e) => updateDebtPlan(name, { graceUntil: e.target.value })}
+                                                  className="border border-sky-300 rounded px-1.5 py-0.5 bg-white"
+                                                  title="延長期限"
+                                                />
+                                                <input
+                                                  type="text"
+                                                  value={plan.graceReason || ""}
+                                                  onChange={(e) => updateDebtPlan(name, { graceReason: e.target.value })}
+                                                  placeholder="延長理由（例：急病治療のため返済先延ばし）"
+                                                  className="border border-sky-300 rounded px-1.5 py-0.5 bg-white flex-1 min-w-[180px]"
+                                                />
+                                                {plan.graceUntil && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => updateDebtPlan(name, { graceUntil: "", graceReason: "" })}
+                                                    className="text-rose-600 font-bold hover:underline"
+                                                  >
+                                                    延長解除
+                                                  </button>
+                                                )}
+                                              </div>
+                                            </div>
                                           </div>
                                         );
                                       })()}
