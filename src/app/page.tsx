@@ -1330,7 +1330,86 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
       .reduce((sum, r) => sum + Number(r.amountDelta || 0), 0);
   };
 
-  const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
+    const [debtMinTenureYears, setDebtMinTenureYears] = useState<number>(() => {
+    if (typeof window === "undefined") return 1;
+    try {
+      const s = localStorage.getItem("ky_nippo_debt_min_tenure_v1");
+      return s ? Math.max(1, Number(s)) : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const updateDebtMinTenureYears = (yrs: number) => {
+    const v = Math.max(1, Number(yrs || 1));
+    setDebtMinTenureYears(v);
+    try { localStorage.setItem("ky_nippo_debt_min_tenure_v1", String(v)); } catch {}
+  };
+
+  const [debtPlans, setDebtPlans] = useState<
+    Record<
+      string,
+      {
+        consentedHalfWeekly: boolean;
+        trusted: boolean;
+        planType: "half_weekly" | "lump_sum" | "installment" | "fixed";
+        fixedAmount: number;
+        installmentCount: number;
+        prioritizeRegularAllowances: boolean;
+        regularAllowanceNote: string;
+        settledByRetirement?: boolean;
+      }
+    >
+  >(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const s = localStorage.getItem("ky_nippo_debt_plans_v1");
+      return s ? JSON.parse(s) : {};
+    } catch {
+      return {};
+    }
+  });
+  const updateDebtPlan = (
+    name: string,
+    patch: Partial<{
+      consentedHalfWeekly: boolean;
+      trusted: boolean;
+      planType: "half_weekly" | "lump_sum" | "installment" | "fixed";
+      fixedAmount: number;
+      installmentCount: number;
+      prioritizeRegularAllowances: boolean;
+      regularAllowanceNote: string;
+      settledByRetirement?: boolean;
+    }>
+  ) => {
+    setDebtPlans((prev) => {
+      const cur = prev[name] || {
+        consentedHalfWeekly: false,
+        trusted: false,
+        planType: "lump_sum" as const,
+        fixedAmount: 10000,
+        installmentCount: 6,
+        prioritizeRegularAllowances: false,
+        regularAllowanceNote: "職長・運転手手当を優先充当",
+      };
+      const next = { ...prev, [name]: { ...cur, ...patch } };
+      try { localStorage.setItem("ky_nippo_debt_plans_v1", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+
+  const getWorkerTenureYears = (personName: string) => {
+    const hireDate = (workerHireDates || {})[personName];
+    if (!hireDate) return 0;
+    const h = new Date(hireDate + "T00:00:00");
+    const t = new Date();
+    if (isNaN(h.getTime())) return 0;
+    let yrs = t.getFullYear() - h.getFullYear();
+    const mDiff = t.getMonth() - h.getMonth();
+    if (mDiff < 0 || (mDiff === 0 && t.getDate() < h.getDate())) yrs -= 1;
+    return Math.max(0, yrs);
+  };
+
+const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
     try {
       const s = localStorage.getItem("ky_nippo_debt_balances_v1");
@@ -4646,9 +4725,42 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       <div className="font-bold text-rose-900">
                         【通知】債務残高（¥{myBal.toLocaleString()}）の入金事前報告のお願い
                       </div>
-                      <p className="text-slate-700">
-                        週払い／清算日の入金処理（基本は全額入金）のため、事前に管理者へ報告してください。
-                      </p>
+                      {(() => {
+                        const myTenure = getWorkerTenureYears(targetPerson);
+                        const myPlan = debtPlans[targetPerson];
+                        const eligibleInstallment = myTenure >= debtMinTenureYears && Boolean(myPlan?.trusted);
+                        return (
+                          <div className="space-y-1 text-slate-700">
+                            <p>
+                              基本請求は<strong>週払いの半分を回収（本人同意が必要）</strong>となります。同意いただけない場合は<strong>一括請求</strong>となります。また、退職時に未収がある場合は<strong>退職清算金で相殺処理</strong>されます。
+                            </p>
+                            {eligibleInstallment && (
+                              <p className="text-indigo-800 font-bold">
+                                ※ 勤続{myTenure}年（信用対象）のため、分割払い／定額払いも選択可能です。職長・運転手等の定期手当がある場合は、その手当が優先的に返済へ充当されます。
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-3 pt-1">
+                              <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(myPlan?.consentedHalfWeekly)}
+                                  onChange={(e) =>
+                                    updateDebtPlan(targetPerson, {
+                                      consentedHalfWeekly: e.target.checked,
+                                      planType: e.target.checked ? "half_weekly" : "lump_sum",
+                                    })
+                                  }
+                                />
+                                <span className={myPlan?.consentedHalfWeekly ? "text-emerald-800" : "text-rose-700"}>
+                                  {myPlan?.consentedHalfWeekly
+                                    ? "週払いの半分回収に同意済み"
+                                    : "週払いの半分回収に同意する（未同意の場合は一括請求）"}
+                                </span>
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })()}
                       {myPending ? (
                         <div className="bg-white border border-emerald-300 rounded px-2.5 py-1.5 text-emerald-800 font-bold">
                           事前報告済み：{myPending.mode === "full" ? "全額入金（基本）" : `一部入金（¥${Number(myPending.amount).toLocaleString()}）`}
@@ -6745,9 +6857,22 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <div className="space-y-5 text-xs">
                     {/* 債務残高と事前報告の入金処理 */}
                     <div className="space-y-2 border border-rose-200 bg-rose-50/30 rounded-lg p-3">
-                      <h3 className="text-sm font-bold text-rose-950 border-l-4 border-rose-600 pl-2">
-                        債務残高の入金処理（週払い／清算日・事前報告ベース／基本は全額入金）
-                      </h3>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-rose-950 border-l-4 border-rose-600 pl-2">
+                          債務残高の回収・返済条件管理（同意ベース週払い半分／不同意時一括／退職時清算金処理）
+                        </h3>
+                        <div className="flex items-center gap-1.5 text-[11px] bg-white border border-rose-200 rounded px-2 py-1">
+                          <span>分割・定額払いの対象勤続年数:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={debtMinTenureYears}
+                            onChange={(e) => updateDebtMinTenureYears(Number(e.target.value || 1))}
+                            className="w-12 border border-slate-300 rounded px-1 py-0.5 text-right font-bold"
+                          />
+                          <span>年以上（＋信用許可）</span>
+                        </div>
+                      </div>
                       <p className="text-[11px] text-slate-600">
                         ※ 債務残高がある作業員の画面には事前報告の通知が自動表示されます。報告を確認後、全額または一部入金処理を行ってください。
                       </p>
@@ -6832,6 +6957,104 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                       ) : (
                                         <span className="text-slate-400">事前報告待ち（本人画面へ通知中）</span>
                                       )}
+                                      {(() => {
+                                        const tenureYrs = getWorkerTenureYears(name);
+                                        const plan = debtPlans[name] || {
+                                          consentedHalfWeekly: false,
+                                          trusted: false,
+                                          planType: "lump_sum" as const,
+                                          fixedAmount: 10000,
+                                          installmentCount: 6,
+                                          prioritizeRegularAllowances: false,
+                                          regularAllowanceNote: "職長・運転手手当を優先充当",
+                                        };
+                                        const canInstallment = tenureYrs >= debtMinTenureYears && plan.trusted;
+                                        return (
+                                          <div className="mt-1.5 pt-1.5 border-t border-slate-200 space-y-1 text-[11px]">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                              <span className="px-1.5 py-0.5 rounded bg-slate-100 font-bold">
+                                                勤続: {tenureYrs}年
+                                              </span>
+                                              <label className="inline-flex items-center gap-1 cursor-pointer">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={plan.consentedHalfWeekly}
+                                                  onChange={(e) =>
+                                                    updateDebtPlan(name, {
+                                                      consentedHalfWeekly: e.target.checked,
+                                                      planType: e.target.checked ? "half_weekly" : "lump_sum",
+                                                    })
+                                                  }
+                                                />
+                                                <span className={plan.consentedHalfWeekly ? "text-emerald-700 font-bold" : "text-rose-700 font-bold"}>
+                                                  {plan.consentedHalfWeekly ? "同意済（週払い半分回収）" : "不同意（一括請求）"}
+                                                </span>
+                                              </label>
+                                              <label className="inline-flex items-center gap-1 cursor-pointer">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={plan.trusted}
+                                                  onChange={(e) => updateDebtPlan(name, { trusted: e.target.checked })}
+                                                />
+                                                <span className="font-bold text-indigo-800">信用あり（分割/定額可）</span>
+                                              </label>
+                                            </div>
+
+                                            {canInstallment && (
+                                              <div className="flex flex-wrap items-center gap-2 bg-indigo-50/70 border border-indigo-200 rounded p-1.5">
+                                                <select
+                                                  value={plan.planType}
+                                                  onChange={(e) =>
+                                                    updateDebtPlan(name, { planType: e.target.value as any })
+                                                  }
+                                                  className="border border-indigo-300 rounded px-1.5 py-0.5 bg-white font-bold"
+                                                >
+                                                  <option value="half_weekly">週払い半分回収（基本）</option>
+                                                  <option value="installment">分割払い</option>
+                                                  <option value="fixed">定額払い</option>
+                                                  <option value="lump_sum">一括請求</option>
+                                                </select>
+                                                {plan.planType === "fixed" && (
+                                                  <input
+                                                    type="number"
+                                                    min={1000}
+                                                    value={plan.fixedAmount}
+                                                    onChange={(e) =>
+                                                      updateDebtPlan(name, { fixedAmount: Number(e.target.value || 0) })
+                                                    }
+                                                    className="w-24 border border-indigo-300 rounded px-1 py-0.5 text-right bg-white"
+                                                    placeholder="定額(円)"
+                                                  />
+                                                )}
+                                                {plan.planType === "installment" && (
+                                                  <input
+                                                    type="number"
+                                                    min={2}
+                                                    value={plan.installmentCount}
+                                                    onChange={(e) =>
+                                                      updateDebtPlan(name, { installmentCount: Number(e.target.value || 2) })
+                                                    }
+                                                    className="w-16 border border-indigo-300 rounded px-1 py-0.5 text-right bg-white"
+                                                    placeholder="回数"
+                                                  />
+                                                )}
+                                                <label className="inline-flex items-center gap-1 cursor-pointer">
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={plan.prioritizeRegularAllowances}
+                                                    onChange={(e) =>
+                                                      updateDebtPlan(name, { prioritizeRegularAllowances: e.target.checked })
+                                                    }
+                                                  />
+                                                  <span className="font-bold text-amber-800">
+                                                    職長・運転手等の定期手当を優先充当
+                                                  </span>
+                                                </label>
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
                                     </td>
                                     <td className="border border-slate-300 px-2 py-1.5 text-center">
                                       <div className="flex flex-wrap justify-center gap-1.5">
@@ -6871,6 +7094,24 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                           className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-2.5 py-1 rounded"
                                         >
                                           一部入金処理
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (!window.confirm(`${name} の未収債務（¥${Number(bal).toLocaleString()}）を退職清算金で一括相殺処理しますか？`)) return;
+                                            updateDebtBalances({ ...debtBalances, [name]: 0 });
+                                            updateDebtPlan(name, { settledByRetirement: true });
+                                            updateDebtRepayReports(
+                                              debtRepayReports.map((r) =>
+                                                r.personName === name && r.status === "pending"
+                                                  ? { ...r, status: "processed", processedAt: new Date().toISOString().slice(0, 10) }
+                                                  : r
+                                              )
+                                            );
+                                          }}
+                                          className="bg-slate-800 hover:bg-slate-900 text-white font-bold px-2.5 py-1 rounded"
+                                        >
+                                          退職清算金で処理
                                         </button>
                                       </div>
                                     </td>
