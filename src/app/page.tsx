@@ -8140,6 +8140,15 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             {/* 書式⑨：組織・権限・現場（一覧・編集＆印刷対応） */}
             {(reportFormat as string) === "org_admin" && isManagerMode && canAccessAdmin && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-teal-200 space-y-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2 text-xs">
+                  <span className="font-bold text-indigo-950">営業所・拠点マスタは専用管理画面でも編集できます</span>
+                  <a
+                    href="/branches"
+                    className="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1 rounded"
+                  >
+                    営業所管理画面（/branches）を開く →
+                  </a>
+                </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-teal-800 pb-2">
                   <div>
                     <h2 className="text-lg font-bold text-teal-950">組織・権限・現場 管理</h2>

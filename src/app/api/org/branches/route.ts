@@ -61,6 +61,36 @@ export async function POST(req: Request) {
   }
 }
 
+
+export async function PUT(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
+  try {
+    const body = await req.json();
+    const id = String(body.id || "").trim();
+    const name = String(body.name || "").trim();
+    if (!id) {
+      return NextResponse.json({ error: "IDが必要です" }, { status: 400 });
+    }
+    if (!name) {
+      return NextResponse.json({ error: "拠点名を入力してください" }, { status: 400 });
+    }
+    const updated = await (prisma as any).orgBranch.update({
+      where: { id },
+      data: {
+        name,
+        branchType: String(body.branchType || "office"),
+        sortOrder: Math.round(Number(body.sortOrder ?? 10)),
+      },
+    });
+    return NextResponse.json(updated);
+  } catch (err) {
+    console.error("PUT /api/org/branches error:", err);
+    return NextResponse.json({ error: "拠点の更新に失敗しました" }, { status: 500 });
+  }
+}
+
 export async function DELETE(req: Request) {
   const __guard = await requireManager();
   if (__guard.error) return __guard.error;
