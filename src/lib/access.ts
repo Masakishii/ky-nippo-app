@@ -43,10 +43,21 @@ export async function getAccessContext(): Promise<AccessContext | null> {
     if (ownedOrg) {
       isManager = true;
     } else if (((prisma as any).orgMember || (prisma as any).organizationMember)?.findMany) {
-      const memberships = await ((prisma as any).orgMember || (prisma as any).organizationMember).findMany({
+      const allMembers = await ((prisma as any).orgMember || (prisma as any).organizationMember).findMany({
+        select: { role: true, loginId: true, name: true, userId: true },
+      }).catch(() => []);
+      const normName = name.replace(/\s+/g, "");
+      const memberships = Array.isArray(allMembers)
+        ? allMembers.filter((m: any) => {
+            if (m.userId && m.userId === user.id) return true;
+            if (email && String(m.loginId || "").trim().toLowerCase() === email) return true;
+            if (normName && String(m.name || "").replace(/\s+/g, "") === normName) return true;
+            return false;
+          })
+        : await ((prisma as any).orgMember || (prisma as any).organizationMember).findMany({
         where: {
           OR: [
-            ...(email ? [{ email }] : []),
+            ...(email ? [{ loginId: email }] : []),
             ...(name ? [{ name }] : []),
           ],
         },

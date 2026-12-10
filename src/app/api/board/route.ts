@@ -43,15 +43,30 @@ async function resolveBoardAccess() {
     return { role: "admin" as const, userName, email, organizationId: ownedOrg.id };
   }
 
-  // 2. OrgMember のロールを確認
-  const member = await (prisma as any).orgMember.findFirst({
-    where: {
-      OR: [
-        ...(email ? [{ loginId: email }] : []),
-        ...(userName ? [{ name: userName }] : []),
-      ],
-    },
-  });
+    // 1.5 User 自身の role フィールドが管理者の場合
+  const directUserRole = String(user?.role || "").toLowerCase();
+  if (["admin", "master_admin", "sub_admin", "sales", "manager", "owner", "管理者", "代表"].some((k) => directUserRole.includes(k))) {
+    const firstOrg = await (prisma as any).organization.findFirst().catch(() => null);
+    return { role: "admin" as const, userName, email, organizationId: firstOrg?.id || "" };
+  }
+
+  // 2. OrgMember のロールを確認（スペース有無・大文字小文字の揺れを吸収）
+  const normUserName = userName.replace(/\s+/g, "");
+  const allOrgMembers = await (prisma as any).orgMember.findMany().catch(() => []);
+  const matchedMembers = Array.isArray(allOrgMembers)
+    ? allOrgMembers.filter((m: any) => {
+        if (m.userId && m.userId === session.userId) return true;
+        if (email && String(m.loginId || "").trim().toLowerCase() === email) return true;
+        if (normUserName && String(m.name || "").replace(/\s+/g, "") === normUserName) return true;
+        return false;
+      })
+    : [];
+  // 複数ヒット時は管理者系ロールを優先
+  const adminRoleSet = new Set(["master_admin", "sub_admin", "sales", "admin", "manager", "owner"]);
+  const member =
+    matchedMembers.find((m: any) => adminRoleSet.has(String(m.role || "").toLowerCase())) ||
+    matchedMembers[0] ||
+    null;
 
   if (member) {
     const r = String(member.role || "").toLowerCase();
@@ -75,6 +90,11 @@ async function resolveBoardAccess() {
   }
 
   const orgCount = await (prisma as any).organization.count();
+  const memberCount = await (prisma as any).orgMember.count().catch(() => 0);
+  if (memberCount === 0) {
+    const firstOrg = await (prisma as any).organization.findFirst().catch(() => null);
+    return { role: "admin" as const, userName, email, organizationId: firstOrg?.id || "" };
+  }
   if (orgCount === 0) {
     return { role: "admin" as const, userName, email, organizationId: "" };
   }

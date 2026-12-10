@@ -191,7 +191,16 @@ export default function AssignmentBoardPage() {
       }
       if (res.ok) {
         const data = await res.json();
-        if (data.accessRole) setAccessRole(data.accessRole);
+        if (data.accessRole) {
+          setAccessRole(data.accessRole);
+          if (data.accessRole === "admin") {
+            let forcedWorker = false;
+            try {
+              if (localStorage.getItem("ky_nippo_manager_mode") === "0") forcedWorker = true;
+            } catch {}
+            if (!forcedWorker) setIsBoardManager(true);
+          }
+        }
         setLanes(data.lanes || []);
         setCards(data.cards || []);
         setResources(data.resources || []);
