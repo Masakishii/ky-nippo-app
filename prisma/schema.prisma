@@ -249,3 +249,18 @@ model AdminSetting {
   valueJson String
   updatedAt DateTime @updatedAt
 }
+
+model AttendanceStamp {
+  id           String   @id @default(cuid())
+  userId       String
+  workerName   String
+  siteName     String
+  stampType    String   // "check_in" | "check_out"
+  stampedAt    DateTime @default(now())
+  timeHHMM     String
+  latitude     Float?
+  longitude    Float?
+  accuracyM    Float?
+  note         String   @default("")
+  createdAt    DateTime @default(now())
+}

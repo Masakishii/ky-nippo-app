@@ -1,3 +1,4 @@
+import { calculateWorkAndNightHours } from "@/lib/timeCalc";
 "use client";
 import { DEFAULT_BANK_CONFIG, buildZenginText, buildYayoiCsv, buildFreeeCsv, triggerTextDownload, type BankAccountsConfig, type TransferItem, type AccountingJournalEntry } from "@/lib/zenginAndAccounting";
 
@@ -1462,6 +1463,84 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     setBankAccountsCfg(next);
     try { localStorage.setItem("ky_nippo_bank_accounts_v1", JSON.stringify(next)); } catch {}
     syncAdminSettingToDb("ky_nippo_bank_accounts_v1", next);
+  };
+
+  const [shiftStartTime, setShiftStartTime] = useState("08:00");
+  const [shiftEndTime, setShiftEndTime] = useState("17:00");
+  const [shiftBreakMin, setShiftBreakMin] = useState("60");
+  const [calculatedNightHours, setCalculatedNightHours] = useState(0);
+  const [gpsStatusMsg, setGpsStatusMsg] = useState("");
+  const [gpsStamps, setGpsStamps] = useState<Array<any>>([]);
+
+  const fetchGpsStamps = async () => {
+    try {
+      const res = await fetch("/api/attendance", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data?.stamps)) setGpsStamps(data.stamps);
+    } catch {}
+  };
+
+  const handleGpsStamp = (stampType: "check_in" | "check_out") => {
+    setGpsStatusMsg("GPS位置情報を取得中...");
+    const currentSite =
+      (typeof siteName !== "undefined" && siteName) || "現場";
+    const currentWorker =
+      (typeof workerName !== "undefined" && workerName) ||
+      (typeof currentUserName !== "undefined" && currentUserName) ||
+      "作業員";
+
+    const sendStamp = async (lat: number | null, lng: number | null, acc: number | null) => {
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      try {
+        const res = await fetch("/api/attendance", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            stampType,
+            siteName: currentSite,
+            workerName: currentWorker,
+            timeHHMM: hhmm,
+            latitude: lat,
+            longitude: lng,
+            accuracyM: acc,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setGpsStatusMsg("打刻エラー: " + (data.error || res.status));
+          return;
+        }
+        if (stampType === "check_in") {
+          setShiftStartTime(hhmm);
+        } else {
+          setShiftEndTime(hhmm);
+        }
+        setGpsStatusMsg(
+          `${stampType === "check_in" ? "入場" : "退場"}打刻完了（${hhmm}）${
+            lat !== null && lng !== null ? ` / GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}` : " / 位置情報なし"
+          }`
+        );
+        await fetchGpsStamps();
+      } catch {
+        setGpsStatusMsg("通信エラーが発生しました");
+      }
+    };
+
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          void sendStamp(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+        },
+        () => {
+          void sendStamp(null, null, null);
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    } else {
+      void sendStamp(null, null, null);
+    }
   };
 
 const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
