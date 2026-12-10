@@ -6905,8 +6905,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       </h3>
                       <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-5 gap-2">
                         <select
-                          value={newWorkerAdj.((currentUser as any)?.name || "")}
-                          onChange={(e) => setNewWorkerAdj((p) => ({ ...p, ((currentUser as any)?.name || ""): e.target.value }))}
+                          value={newWorkerAdj.targetPerson}
+                          onChange={(e) => setNewWorkerAdj((p) => ({ ...p, targetPerson: e.target.value }))}
                           className="border border-slate-300 rounded px-2 py-1 bg-white"
                         >
                           <option value="">作業員を選択...</option>
@@ -6942,12 +6942,12 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         <button
                           type="button"
                           onClick={() => {
-                            if (!newWorkerAdj.((currentUser as any)?.name || "") || !newWorkerAdj.effectiveDate || !Number(newWorkerAdj.amountDelta)) return;
+                            if (!newWorkerAdj.targetPerson || !newWorkerAdj.effectiveDate || !Number(newWorkerAdj.amountDelta)) return;
                             updateWorkerAdjustments([
                               ...workerAdjustments,
                               {
                                 id: "wa" + Date.now(),
-                                ((currentUser as any)?.name || ""): newWorkerAdj.((currentUser as any)?.name || ""),
+                                targetPerson: newWorkerAdj.targetPerson,
                                 effectiveDate: newWorkerAdj.effectiveDate,
                                 amountDelta: Number(newWorkerAdj.amountDelta),
                                 memo: newWorkerAdj.memo.trim(),
