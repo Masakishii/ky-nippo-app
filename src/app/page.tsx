@@ -421,6 +421,25 @@ export default function KyNippoApp() {
   const [cardBalance, setCardBalance] = useState<number>(24000);
   const [cardWithdrawAmount, setCardWithdrawAmount] = useState<number>(5000);
   const [cardWithdrawMethod, setCardWithdrawMethod] = useState<"現金渡し" | "振込受領" | "そのほか受領">("現金渡し");
+  const [cardTransferFee, setCardTransferFee] = useState<number>(0);
+  const [cardFeeConfirmed, setCardFeeConfirmed] = useState<boolean>(false);
+  const [orgDailyReceipts, setOrgDailyReceipts] = useState<any[]>([]);
+
+  const fetchOrgDailyReceipts = async (orgIdOverride?: string) => {
+    try {
+      const oid = orgIdOverride || (orgInfo as any)?.id || "default";
+      const res = await fetch(`/api/daily-pay?organizationId=${encodeURIComponent(oid)}`);
+      if (res.ok) {
+        setOrgDailyReceipts(await res.json());
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    if ((reportFormat as string) === "daily_card") {
+      fetchOrgDailyReceipts((orgInfo as any)?.id || "default");
+    }
+  }, [reportFormat, orgInfo]);
   const [cardWithdrawNote, setCardWithdrawNote] = useState<string>("");
   const [cardRequests, setCardRequests] = useState<CardWithdrawRequest[]>([]);
 
@@ -572,6 +591,10 @@ export default function KyNippoApp() {
       showToast("カード残高が不足しています");
       return;
     }
+    if (cardWithdrawMethod === "振込受領" && !cardFeeConfirmed) {
+      showToast("振込受領の場合は「振込手数料は本人負担」の確認チェックを入れてください");
+      return;
+    }
     const newReq: CardWithdrawRequest = {
       id: String(Date.now()),
       date: new Date().toISOString().slice(0, 10),
@@ -584,6 +607,26 @@ export default function KyNippoApp() {
     };
     saveCardState(cardBalance - amt, [newReq, ...cardRequests]);
     setCardWithdrawNote("");
+    
+    fetch("/api/daily-pay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        organizationId: (orgInfo as any)?.id || "default",
+        workerName: currentUser?.name || "作業員",
+        date: new Date().toISOString().slice(0, 10),
+        amount: amt,
+        method: cardWithdrawMethod,
+        transferFee: cardWithdrawMethod === "振込受領" ? Number(cardTransferFee || 0) : 0,
+        feeBorneConfirmed: cardWithdrawMethod === "振込受領" ? cardFeeConfirmed : true,
+        memo: cardWithdrawNote.trim() || "カード出金申請",
+        status: "申請中",
+      }),
+    })
+      .then((r) => (r.ok ? fetchOrgDailyReceipts((orgInfo as any)?.id || "default") : null))
+      .catch(() => {});
+    setCardFeeConfirmed(false);
+    setCardTransferFee(0);
     showToast(`¥${amt.toLocaleString()} の出金を申請しました（払い出し一覧へ連動済）`);
   };
 
@@ -5557,7 +5600,113 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     )}
                   </tbody>
                 </table>
-              </div>
+              
+                {/* 同じ組織の日払い受領書 自動集約一覧 */}
+                <div className="pt-3 border-t border-amber-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-amber-950 border-l-4 border-amber-600 pl-2">
+                      組織内 日払い受領書一覧（自動集約）
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => fetchOrgDailyReceipts((orgInfo as any)?.id || "default")}
+                      className="no-print text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-2.5 py-1 rounded"
+                    >
+                      一覧を更新
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    同じ組織のメンバーが申請・受領した日払い明細が自動で一覧化されます（振込時は手数料本人負担の確認済を表示）。
+                  </p>
+                  <table className="w-full text-xs border-collapse border border-slate-300">
+                    <thead>
+                      <tr className="bg-amber-50">
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">日付</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">氏名</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">申請額</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">受取方法</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">手数料(本人)</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">差引受領額</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-center">手数料確認</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-center">状態</th>
+                        <th className="no-print border border-slate-300 px-2 py-1.5 text-center">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(orgDailyReceipts || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="border border-slate-300 px-2 py-4 text-center text-slate-400">
+                            組織内の日払い受領記録はまだありません。
+                          </td>
+                        </tr>
+                      ) : (
+                        (orgDailyReceipts || []).map((r: any) => (
+                          <tr key={r.id}>
+                            <td className="border border-slate-300 px-2 py-1.5">{r.date}</td>
+                            <td className="border border-slate-300 px-2 py-1.5 font-bold">{r.workerName}</td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right">
+                              ¥{Number(r.amount || 0).toLocaleString()}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5">{r.method}</td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right">
+                              {r.method === "振込受領" ? `¥${Number(r.transferFee || 0).toLocaleString()}` : "-"}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right font-bold">
+                              ¥{Number(r.netAmount ?? r.amount ?? 0).toLocaleString()}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-center">
+                              {r.method === "振込受領" ? (
+                                r.feeBorneConfirmed ? (
+                                  <span className="text-emerald-700 font-bold">本人負担確認済</span>
+                                ) : (
+                                  <span className="text-rose-600 font-bold">未確認</span>
+                                )
+                              ) : (
+                                "-"
+                              )}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-center">
+                              <span className="font-bold">{r.status || "申請中"}</span>
+                            </td>
+                            <td className="no-print border border-slate-300 px-2 py-1.5 text-center space-x-1.5">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const nextStatus =
+                                    r.status === "申請中"
+                                      ? r.method === "振込受領"
+                                        ? "振込済"
+                                        : "受領済"
+                                      : "受領済";
+                                  await fetch("/api/daily-pay", {
+                                    method: "PATCH",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ id: r.id, status: nextStatus }),
+                                  });
+                                  fetchOrgDailyReceipts((orgInfo as any)?.id || "default");
+                                }}
+                                className="text-emerald-700 hover:underline font-bold"
+                              >
+                                完了
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await fetch(`/api/daily-pay?id=${encodeURIComponent(r.id)}`, { method: "DELETE" });
+                                  fetchOrgDailyReceipts((orgInfo as any)?.id || "default");
+                                }}
+                                className="text-rose-600 hover:underline font-bold"
+                              >
+                                削除
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+</div>
             )}
 
             {/* 書式⑦：作業検収書（横・編集＆印刷対応） */}
@@ -5767,6 +5916,36 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     <option value="deposit">預り金</option>
                     <option value="debt">債務</option>
                   </select>
+                    {cardWithdrawMethod === "振込受領" && (
+                      <div className="col-span-full bg-amber-50 border border-amber-300 rounded-lg p-2.5 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="font-bold text-amber-950">振込手数料（本人負担）:</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={cardTransferFee}
+                            onChange={(e) => setCardTransferFee(Math.max(0, Number(e.target.value || 0)))}
+                            placeholder="無料枠なら0"
+                            className="border border-amber-300 rounded px-2 py-1 w-28 bg-white text-right"
+                          />
+                          <span className="text-slate-600">円</span>
+                          <span className="text-amber-900 font-bold ml-auto">
+                            差引振込予定額: ¥{Math.max(0, Number(cardWithdrawAmount || 0) - Number(cardTransferFee || 0)).toLocaleString()}
+                          </span>
+                        </div>
+                        <label className="flex items-start gap-2 cursor-pointer text-amber-950 font-bold">
+                          <input
+                            type="checkbox"
+                            checked={cardFeeConfirmed}
+                            onChange={(e) => setCardFeeConfirmed(e.target.checked)}
+                            className="mt-0.5"
+                          />
+                          <span>
+                            振込手数料は本人負担であることを確認しました（振込手数料の無料枠がある金融機関の利用を推奨）
+                          </span>
+                        </label>
+                      </div>
+                    )}
                   <select
                     value={ledgerTxType}
                     onChange={(e) => setLedgerTxType(e.target.value as "in" | "out")}

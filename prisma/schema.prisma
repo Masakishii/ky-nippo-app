@@ -226,3 +226,20 @@ model BoardResource {
   sortOrder    Int      @default(0)
   createdAt    DateTime @default(now())
 }
+
+model DailyPayReceipt {
+  id                String   @id @default(cuid())
+  organizationId    String
+  workerName        String
+  date              String
+  amount            Int
+  method            String   // 現金渡し | 振込受領 | そのほか受領
+  transferFee       Int      @default(0)
+  feeBorneConfirmed Boolean  @default(false)
+  netAmount         Int      @default(0)
+  memo              String   @default("")
+  status            String   @default("申請中") // 申請中 | 受領済 | 振込済
+  createdAt         DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+}
