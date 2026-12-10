@@ -42,8 +42,8 @@ export async function getAccessContext(): Promise<AccessContext | null> {
     });
     if (ownedOrg) {
       isManager = true;
-    } else if ((prisma as any).organizationMember?.findMany) {
-      const memberships = await (prisma as any).organizationMember.findMany({
+    } else if (((prisma as any).orgMember || (prisma as any).organizationMember)?.findMany) {
+      const memberships = await ((prisma as any).orgMember || (prisma as any).organizationMember).findMany({
         where: {
           OR: [
             ...(email ? [{ email }] : []),

@@ -243,3 +243,9 @@ model DailyPayReceipt {
 
   @@index([organizationId, createdAt])
 }
+
+model AdminSetting {
+  key       String   @id
+  valueJson String
+  updatedAt DateTime @updatedAt
+}

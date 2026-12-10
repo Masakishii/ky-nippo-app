@@ -1270,7 +1270,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   });
   const updateRateChangeRules = (next: typeof rateChangeRules) => {
     setRateChangeRules(next);
-    try { localStorage.setItem("ky_nippo_rate_change_rules_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_rate_change_rules_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_rate_change_rules_v1", next); } catch {}
   };
 
   const [adminDashTab, setAdminDashTab] = useState<"baseup" | "statutory" | "dorm" | "general" | "debt_reimburse">("baseup");
@@ -1292,7 +1292,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   const [newTenureRule, setNewTenureRule] = useState({ years: "1", amountDelta: "500", memo: "" });
   const updateTenureRules = (next: typeof tenureRules) => {
     setTenureRules(next);
-    try { localStorage.setItem("ky_nippo_tenure_rules_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_tenure_rules_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_tenure_rules_v1", next); } catch {}
   };
 
   const [workerHireDates, setWorkerHireDates] = useState<Record<string, string>>(() => {
@@ -1307,7 +1307,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   const [newHireEntry, setNewHireEntry] = useState({ name: "", hireDate: "" });
   const updateWorkerHireDates = (next: typeof workerHireDates) => {
     setWorkerHireDates(next);
-    try { localStorage.setItem("ky_nippo_worker_hire_dates_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_worker_hire_dates_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_worker_hire_dates_v1", next); } catch {}
   };
 
   const calcTenureBonus = (personName: string, dateStr: string) => {
@@ -1342,7 +1342,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   const updateDebtMinTenureYears = (yrs: number) => {
     const v = Math.max(1, Number(yrs || 1));
     setDebtMinTenureYears(v);
-    try { localStorage.setItem("ky_nippo_debt_min_tenure_v1", String(v)); } catch {}
+    try { localStorage.setItem("ky_nippo_debt_min_tenure_v1", String(v)); syncAdminSettingToDb("ky_nippo_debt_min_tenure_v1", v); } catch {}
   };
 
   const [debtPlans, setDebtPlans] = useState<
@@ -1402,7 +1402,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
         regularAllowanceNote: "職長・運転手手当を優先充当",
       };
       const next = { ...prev, [name]: { ...cur, ...patch } };
-      try { localStorage.setItem("ky_nippo_debt_plans_v1", JSON.stringify(next)); } catch {}
+      try { localStorage.setItem("ky_nippo_debt_plans_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_debt_plans_v1", next); } catch {}
       return next;
     });
   };
@@ -1419,6 +1419,14 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     return Math.max(0, yrs);
   };
 
+  const syncAdminSettingToDb = (key: string, value: any) => {
+    fetch("/api/admin-settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, value }),
+    }).catch(() => {});
+  };
+
 const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -1431,7 +1439,7 @@ const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
   const [newDebtEntry, setNewDebtEntry] = useState({ name: "", amount: "" });
   const updateDebtBalances = (next: Record<string, number>) => {
     setDebtBalances(next);
-    try { localStorage.setItem("ky_nippo_debt_balances_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_debt_balances_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_debt_balances_v1", next); } catch {}
   };
 
   const [debtRepayReports, setDebtRepayReports] = useState<
@@ -1459,7 +1467,7 @@ const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
   const [myDebtReportMemo, setMyDebtReportMemo] = useState("");
   const updateDebtRepayReports = (next: typeof debtRepayReports) => {
     setDebtRepayReports(next);
-    try { localStorage.setItem("ky_nippo_debt_repay_reports_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_debt_repay_reports_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_debt_repay_reports_v1", next); } catch {}
   };
 
   const [reimburseCash1000Option, setReimburseCash1000Option] = useState<boolean>(() => {
@@ -1472,7 +1480,7 @@ const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
   });
   const updateReimburseCash1000Option = (val: boolean) => {
     setReimburseCash1000Option(val);
-    try { localStorage.setItem("ky_nippo_reimburse_cash1000_v1", val ? "1" : "0"); } catch {}
+    try { localStorage.setItem("ky_nippo_reimburse_cash1000_v1", val ? "1" : "0"); syncAdminSettingToDb("ky_nippo_reimburse_cash1000_v1", val ? "1" : "0"); } catch {}
   };
 
   const [materialReimbursements, setMaterialReimbursements] = useState<
@@ -1512,8 +1520,77 @@ const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
   });
   const updateMaterialReimbursements = (next: typeof materialReimbursements) => {
     setMaterialReimbursements(next);
-    try { localStorage.setItem("ky_nippo_material_reimburse_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_material_reimburse_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_material_reimburse_v1", next); } catch {}
   };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin-settings", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const s = data?.settings || {};
+        if (!active) return;
+
+        if (s.ky_nippo_rate_change_rules_v1) setRateChangeRules(s.ky_nippo_rate_change_rules_v1);
+        if (s.ky_nippo_baseup_rules_v1) setBaseUpRules(s.ky_nippo_baseup_rules_v1);
+        if (s.ky_nippo_worker_adj_v1) setWorkerAdjustments(s.ky_nippo_worker_adj_v1);
+        if (s.ky_nippo_statutory_policy_v1) setStatutoryPolicy((prev) => ({ ...prev, ...s.ky_nippo_statutory_policy_v1 }));
+        if (s.ky_nippo_retired_users_v1) setRetiredUsers(s.ky_nippo_retired_users_v1);
+        if (s.ky_nippo_tenure_rules_v1) setTenureRules(s.ky_nippo_tenure_rules_v1);
+        if (s.ky_nippo_worker_hire_dates_v1) setWorkerHireDates(s.ky_nippo_worker_hire_dates_v1);
+        if (s.ky_nippo_debt_balances_v1) setDebtBalances(s.ky_nippo_debt_balances_v1);
+        if (s.ky_nippo_debt_repay_reports_v1) setDebtRepayReports(s.ky_nippo_debt_repay_reports_v1);
+        if (s.ky_nippo_reimburse_cash1000_v1 !== undefined) {
+          setReimburseCash1000Option(s.ky_nippo_reimburse_cash1000_v1 === "1" || s.ky_nippo_reimburse_cash1000_v1 === true);
+        }
+        if (s.ky_nippo_material_reimburse_v1) setMaterialReimbursements(s.ky_nippo_material_reimburse_v1);
+        if (s.ky_nippo_debt_min_tenure_v1 !== undefined) {
+          setDebtMinTenureYears(Math.max(1, Number(s.ky_nippo_debt_min_tenure_v1 || 1)));
+        }
+        if (s.ky_nippo_debt_plans_v1) setDebtPlans(s.ky_nippo_debt_plans_v1);
+
+        // 管理者の初回アクセス時：DBが空でlocalStorageに既存設定があれば自動でDBへ移行
+        if (data?.isManager && Object.keys(s).length === 0) {
+          const migrateKeys = [
+            "ky_nippo_rate_change_rules_v1",
+            "ky_nippo_baseup_rules_v1",
+            "ky_nippo_worker_adj_v1",
+            "ky_nippo_statutory_policy_v1",
+            "ky_nippo_retired_users_v1",
+            "ky_nippo_tenure_rules_v1",
+            "ky_nippo_worker_hire_dates_v1",
+            "ky_nippo_debt_balances_v1",
+            "ky_nippo_debt_repay_reports_v1",
+            "ky_nippo_reimburse_cash1000_v1",
+            "ky_nippo_material_reimburse_v1",
+            "ky_nippo_debt_min_tenure_v1",
+            "ky_nippo_debt_plans_v1",
+          ];
+          const entries: Record<string, any> = {};
+          for (const k of migrateKeys) {
+            try {
+              const raw = localStorage.getItem(k);
+              if (raw !== null) {
+                try { entries[k] = JSON.parse(raw); } catch { entries[k] = raw; }
+              }
+            } catch {}
+          }
+          if (Object.keys(entries).length > 0) {
+            fetch("/api/admin-settings", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ entries }),
+            }).catch(() => {});
+          }
+        }
+      } catch {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
 const [baseUpRules, setBaseUpRules] = useState<
     Array<{ id: string; effectiveDate: string; amountDelta: number; memo: string }>
@@ -1529,7 +1606,7 @@ const [baseUpRules, setBaseUpRules] = useState<
   const [newBaseUp, setNewBaseUp] = useState({ effectiveDate: "", amountDelta: "500", memo: "" });
   const updateBaseUpRules = (next: typeof baseUpRules) => {
     setBaseUpRules(next);
-    try { localStorage.setItem("ky_nippo_baseup_rules_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_baseup_rules_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_baseup_rules_v1", next); } catch {}
   };
 
   const [workerAdjustments, setWorkerAdjustments] = useState<
@@ -1546,7 +1623,7 @@ const [baseUpRules, setBaseUpRules] = useState<
   const [newWorkerAdj, setNewWorkerAdj] = useState({ targetPerson: "", effectiveDate: "", amountDelta: "0", memo: "" });
   const updateWorkerAdjustments = (next: typeof workerAdjustments) => {
     setWorkerAdjustments(next);
-    try { localStorage.setItem("ky_nippo_worker_adj_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_worker_adj_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_worker_adj_v1", next); } catch {}
   };
 
   const [statutoryPolicy, setStatutoryPolicy] = useState<{
@@ -1582,7 +1659,7 @@ const [baseUpRules, setBaseUpRules] = useState<
   const [newSpecialSkillPeriod, setNewSpecialSkillPeriod] = useState({ name: "", startDate: "", endDate: "" });
   const updateStatutoryPolicy = (next: typeof statutoryPolicy) => {
     setStatutoryPolicy(next);
-    try { localStorage.setItem("ky_nippo_statutory_policy_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_statutory_policy_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_statutory_policy_v1", next); } catch {}
   };
 
   const [retiredUsers, setRetiredUsers] = useState<
@@ -1599,7 +1676,7 @@ const [baseUpRules, setBaseUpRules] = useState<
   const [newRetireEntry, setNewRetireEntry] = useState({ name: "", retiredDate: "" });
   const updateRetiredUsers = (next: typeof retiredUsers) => {
     setRetiredUsers(next);
-    try { localStorage.setItem("ky_nippo_retired_users_v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("ky_nippo_retired_users_v1", JSON.stringify(next)); syncAdminSettingToDb("ky_nippo_retired_users_v1", next); } catch {}
   };
 
 const [dormPolicy, setDormPolicy] = useState<any>(() => {
@@ -4761,10 +4838,20 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                   type="checkbox"
                                   checked={Boolean(myPlan?.consentedHalfWeekly)}
                                   onChange={(e) =>
-                                    updateDebtPlan(targetPerson, {
-                                      consentedHalfWeekly: e.target.checked,
-                                      planType: e.target.checked ? "half_weekly" : "lump_sum",
-                                    })
+                                    {
+                                      updateDebtPlan(targetPerson, {
+                                        consentedHalfWeekly: e.target.checked,
+                                        planType: e.target.checked ? "half_weekly" : "lump_sum",
+                                      });
+                                      fetch("/api/admin-settings", {
+                                        method: "PATCH",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          action: "consent_debt_half_weekly",
+                                          consentedHalfWeekly: e.target.checked,
+                                        }),
+                                      }).catch(() => {});
+                                    }
                                   }
                                 />
                                 <span className={myPlan?.consentedHalfWeekly ? "text-emerald-800" : "text-rose-700"}>
@@ -4827,6 +4914,16 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                 },
                                 ...debtRepayReports,
                               ]);
+                              fetch("/api/admin-settings", {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "report_debt_repay",
+                                  mode: myDebtReportMode,
+                                  amount: amt,
+                                  memo: myDebtReportMemo.trim(),
+                                }),
+                              }).catch(() => {});
                               setMyDebtPartialAmt("");
                               setMyDebtReportMemo("");
                             }}
