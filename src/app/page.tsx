@@ -5207,7 +5207,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   ...records.flatMap((r) => r.workersList.map((w) => w.name)),
                 ].filter(Boolean))
               );
-              const ((currentUser as any)?.name || "") = selectedPersonalWorker || currentUser.name;
+              const targetPerson = selectedPersonalWorker || currentUser.name;
               const matchedMember = members.find((m) => m.name === ((currentUser as any)?.name || ""));
 
               const periodRecs = records
