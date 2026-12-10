@@ -1581,7 +1581,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     setCsvImportStatus("インポート中...");
     try {
       const orgId =
-        (typeof activeOrgId !== "undefined" && activeOrgId) ||
+        (typeof (currentUser as any)?.organizationId !== "undefined" && (currentUser as any)?.organizationId) ||
         (typeof currentUser !== "undefined" && (currentUser as any)?.organizationId) ||
         "default";
       const res = await fetch("/api/org/import", {
