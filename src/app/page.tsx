@@ -1487,7 +1487,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
       (typeof siteName !== "undefined" && siteName) || "現場";
     const currentWorker =
       (typeof workerName !== "undefined" && workerName) ||
-      (typeof currentUserName !== "undefined" && currentUserName) ||
+      (typeof (currentUser as any)?.name !== "undefined" && (currentUser as any)?.name) ||
       "作業員";
 
     const sendStamp = async (lat: number | null, lng: number | null, acc: number | null) => {
