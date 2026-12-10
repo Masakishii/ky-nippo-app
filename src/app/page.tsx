@@ -1244,7 +1244,119 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   const [inspMockRows, setInspMockRows] = useState<any[]>([
     { id: "r1", date: "1日", work: "現場作業一式", workers: 3, unitPrice: 18000, memo: "" },
   ]);
-    const [dormPolicy, setDormPolicy] = useState<any>(() => {
+      const [rateChangeRules, setRateChangeRules] = useState<
+    Array<{
+      id: string;
+      targetPerson: string;
+      effectiveDate: string;
+      dailyWage: number | null;
+      lodgingFeePerDay: number | null;
+      overtimeUnitPrice: number | null;
+      memo: string;
+    }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem("ky_nippo_rate_change_rules_v1");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const updateRateChangeRules = (next: typeof rateChangeRules) => {
+    setRateChangeRules(next);
+    try { localStorage.setItem("ky_nippo_rate_change_rules_v1", JSON.stringify(next)); } catch {}
+  };
+
+  const [adminDashTab, setAdminDashTab] = useState<"baseup" | "statutory" | "dorm" | "general">("baseup");
+  const [baseUpRules, setBaseUpRules] = useState<
+    Array<{ id: string; effectiveDate: string; amountDelta: number; memo: string }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const s = localStorage.getItem("ky_nippo_baseup_rules_v1");
+      return s ? JSON.parse(s) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newBaseUp, setNewBaseUp] = useState({ effectiveDate: "", amountDelta: "500", memo: "" });
+  const updateBaseUpRules = (next: typeof baseUpRules) => {
+    setBaseUpRules(next);
+    try { localStorage.setItem("ky_nippo_baseup_rules_v1", JSON.stringify(next)); } catch {}
+  };
+
+  const [workerAdjustments, setWorkerAdjustments] = useState<
+    Array<{ id: string; targetPerson: string; effectiveDate: string; amountDelta: number; memo: string }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const s = localStorage.getItem("ky_nippo_worker_adj_v1");
+      return s ? JSON.parse(s) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newWorkerAdj, setNewWorkerAdj] = useState({ targetPerson: "", effectiveDate: "", amountDelta: "0", memo: "" });
+  const updateWorkerAdjustments = (next: typeof workerAdjustments) => {
+    setWorkerAdjustments(next);
+    try { localStorage.setItem("ky_nippo_worker_adj_v1", JSON.stringify(next)); } catch {}
+  };
+
+  const [statutoryPolicy, setStatutoryPolicy] = useState<{
+    nightCustomUnitPrice: number | null;
+    sundayHolidaySkillBonusEnabled: boolean;
+    sundayHolidaySkillPoints: number;
+    specialSkillPeriods: Array<{ id: string; name: string; startDate: string; endDate: string }>;
+    customHolidays: string[];
+  }>(() => {
+    const def = {
+      nightCustomUnitPrice: null,
+      sundayHolidaySkillBonusEnabled: true,
+      sundayHolidaySkillPoints: 1,
+      specialSkillPeriods: [
+        { id: "sp-gw", name: "GW特定期間", startDate: "2026-05-01", endDate: "2026-05-06" },
+        { id: "sp-obon", name: "お盆特定期間", startDate: "2026-08-13", endDate: "2026-08-16" },
+      ],
+      customHolidays: [
+        "2026-01-01","2026-01-12","2026-02-11","2026-02-23","2026-03-20",
+        "2026-04-29","2026-05-03","2026-05-04","2026-05-05","2026-05-06",
+        "2026-07-20","2026-08-11","2026-09-21","2026-09-22","2026-09-23",
+        "2026-10-12","2026-11-03","2026-11-23",
+      ],
+    };
+    if (typeof window === "undefined") return def;
+    try {
+      const s = localStorage.getItem("ky_nippo_statutory_policy_v1");
+      return s ? { ...def, ...JSON.parse(s) } : def;
+    } catch {
+      return def;
+    }
+  });
+  const [newSpecialSkillPeriod, setNewSpecialSkillPeriod] = useState({ name: "", startDate: "", endDate: "" });
+  const updateStatutoryPolicy = (next: typeof statutoryPolicy) => {
+    setStatutoryPolicy(next);
+    try { localStorage.setItem("ky_nippo_statutory_policy_v1", JSON.stringify(next)); } catch {}
+  };
+
+  const [retiredUsers, setRetiredUsers] = useState<
+    Record<string, { retiredDate: string; exportedOnce?: boolean }>
+  >(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const s = localStorage.getItem("ky_nippo_retired_users_v1");
+      return s ? JSON.parse(s) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [newRetireEntry, setNewRetireEntry] = useState({ name: "", retiredDate: "" });
+  const updateRetiredUsers = (next: typeof retiredUsers) => {
+    setRetiredUsers(next);
+    try { localStorage.setItem("ky_nippo_retired_users_v1", JSON.stringify(next)); } catch {}
+  };
+
+const [dormPolicy, setDormPolicy] = useState<any>(() => {
     const def = {
       chargeNonWorkDays: true,
       specialHolidays: [
