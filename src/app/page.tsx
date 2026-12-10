@@ -1269,7 +1269,63 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   };
 
   const [adminDashTab, setAdminDashTab] = useState<"baseup" | "statutory" | "dorm" | "general">("baseup");
-  const [baseUpRules, setBaseUpRules] = useState<
+    const [tenureRules, setTenureRules] = useState<
+    Array<{ id: string; years: number; amountDelta: number; memo: string }>
+  >(() => {
+    const def = [
+      { id: "tn-1", years: 1, amountDelta: 500, memo: "勤続1年昇給" },
+      { id: "tn-3", years: 3, amountDelta: 500, memo: "勤続3年昇給" },
+    ];
+    if (typeof window === "undefined") return def;
+    try {
+      const s = localStorage.getItem("ky_nippo_tenure_rules_v1");
+      return s ? JSON.parse(s) : def;
+    } catch {
+      return def;
+    }
+  });
+  const [newTenureRule, setNewTenureRule] = useState({ years: "1", amountDelta: "500", memo: "" });
+  const updateTenureRules = (next: typeof tenureRules) => {
+    setTenureRules(next);
+    try { localStorage.setItem("ky_nippo_tenure_rules_v1", JSON.stringify(next)); } catch {}
+  };
+
+  const [workerHireDates, setWorkerHireDates] = useState<Record<string, string>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const s = localStorage.getItem("ky_nippo_worker_hire_dates_v1");
+      return s ? JSON.parse(s) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [newHireEntry, setNewHireEntry] = useState({ name: "", hireDate: "" });
+  const updateWorkerHireDates = (next: typeof workerHireDates) => {
+    setWorkerHireDates(next);
+    try { localStorage.setItem("ky_nippo_worker_hire_dates_v1", JSON.stringify(next)); } catch {}
+  };
+
+  const calcTenureBonus = (personName: string, dateStr: string) => {
+    if (!personName || !dateStr || !Array.isArray(tenureRules) || tenureRules.length === 0) return 0;
+    const hireDate = workerHireDates[personName];
+    if (!hireDate) return 0;
+    const ds = String(dateStr).slice(0, 10);
+    if (ds < hireDate) return 0;
+    const h = new Date(hireDate + "T00:00:00");
+    const t = new Date(ds + "T00:00:00");
+    if (isNaN(h.getTime()) || isNaN(t.getTime())) return 0;
+    let completedYears = t.getFullYear() - h.getFullYear();
+    const mDiff = t.getMonth() - h.getMonth();
+    if (mDiff < 0 || (mDiff === 0 && t.getDate() < h.getDate())) {
+      completedYears -= 1;
+    }
+    if (completedYears <= 0) return 0;
+    return tenureRules
+      .filter((r) => Number(r.years) > 0 && completedYears >= Number(r.years))
+      .reduce((sum, r) => sum + Number(r.amountDelta || 0), 0);
+  };
+
+const [baseUpRules, setBaseUpRules] = useState<
     Array<{ id: string; effectiveDate: string; amountDelta: number; memo: string }>
   >(() => {
     if (typeof window === "undefined") return [];
@@ -5913,6 +5969,169 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           )}
                         </tbody>
                       </table>
+                    </div>
+
+                    <div className="space-y-3 pt-3 border-t border-slate-200">
+                      <h3 className="text-sm font-bold text-slate-800 border-l-4 border-emerald-600 pl-2">
+                        勤続年数による日給自動昇給（複数段階・累積加算）
+                      </h3>
+                      <p className="text-[11px] text-slate-600">
+                        ※ 下で登録した入社日から指定年数に到達した日以降、日給へ自動で加算されます（例：1年で+500円、3年でさらに+500円＝計+1,000円）。
+                      </p>
+
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          value={newTenureRule.years}
+                          onChange={(e) => setNewTenureRule((p) => ({ ...p, years: e.target.value }))}
+                          placeholder="勤続年数（例: 1, 3, 5）"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white text-right"
+                        />
+                        <input
+                          type="number"
+                          value={newTenureRule.amountDelta}
+                          onChange={(e) => setNewTenureRule((p) => ({ ...p, amountDelta: e.target.value }))}
+                          placeholder="増額(円/日)"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white text-right"
+                        />
+                        <input
+                          type="text"
+                          value={newTenureRule.memo}
+                          onChange={(e) => setNewTenureRule((p) => ({ ...p, memo: e.target.value }))}
+                          placeholder="備考（例: 勤続3年昇給）"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const yrs = Number(newTenureRule.years || 0);
+                            const amt = Number(newTenureRule.amountDelta || 0);
+                            if (yrs <= 0 || !amt) return;
+                            updateTenureRules([
+                              ...tenureRules,
+                              { id: "tn" + Date.now(), years: yrs, amountDelta: amt, memo: newTenureRule.memo.trim() },
+                            ]);
+                            setNewTenureRule({ years: String(yrs + 1), amountDelta: "500", memo: "" });
+                          }}
+                          className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3 py-1 rounded"
+                        >
+                          勤続昇給を追加
+                        </button>
+                      </div>
+
+                      <table className="w-full border-collapse border border-slate-300">
+                        <thead>
+                          <tr className="bg-slate-100">
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">到達年数</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-right">日給加算額</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">備考</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-center w-16">削除</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {tenureRules.length === 0 ? (
+                            <tr><td colSpan={4} className="border border-slate-300 px-2 py-2 text-center text-slate-400">未登録</td></tr>
+                          ) : (
+                            [...tenureRules]
+                              .sort((a, b) => a.years - b.years)
+                              .map((r) => (
+                                <tr key={r.id}>
+                                  <td className="border border-slate-300 px-2 py-1.5 font-bold">満 {r.years} 年〜</td>
+                                  <td className="border border-slate-300 px-2 py-1.5 text-right font-bold text-emerald-700">
+                                    +¥{r.amountDelta.toLocaleString()} / 日
+                                  </td>
+                                  <td className="border border-slate-300 px-2 py-1.5">{r.memo || "-"}</td>
+                                  <td className="border border-slate-300 px-2 py-1.5 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => updateTenureRules(tenureRules.filter((x) => x.id !== r.id))}
+                                      className="text-rose-600 font-bold"
+                                    >
+                                      削除
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))
+                          )}
+                        </tbody>
+                      </table>
+
+                      <div className="bg-emerald-50/50 border border-emerald-200 rounded-lg p-3 space-y-2">
+                        <div className="font-bold text-emerald-950">作業員ごとの入社日（勤続起算日）</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <select
+                            value={newHireEntry.name}
+                            onChange={(e) => setNewHireEntry((p) => ({ ...p, name: e.target.value }))}
+                            className="border border-slate-300 rounded px-2 py-1 bg-white"
+                          >
+                            <option value="">作業員を選択...</option>
+                            {Array.from(
+                              new Set([
+                                ...(members || []).map((m: any) => m.name),
+                                ...(orgMembers || []).map((m: any) => m.name),
+                              ].filter(Boolean))
+                            ).map((name: any) => (
+                              <option key={name} value={name}>{name}</option>
+                            ))}
+                          </select>
+                          <input
+                            type="date"
+                            value={newHireEntry.hireDate}
+                            onChange={(e) => setNewHireEntry((p) => ({ ...p, hireDate: e.target.value }))}
+                            className="border border-slate-300 rounded px-2 py-1 bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!newHireEntry.name || !newHireEntry.hireDate) return;
+                              updateWorkerHireDates({ ...workerHireDates, [newHireEntry.name]: newHireEntry.hireDate });
+                              setNewHireEntry({ name: "", hireDate: "" });
+                            }}
+                            className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3 py-1 rounded"
+                          >
+                            入社日を登録
+                          </button>
+                        </div>
+                        <table className="w-full border-collapse border border-slate-300 bg-white">
+                          <thead>
+                            <tr className="bg-slate-100">
+                              <th className="border border-slate-300 px-2 py-1 text-left">作業員</th>
+                              <th className="border border-slate-300 px-2 py-1 text-left">入社日</th>
+                              <th className="border border-slate-300 px-2 py-1 text-right">現在の勤続加算</th>
+                              <th className="border border-slate-300 px-2 py-1 text-center w-16">削除</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {Object.keys(workerHireDates).length === 0 ? (
+                              <tr><td colSpan={4} className="border border-slate-300 px-2 py-2 text-center text-slate-400">入社日未登録</td></tr>
+                            ) : (
+                              Object.entries(workerHireDates).map(([name, hDate]) => (
+                                <tr key={name}>
+                                  <td className="border border-slate-300 px-2 py-1 font-bold">{name}</td>
+                                  <td className="border border-slate-300 px-2 py-1 font-mono">{hDate}</td>
+                                  <td className="border border-slate-300 px-2 py-1 text-right font-bold text-emerald-700">
+                                    +¥{calcTenureBonus(name, new Date().toISOString().slice(0, 10)).toLocaleString()} / 日
+                                  </td>
+                                  <td className="border border-slate-300 px-2 py-1 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const next = { ...workerHireDates };
+                                        delete next[name];
+                                        updateWorkerHireDates(next);
+                                      }}
+                                      className="text-rose-600 font-bold"
+                                    >
+                                      削除
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   </div>
                 )}
