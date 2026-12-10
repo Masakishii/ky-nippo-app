@@ -3136,7 +3136,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
         </div>
       )}
 
-      <main className="max-w-xl mx-auto p-3 sm:p-4">
+      <main className={`${activeTab === "report" ? "max-w-[1680px]" : "max-w-3xl"} mx-auto p-3 sm:p-5 transition-all`}>
         {editingRecordId && (
           <div className="no-print mb-3 bg-amber-50 border-2 border-amber-400 rounded-xl p-2.5 flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-amber-900">

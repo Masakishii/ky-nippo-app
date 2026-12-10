@@ -107,7 +107,8 @@ export default function CustomReportStudio({
   // 画面構成：左右2ペイン・スプリットモード & アーカイブ検索ビュー切替
   const [workspaceView, setWorkspaceView] = useState<"designer" | "archives">("designer");
   const [splitPaneMode, setSplitPaneMode] = useState<boolean>(true);
-  const [previewZoom, setPreviewZoom] = useState<number>(85);
+  const [previewZoom, setPreviewZoom] = useState<number>(100);
+  const [fullScreenStudio, setFullScreenStudio] = useState<boolean>(false);
   const [activeControlTab, setActiveControlTab] = useState<
     "columns" | "design" | "grouping" | "adjust" | "publish_export"
   >("columns");
@@ -1058,7 +1059,7 @@ export default function CustomReportStudio({
   const totalSheetPages = paginatedPages.length + (includeCoverSheet ? 1 : 0);
 
   return (
-    <div className="space-y-4">
+    <div className={fullScreenStudio ? "fixed inset-0 z-50 bg-slate-100 overflow-y-auto p-4 sm:p-6 space-y-4" : "space-y-4"}>
       {/* 商用印刷用 @page スタイル（ブラウザ余白ズレ・URL印字抑制・A4向き固定） */}
       <style>{`
         @media print {
@@ -1119,6 +1120,17 @@ export default function CustomReportStudio({
                 />
                 <span>左右2ペイン表示</span>
               </label>
+              <button
+                type="button"
+                onClick={() => setFullScreenStudio((v) => !v)}
+                className={`px-2.5 py-1.5 rounded font-bold border ${
+                  fullScreenStudio
+                    ? "bg-amber-400 text-slate-950 border-amber-300"
+                    : "bg-slate-800 text-slate-100 border-slate-600 hover:bg-slate-700"
+                }`}
+              >
+                {fullScreenStudio ? "✕ 全画面を閉じる" : "⛶ 全画面モード"}
+              </button>
               <div className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded">
                 <span>倍率:</span>
                 <select
@@ -1130,6 +1142,7 @@ export default function CustomReportStudio({
                   <option value={75}>75%</option>
                   <option value={85}>85%</option>
                   <option value={100}>100%</option>
+                  <option value={115}>115%</option>
                 </select>
               </div>
               <button
@@ -1331,14 +1344,14 @@ export default function CustomReportStudio({
         <div
           className={
             splitPaneMode
-              ? "grid grid-cols-1 xl:grid-cols-12 gap-4 items-start"
+              ? "grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
               : "space-y-4"
           }
         >
           {/* 左ペイン：コントロールパネル（印刷時非表示） */}
           <div
             className={`print:hidden bg-slate-900 text-white rounded-xl p-4 shadow-md border border-slate-700 space-y-3 ${
-              splitPaneMode ? "xl:col-span-5 xl:sticky xl:top-3 max-h-[88vh] overflow-y-auto" : ""
+              splitPaneMode ? "lg:col-span-4 lg:sticky lg:top-3 max-h-[88vh] overflow-y-auto" : ""
             }`}
           >
             {/* 高速プリセット＆取引先連動バー */}
@@ -1967,7 +1980,7 @@ export default function CustomReportStudio({
           </div>
 
           {/* 右ペイン：A4実寸比率マルチページ・プレビュー（鏡＋自動改ページ内訳書） */}
-          <div className={splitPaneMode ? "xl:col-span-7 overflow-x-auto" : ""}>
+          <div className={splitPaneMode ? "lg:col-span-8 overflow-x-auto" : ""}>
             <div
               className="studio-preview-zoom-wrapper space-y-6 origin-top-left transition-transform"
               style={
