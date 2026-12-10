@@ -1244,7 +1244,38 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   const [inspMockRows, setInspMockRows] = useState<any[]>([
     { id: "r1", date: "1日", work: "現場作業一式", workers: 3, unitPrice: 18000, memo: "" },
   ]);
-  const [reportFormat, setReportFormat] = useState<
+    const [dormPolicy, setDormPolicy] = useState<any>(() => {
+    const def = {
+      chargeNonWorkDays: true,
+      specialHolidays: [
+        { id: "gw", name: "GW特別連休", startDate: "2026-05-03", endDate: "2026-05-06", lodgingDiscountPerDay: 500, dailyWageBonus: 0 },
+        { id: "obon", name: "お盆特別連休", startDate: "2026-08-13", endDate: "2026-08-16", lodgingDiscountPerDay: 500, dailyWageBonus: 0 },
+        { id: "newyear", name: "年末年始連休", startDate: "2026-12-30", endDate: "2027-01-03", lodgingDiscountPerDay: 1000, dailyWageBonus: 2000 },
+      ],
+    };
+    if (typeof window === "undefined") return def;
+    try {
+      const saved = localStorage.getItem("ky_nippo_dorm_policy_v1");
+      return saved ? JSON.parse(saved) : def;
+    } catch {
+      return def;
+    }
+  });
+  const [newHolidayRule, setNewHolidayRule] = useState<any>({
+    name: "",
+    startDate: "",
+    endDate: "",
+    lodgingDiscountPerDay: 500,
+    dailyWageBonus: 0,
+  });
+  const updateDormPolicy = (next: any) => {
+    setDormPolicy(next);
+    try {
+      localStorage.setItem("ky_nippo_dorm_policy_v1", JSON.stringify(next));
+    } catch {}
+  };
+
+const [reportFormat, setReportFormat] = useState<
     "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "inspection_landscape" | "custom_report" | "ky_single" | "team" | "monthly"
   >("slip");
 
@@ -4388,6 +4419,45 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 };
               });
 
+              // 現場に出ない日の寮費徴収＆特別連休オプション（寮費減額／日当増加）
+              let dormNonWorkDays = 0;
+              let dormNonWorkLodging = 0;
+              let dormHolidayDiscountTotal = 0;
+              let dormHolidayWageBonusTotal = 0;
+              const feePerDay = Number(lodgingFeePerDay || 0);
+              const workedDateSet = new Set(periodRecs.map((r: any) => String(r.workDate || "").slice(0, 10)));
+              const holidays: any[] = Array.isArray(dormPolicy?.specialHolidays) ? dormPolicy.specialHolidays : [];
+
+              // 対象年月の判定（reportMonth が YYYY-MM または 月番号のどちらでも対応）
+              const rmStr = String(reportMonth || "");
+              let targetYear = new Date().getFullYear();
+              let targetMonthNum = new Date().getMonth() + 1;
+              if (/^\d{4}-\d{2}/.test(rmStr)) {
+                targetYear = Number(rmStr.slice(0, 4));
+                targetMonthNum = Number(rmStr.slice(5, 7));
+              } else if (Number(rmStr) >= 1 && Number(rmStr) <= 12) {
+                targetMonthNum = Number(rmStr);
+              }
+              const daysInMonth = new Date(targetYear, targetMonthNum, 0).getDate();
+
+              for (let d = 1; d <= daysInMonth; d++) {
+                const ds = `${targetYear}-${String(targetMonthNum).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+                const matchedHoliday = holidays.find((h: any) => h.startDate && h.endDate && ds >= h.startDate && ds <= h.endDate);
+                if (workedDateSet.has(ds)) {
+                  if (matchedHoliday && Number(matchedHoliday.dailyWageBonus || 0) > 0) {
+                    dormHolidayWageBonusTotal += Number(matchedHoliday.dailyWageBonus || 0);
+                  }
+                } else if (dormPolicy?.chargeNonWorkDays && feePerDay > 0) {
+                  dormNonWorkDays += 1;
+                  const disc = matchedHoliday ? Math.min(feePerDay, Math.max(0, Number(matchedHoliday.lodgingDiscountPerDay || 0))) : 0;
+                  dormHolidayDiscountTotal += disc;
+                  dormNonWorkLodging += Math.max(0, feePerDay - disc);
+                }
+              }
+
+              totalOtherAllow += dormHolidayWageBonusTotal;
+              totalLodging += dormNonWorkLodging;
+
               const gross支給計 = totalBasic + totalSkill + totalDriver + totalOvertime + totalOtherAllow;
               const gross控除計 = totalLodging + totalWeeklyPaid;
               const closingBalance = gross支給計 - gross控除計;
@@ -4445,7 +4515,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </div>
                     <div>
                       <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
-                        宿泊費(寮費/日額)
+                        宿泊費(寮費/日額){dormPolicy?.chargeNonWorkDays ? `（全日徴収: 休${dormNonWorkDays}日分含 / 連休減額-¥${dormHolidayDiscountTotal.toLocaleString()} / 連休日当増+¥${dormHolidayWageBonusTotal.toLocaleString()}）` : ""}
                       </label>
                       <input
                         type="number"
@@ -6349,7 +6419,144 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </tbody>
                   </table>
                 </div>
-              </div>
+              
+                {/* 5. 寮費徴収・特別連休オプション設定（年に複数登録可） */}
+                <div className="space-y-2 pt-3 border-t border-teal-200">
+                  <h3 className="text-sm font-bold text-slate-800 border-l-4 border-teal-600 pl-2">
+                    5. 寮費徴収・特別連休オプション設定（支払明細へ自動連動）
+                  </h3>
+                  <div className="bg-teal-50/60 border border-teal-200 rounded-lg p-3 space-y-2 text-xs">
+                    <label className="inline-flex items-center gap-2 font-bold text-teal-950 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(dormPolicy?.chargeNonWorkDays)}
+                        onChange={(e) =>
+                          updateDormPolicy({ ...dormPolicy, chargeNonWorkDays: e.target.checked })
+                        }
+                      />
+                      <span>現場に出ない日も寮費を徴収する（全日徴収）</span>
+                    </label>
+                    <p className="text-[11px] text-slate-600">
+                      ※ 下記に法人指定の特別連休を登録すると、連休中に現場を休んだ日の寮費を減額、または連休中に出勤した日の日当を増額できます（年に複数登録可能）。
+                    </p>
+                  </div>
+
+                  <div className="no-print bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
+                    <input
+                      type="text"
+                      value={newHolidayRule.name}
+                      onChange={(e) => setNewHolidayRule((p: any) => ({ ...p, name: e.target.value }))}
+                      placeholder="連休名（例: GW・お盆）"
+                      className="border border-slate-300 rounded px-2 py-1 bg-white"
+                    />
+                    <input
+                      type="date"
+                      value={newHolidayRule.startDate}
+                      onChange={(e) => setNewHolidayRule((p: any) => ({ ...p, startDate: e.target.value }))}
+                      className="border border-slate-300 rounded px-2 py-1 bg-white"
+                    />
+                    <input
+                      type="date"
+                      value={newHolidayRule.endDate}
+                      onChange={(e) => setNewHolidayRule((p: any) => ({ ...p, endDate: e.target.value }))}
+                      className="border border-slate-300 rounded px-2 py-1 bg-white"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={newHolidayRule.lodgingDiscountPerDay}
+                      onChange={(e) =>
+                        setNewHolidayRule((p: any) => ({ ...p, lodgingDiscountPerDay: Number(e.target.value || 0) }))
+                      }
+                      placeholder="休日の寮費減額(円/日)"
+                      className="border border-slate-300 rounded px-2 py-1 bg-white text-right"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={newHolidayRule.dailyWageBonus}
+                      onChange={(e) =>
+                        setNewHolidayRule((p: any) => ({ ...p, dailyWageBonus: Number(e.target.value || 0) }))
+                      }
+                      placeholder="出勤時の日当増(円/日)"
+                      className="border border-slate-300 rounded px-2 py-1 bg-white text-right"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newHolidayRule.name.trim() || !newHolidayRule.startDate || !newHolidayRule.endDate) return;
+                        updateDormPolicy({
+                          ...dormPolicy,
+                          specialHolidays: [
+                            ...(dormPolicy?.specialHolidays || []),
+                            { ...newHolidayRule, id: "h" + Date.now() },
+                          ],
+                        });
+                        setNewHolidayRule({
+                          name: "",
+                          startDate: "",
+                          endDate: "",
+                          lodgingDiscountPerDay: 500,
+                          dailyWageBonus: 0,
+                        });
+                      }}
+                      className="bg-teal-700 hover:bg-teal-800 text-white font-bold px-3 py-1 rounded"
+                    >
+                      連休を追加
+                    </button>
+                  </div>
+
+                  <table className="w-full border-collapse border border-slate-300 text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">特別連休名</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-left">対象期間</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">休み日の寮費減額</th>
+                        <th className="border border-slate-300 px-2 py-1.5 text-right">出勤日の日当増加</th>
+                        <th className="no-print border border-slate-300 px-2 py-1.5 text-center">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(dormPolicy?.specialHolidays || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="border border-slate-300 px-2 py-3 text-center text-slate-400">
+                            登録された特別連休はありません。
+                          </td>
+                        </tr>
+                      ) : (
+                        (dormPolicy?.specialHolidays || []).map((h: any) => (
+                          <tr key={h.id}>
+                            <td className="border border-slate-300 px-2 py-1.5 font-bold">{h.name}</td>
+                            <td className="border border-slate-300 px-2 py-1.5">
+                              {h.startDate} 〜 {h.endDate}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right text-emerald-700 font-bold">
+                              -¥{Number(h.lodgingDiscountPerDay || 0).toLocaleString()} / 日
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right text-sky-700 font-bold">
+                              +¥{Number(h.dailyWageBonus || 0).toLocaleString()} / 日
+                            </td>
+                            <td className="no-print border border-slate-300 px-2 py-1.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateDormPolicy({
+                                    ...dormPolicy,
+                                    specialHolidays: (dormPolicy?.specialHolidays || []).filter((x: any) => x.id !== h.id),
+                                  })
+                                }
+                                className="text-rose-600 hover:underline font-bold"
+                              >
+                                削除
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+</div>
             )}
 
           </div>
