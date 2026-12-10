@@ -1273,7 +1273,7 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     try { localStorage.setItem("ky_nippo_rate_change_rules_v1", JSON.stringify(next)); } catch {}
   };
 
-  const [adminDashTab, setAdminDashTab] = useState<"baseup" | "statutory" | "dorm" | "general">("baseup");
+  const [adminDashTab, setAdminDashTab] = useState<"baseup" | "statutory" | "dorm" | "general" | "debt_reimburse">("baseup");
     const [tenureRules, setTenureRules] = useState<
     Array<{ id: string; years: number; amountDelta: number; memo: string }>
   >(() => {
@@ -1328,6 +1328,102 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     return tenureRules
       .filter((r) => Number(r.years) > 0 && completedYears >= Number(r.years))
       .reduce((sum, r) => sum + Number(r.amountDelta || 0), 0);
+  };
+
+  const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const s = localStorage.getItem("ky_nippo_debt_balances_v1");
+      return s ? JSON.parse(s) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [newDebtEntry, setNewDebtEntry] = useState({ name: "", amount: "" });
+  const updateDebtBalances = (next: Record<string, number>) => {
+    setDebtBalances(next);
+    try { localStorage.setItem("ky_nippo_debt_balances_v1", JSON.stringify(next)); } catch {}
+  };
+
+  const [debtRepayReports, setDebtRepayReports] = useState<
+    Array<{
+      id: string;
+      personName: string;
+      mode: "full" | "partial";
+      amount: number;
+      memo: string;
+      status: "pending" | "processed";
+      reportedAt: string;
+      processedAt?: string;
+    }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const s = localStorage.getItem("ky_nippo_debt_repay_reports_v1");
+      return s ? JSON.parse(s) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [myDebtReportMode, setMyDebtReportMode] = useState<"full" | "partial">("full");
+  const [myDebtPartialAmt, setMyDebtPartialAmt] = useState("");
+  const [myDebtReportMemo, setMyDebtReportMemo] = useState("");
+  const updateDebtRepayReports = (next: typeof debtRepayReports) => {
+    setDebtRepayReports(next);
+    try { localStorage.setItem("ky_nippo_debt_repay_reports_v1", JSON.stringify(next)); } catch {}
+  };
+
+  const [reimburseCash1000Option, setReimburseCash1000Option] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("ky_nippo_reimburse_cash1000_v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const updateReimburseCash1000Option = (val: boolean) => {
+    setReimburseCash1000Option(val);
+    try { localStorage.setItem("ky_nippo_reimburse_cash1000_v1", val ? "1" : "0"); } catch {}
+  };
+
+  const [materialReimbursements, setMaterialReimbursements] = useState<
+    Array<{
+      id: string;
+      personName: string;
+      date: string;
+      item: string;
+      amount: number;
+      timing: "settlement_day" | "immediate";
+      status: "unpaid" | "paid";
+      paidAmount?: number;
+      carryOverAmount?: number;
+      paidMethod?: string;
+    }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const s = localStorage.getItem("ky_nippo_material_reimburse_v1");
+      return s ? JSON.parse(s) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newMatReimburse, setNewMatReimburse] = useState<{
+    personName: string;
+    date: string;
+    item: string;
+    amount: string;
+    timing: "settlement_day" | "immediate";
+  }>({
+    personName: "",
+    date: new Date().toISOString().slice(0, 10),
+    item: "",
+    amount: "",
+    timing: "settlement_day",
+  });
+  const updateMaterialReimbursements = (next: typeof materialReimbursements) => {
+    setMaterialReimbursements(next);
+    try { localStorage.setItem("ky_nippo_material_reimburse_v1", JSON.stringify(next)); } catch {}
   };
 
 const [baseUpRules, setBaseUpRules] = useState<
@@ -4538,6 +4634,83 @@ const handleSaveRecord = async (e: React.FormEvent) => {
 
               return (
                 <div className="print-sheet bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-emerald-300 space-y-3">
+                {/* 本人向け：債務残高の事前報告通知バナー */}
+                {(() => {
+                  const myBal = Number(debtBalances[targetPerson] || 0);
+                  if (myBal <= 0) return null;
+                  const myPending = debtRepayReports.find(
+                    (r) => r.personName === targetPerson && r.status === "pending"
+                  );
+                  return (
+                    <div className="no-print bg-rose-50 border-2 border-rose-400 rounded-lg p-3 space-y-2 text-xs">
+                      <div className="font-bold text-rose-900">
+                        【通知】債務残高（¥{myBal.toLocaleString()}）の入金事前報告のお願い
+                      </div>
+                      <p className="text-slate-700">
+                        週払い／清算日の入金処理（基本は全額入金）のため、事前に管理者へ報告してください。
+                      </p>
+                      {myPending ? (
+                        <div className="bg-white border border-emerald-300 rounded px-2.5 py-1.5 text-emerald-800 font-bold">
+                          事前報告済み：{myPending.mode === "full" ? "全額入金（基本）" : `一部入金（¥${Number(myPending.amount).toLocaleString()}）`}
+                          {myPending.memo ? ` ／ ${myPending.memo}` : ""}（管理者の入金処理待ち）
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={myDebtReportMode}
+                            onChange={(e) => setMyDebtReportMode(e.target.value as "full" | "partial")}
+                            className="border border-rose-300 rounded px-2 py-1 bg-white font-bold"
+                          >
+                            <option value="full">全額入金（基本：¥{myBal.toLocaleString()}）</option>
+                            <option value="partial">一部入金（金額を指定）</option>
+                          </select>
+                          {myDebtReportMode === "partial" && (
+                            <input
+                              type="number"
+                              min={1}
+                              max={myBal}
+                              value={myDebtPartialAmt}
+                              onChange={(e) => setMyDebtPartialAmt(e.target.value)}
+                              placeholder="一部入金額(円)"
+                              className="border border-rose-300 rounded px-2 py-1 bg-white w-32 text-right"
+                            />
+                          )}
+                          <input
+                            type="text"
+                            value={myDebtReportMemo}
+                            onChange={(e) => setMyDebtReportMemo(e.target.value)}
+                            placeholder="連絡事項（任意）"
+                            className="border border-rose-300 rounded px-2 py-1 bg-white flex-1 min-w-[140px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const amt = myDebtReportMode === "full" ? myBal : Number(myDebtPartialAmt || 0);
+                              if (amt <= 0) return;
+                              updateDebtRepayReports([
+                                {
+                                  id: "dr-" + Date.now(),
+                                  personName: targetPerson,
+                                  mode: myDebtReportMode,
+                                  amount: amt,
+                                  memo: myDebtReportMemo.trim(),
+                                  status: "pending",
+                                  reportedAt: new Date().toISOString().slice(0, 10),
+                                },
+                                ...debtRepayReports,
+                              ]);
+                              setMyDebtPartialAmt("");
+                              setMyDebtReportMemo("");
+                            }}
+                            className="bg-rose-700 hover:bg-rose-800 text-white font-bold px-3 py-1 rounded"
+                          >
+                            管理者へ事前報告する
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 {/* 過去36か月 給与明細ダウンロード */}
                 <div className="no-print bg-emerald-50/70 border border-emerald-200 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-emerald-950">過去36か月分 給与明細ダウンロード（CSV）</span>
@@ -5947,6 +6120,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       { k: "statutory", label: "② 残業・深夜・日曜祝日" },
                       { k: "dorm", label: "③ 寮費・連休・単価改定" },
                       { k: "general", label: "④ 給与外の管理設定" },
+                      { k: "debt_reimburse", label: "⑤ 債務入金・資材立替" },
                     ].map((t: any) => (
                       <button
                         key={t.k}
@@ -6556,6 +6730,324 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                                   >
                                     解除
                                   </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {/* ⑤ 債務入金・資材立替精算 */}
+                {adminDashTab === "debt_reimburse" && (
+                  <div className="space-y-5 text-xs">
+                    {/* 債務残高と事前報告の入金処理 */}
+                    <div className="space-y-2 border border-rose-200 bg-rose-50/30 rounded-lg p-3">
+                      <h3 className="text-sm font-bold text-rose-950 border-l-4 border-rose-600 pl-2">
+                        債務残高の入金処理（週払い／清算日・事前報告ベース／基本は全額入金）
+                      </h3>
+                      <p className="text-[11px] text-slate-600">
+                        ※ 債務残高がある作業員の画面には事前報告の通知が自動表示されます。報告を確認後、全額または一部入金処理を行ってください。
+                      </p>
+
+                      <div className="bg-white border border-slate-200 rounded p-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <select
+                          value={newDebtEntry.name}
+                          onChange={(e) => setNewDebtEntry((p) => ({ ...p, name: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        >
+                          <option value="">作業員を選択...</option>
+                          {Array.from(
+                            new Set([
+                              ...(members || []).map((m: any) => m.name),
+                              ...(orgMembers || []).map((m: any) => m.name),
+                            ].filter(Boolean))
+                          ).map((name: any) => (
+                            <option key={name} value={name}>{name}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min={0}
+                          value={newDebtEntry.amount}
+                          onChange={(e) => setNewDebtEntry((p) => ({ ...p, amount: e.target.value }))}
+                          placeholder="債務残高(円)をセット"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white text-right"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newDebtEntry.name || newDebtEntry.amount === "") return;
+                            updateDebtBalances({
+                              ...debtBalances,
+                              [newDebtEntry.name]: Math.max(0, Number(newDebtEntry.amount || 0)),
+                            });
+                            setNewDebtEntry({ name: "", amount: "" });
+                          }}
+                          className="bg-rose-700 hover:bg-rose-800 text-white font-bold px-3 py-1 rounded"
+                        >
+                          債務残高を登録・更新
+                        </button>
+                      </div>
+
+                      <table className="w-full border-collapse border border-slate-300 bg-white">
+                        <thead>
+                          <tr className="bg-slate-100">
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">作業員</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-right">現在債務残高</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">本人からの事前報告</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-center">管理者 入金処理</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries(debtBalances).filter(([, v]) => Number(v) > 0).length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="border border-slate-300 px-2 py-3 text-center text-slate-400">
+                                現在、債務残高のある作業員はいません。
+                              </td>
+                            </tr>
+                          ) : (
+                            Object.entries(debtBalances)
+                              .filter(([, v]) => Number(v) > 0)
+                              .map(([name, bal]) => {
+                                const pendingRep = debtRepayReports.find(
+                                  (r) => r.personName === name && r.status === "pending"
+                                );
+                                return (
+                                  <tr key={name}>
+                                    <td className="border border-slate-300 px-2 py-1.5 font-bold">{name}</td>
+                                    <td className="border border-slate-300 px-2 py-1.5 text-right font-mono font-bold text-rose-700">
+                                      ¥{Number(bal).toLocaleString()}
+                                    </td>
+                                    <td className="border border-slate-300 px-2 py-1.5">
+                                      {pendingRep ? (
+                                        <span className="text-amber-800 font-bold">
+                                          {pendingRep.mode === "full"
+                                            ? `全額入金予定（¥${Number(bal).toLocaleString()}）`
+                                            : `一部入金予定（¥${Number(pendingRep.amount).toLocaleString()}）`}
+                                          {pendingRep.memo ? ` / ${pendingRep.memo}` : ""}
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-400">事前報告待ち（本人画面へ通知中）</span>
+                                      )}
+                                    </td>
+                                    <td className="border border-slate-300 px-2 py-1.5 text-center">
+                                      <div className="flex flex-wrap justify-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            updateDebtBalances({ ...debtBalances, [name]: 0 });
+                                            updateDebtRepayReports(
+                                              debtRepayReports.map((r) =>
+                                                r.personName === name && r.status === "pending"
+                                                  ? { ...r, status: "processed", processedAt: new Date().toISOString().slice(0, 10) }
+                                                  : r
+                                              )
+                                            );
+                                          }}
+                                          className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-2.5 py-1 rounded"
+                                        >
+                                          全額入金処理（基本）
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const defaultAmt = pendingRep?.mode === "partial" ? String(pendingRep.amount) : "";
+                                            const input = window.prompt(`${name} の一部入金額(円)を入力してください（残高: ¥${Number(bal).toLocaleString()}）`, defaultAmt);
+                                            const pay = Number(input || 0);
+                                            if (!pay || pay <= 0) return;
+                                            const nextBal = Math.max(0, Number(bal) - pay);
+                                            updateDebtBalances({ ...debtBalances, [name]: nextBal });
+                                            updateDebtRepayReports(
+                                              debtRepayReports.map((r) =>
+                                                r.personName === name && r.status === "pending"
+                                                  ? { ...r, status: "processed", processedAt: new Date().toISOString().slice(0, 10) }
+                                                  : r
+                                              )
+                                            );
+                                          }}
+                                          className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-2.5 py-1 rounded"
+                                        >
+                                          一部入金処理
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* 資材などの立替精算 */}
+                    <div className="space-y-2 border border-sky-200 bg-sky-50/30 rounded-lg p-3">
+                      <h3 className="text-sm font-bold text-sky-950 border-l-4 border-sky-600 pl-2">
+                        資材などの立替精算（即時精算しない場合は清算日に精算）
+                      </h3>
+
+                      <div className="bg-white border border-sky-200 rounded p-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 font-bold text-slate-900 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={reimburseCash1000Option}
+                            onChange={(e) => updateReimburseCash1000Option(e.target.checked)}
+                          />
+                          <span>現金渡しの会社向け：1,000円単位で支給する（端数は次回繰越）／ OFF時は基本の全額振込</span>
+                        </label>
+                        <span className="text-[11px] font-bold text-sky-800">
+                          現在：{reimburseCash1000Option ? "現金渡し（1,000円単位・端数繰越）" : "基本：全額振込"}
+                        </span>
+                      </div>
+
+                      <div className="bg-white border border-slate-200 rounded p-2.5 grid grid-cols-1 sm:grid-cols-6 gap-2">
+                        <select
+                          value={newMatReimburse.personName}
+                          onChange={(e) => setNewMatReimburse((p) => ({ ...p, personName: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        >
+                          <option value="">立替者を選択...</option>
+                          {Array.from(
+                            new Set([
+                              ...(members || []).map((m: any) => m.name),
+                              ...(orgMembers || []).map((m: any) => m.name),
+                            ].filter(Boolean))
+                          ).map((name: any) => (
+                            <option key={name} value={name}>{name}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="date"
+                          value={newMatReimburse.date}
+                          onChange={(e) => setNewMatReimburse((p) => ({ ...p, date: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={newMatReimburse.item}
+                          onChange={(e) => setNewMatReimburse((p) => ({ ...p, item: e.target.value }))}
+                          placeholder="資材・立替内容"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={newMatReimburse.amount}
+                          onChange={(e) => setNewMatReimburse((p) => ({ ...p, amount: e.target.value }))}
+                          placeholder="金額(円)"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white text-right"
+                        />
+                        <select
+                          value={newMatReimburse.timing}
+                          onChange={(e) => setNewMatReimburse((p) => ({ ...p, timing: e.target.value as "settlement_day" | "immediate" }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        >
+                          <option value="settlement_day">清算日に精算</option>
+                          <option value="immediate">即時精算</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const amt = Number(newMatReimburse.amount || 0);
+                            if (!newMatReimburse.personName || amt <= 0) return;
+                            updateMaterialReimbursements([
+                              {
+                                id: "mr-" + Date.now(),
+                                personName: newMatReimburse.personName,
+                                date: newMatReimburse.date,
+                                item: newMatReimburse.item.trim() || "資材立替",
+                                amount: amt,
+                                timing: newMatReimburse.timing,
+                                status: "unpaid",
+                              },
+                              ...materialReimbursements,
+                            ]);
+                            setNewMatReimburse((p) => ({ ...p, item: "", amount: "" }));
+                          }}
+                          className="bg-sky-700 hover:bg-sky-800 text-white font-bold px-3 py-1 rounded"
+                        >
+                          立替を登録
+                        </button>
+                      </div>
+
+                      <table className="w-full border-collapse border border-slate-300 bg-white">
+                        <thead>
+                          <tr className="bg-slate-100">
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">日付</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">立替者</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">内容</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-center">精算時期</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-right">立替額</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-center">状態 / 支給結果</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-center">操作</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {materialReimbursements.length === 0 ? (
+                            <tr><td colSpan={7} className="border border-slate-300 px-2 py-3 text-center text-slate-400">立替データはありません。</td></tr>
+                          ) : (
+                            materialReimbursements.map((m) => (
+                              <tr key={m.id}>
+                                <td className="border border-slate-300 px-2 py-1.5 font-mono">{m.date}</td>
+                                <td className="border border-slate-300 px-2 py-1.5 font-bold">{m.personName}</td>
+                                <td className="border border-slate-300 px-2 py-1.5">{m.item}</td>
+                                <td className="border border-slate-300 px-2 py-1.5 text-center">
+                                  {m.timing === "immediate" ? "即時精算" : "清算日に精算"}
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1.5 text-right font-mono font-bold">
+                                  ¥{Number(m.amount).toLocaleString()}
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1.5 text-center">
+                                  {m.status === "paid" ? (
+                                    <span className="text-emerald-700 font-bold">
+                                      精算済（{m.paidMethod}：¥{Number(m.paidAmount || 0).toLocaleString()}
+                                      {Number(m.carryOverAmount || 0) > 0 ? ` / 端数繰越¥${Number(m.carryOverAmount).toLocaleString()}` : ""}）
+                                    </span>
+                                  ) : (
+                                    <span className="text-amber-700 font-bold">未精算</span>
+                                  )}
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1.5 text-center">
+                                  <div className="flex justify-center gap-1.5">
+                                    {m.status === "unpaid" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const paidAmt = reimburseCash1000Option
+                                            ? Math.floor(Number(m.amount) / 1000) * 1000
+                                            : Number(m.amount);
+                                          const carry = Math.max(0, Number(m.amount) - paidAmt);
+                                          updateMaterialReimbursements(
+                                            materialReimbursements.map((x) =>
+                                              x.id === m.id
+                                                ? {
+                                                    ...x,
+                                                    status: "paid",
+                                                    paidAmount: paidAmt,
+                                                    carryOverAmount: carry,
+                                                    paidMethod: reimburseCash1000Option ? "現金1000円単位" : "全額振込",
+                                                  }
+                                                : x
+                                            )
+                                          );
+                                        }}
+                                        className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-2 py-0.5 rounded"
+                                      >
+                                        精算処理
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateMaterialReimbursements(materialReimbursements.filter((x) => x.id !== m.id))
+                                      }
+                                      className="text-rose-600 font-bold"
+                                    >
+                                      削除
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             ))
