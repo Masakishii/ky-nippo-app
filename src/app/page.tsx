@@ -1,5 +1,5 @@
-import { calculateWorkAndNightHours } from "@/lib/timeCalc";
 "use client";
+import { calculateWorkAndNightHours } from "@/lib/timeCalc";
 import { DEFAULT_BANK_CONFIG, buildZenginText, buildYayoiCsv, buildFreeeCsv, triggerTextDownload, type BankAccountsConfig, type TransferItem, type AccountingJournalEntry } from "@/lib/zenginAndAccounting";
 
 import React, { useState, useEffect, useRef } from "react";
