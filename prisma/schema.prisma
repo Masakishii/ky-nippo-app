@@ -264,3 +264,15 @@ model AttendanceStamp {
   note         String   @default("")
   createdAt    DateTime @default(now())
 }
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  actorName   String
+  actorEmail  String
+  action      String
+  targetKey   String
+  summary     String
+  detailJson  String   @default("{}")
+  createdAt   DateTime @default(now())
+}

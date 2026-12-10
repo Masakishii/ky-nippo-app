@@ -1,3 +1,4 @@
+import { recordAuditLog } from "@/lib/audit";
 import { sendExternalNotification } from "@/lib/notify";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -126,7 +127,19 @@ export async function PUT(req: Request) {
       });
     }
 
-    return NextResponse.json({ ok: true });
+    const changedKeys = Object.keys(entries).filter((k) => ALLOWED_KEYS.has(k));
+      if (changedKeys.length > 0) {
+        await recordAuditLog({
+          actorId: guard.ctx.userId,
+          actorName: guard.ctx.name,
+          actorEmail: guard.ctx.email,
+          action: "update_admin_settings",
+          targetKey: changedKeys.join(", "),
+          summary: `設定・単価・債務データを更新（${changedKeys.join(", ")}）`,
+          detail: entries,
+        });
+      }
+      return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("PUT /api/admin-settings error:", err);
     return NextResponse.json({ error: "設定の保存に失敗しました" }, { status: 500 });

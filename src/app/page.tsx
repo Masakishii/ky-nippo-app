@@ -1543,6 +1543,16 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     }
   };
 
+  const [auditLogsList, setAuditLogsList] = useState<Array<any>>([]);
+  const fetchAuditLogs = async () => {
+    try {
+      const res = await fetch("/api/audit-logs", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data?.logs)) setAuditLogsList(data.logs);
+    } catch {}
+  };
+
 const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
     try {
