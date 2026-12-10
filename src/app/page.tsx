@@ -5599,6 +5599,480 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             )}
 
             {/* 書式⑥：日払いカード（チャージ・出金申請＆印刷対応） */}
+            {/* 管理者専用ダッシュボード（項目別タブで一元管理） */}
+            {(reportFormat as string) === "admin_dashboard" && isManagerMode && (
+              <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-300 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-800 pb-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">管理者ダッシュボード（給与・運用設定一元管理）</h2>
+                    <p className="text-xs text-slate-600">
+                      管理者のみ設定・結果確認が可能です。一般作業員には計算結果のみ自動適用されます。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { k: "baseup", label: "① ベースアップ・個別調整" },
+                      { k: "statutory", label: "② 残業・深夜・日曜祝日" },
+                      { k: "dorm", label: "③ 寮費・連休・単価改定" },
+                      { k: "general", label: "④ 給与外の管理設定" },
+                    ].map((t: any) => (
+                      <button
+                        key={t.k}
+                        type="button"
+                        onClick={() => setAdminDashTab(t.k)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                          adminDashTab === t.k
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* ① ベースアップ・個別調整 */}
+                {adminDashTab === "baseup" && (
+                  <div className="space-y-5 text-xs">
+                    <div className="space-y-2">
+                      <h3 className="text-sm font-bold text-slate-800 border-l-4 border-slate-800 pl-2">
+                        ベースアップ設定（指定日以降、全員の単価を引き上げ）
+                      </h3>
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          type="date"
+                          value={newBaseUp.effectiveDate}
+                          onChange={(e) => setNewBaseUp((p) => ({ ...p, effectiveDate: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <input
+                          type="number"
+                          value={newBaseUp.amountDelta}
+                          onChange={(e) => setNewBaseUp((p) => ({ ...p, amountDelta: e.target.value }))}
+                          placeholder="引き上げ額(円)"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white text-right"
+                        />
+                        <input
+                          type="text"
+                          value={newBaseUp.memo}
+                          onChange={(e) => setNewBaseUp((p) => ({ ...p, memo: e.target.value }))}
+                          placeholder="理由（例: 春季ベースアップ）"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newBaseUp.effectiveDate || !Number(newBaseUp.amountDelta)) return;
+                            updateBaseUpRules([
+                              ...baseUpRules,
+                              {
+                                id: "bu" + Date.now(),
+                                effectiveDate: newBaseUp.effectiveDate,
+                                amountDelta: Number(newBaseUp.amountDelta),
+                                memo: newBaseUp.memo.trim(),
+                              },
+                            ]);
+                            setNewBaseUp({ effectiveDate: "", amountDelta: "500", memo: "" });
+                          }}
+                          className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1 rounded"
+                        >
+                          ベースアップを追加
+                        </button>
+                      </div>
+                      <table className="w-full border-collapse border border-slate-300">
+                        <thead>
+                          <tr className="bg-slate-100">
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">適用開始日</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-right">増額（全員）</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">備考</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-center w-16">削除</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {baseUpRules.length === 0 ? (
+                            <tr><td colSpan={4} className="border border-slate-300 px-2 py-3 text-center text-slate-400">未登録</td></tr>
+                          ) : (
+                            baseUpRules.map((b) => (
+                              <tr key={b.id}>
+                                <td className="border border-slate-300 px-2 py-1.5 font-mono">{b.effectiveDate} 〜</td>
+                                <td className="border border-slate-300 px-2 py-1.5 text-right font-bold text-emerald-700">
+                                  +¥{b.amountDelta.toLocaleString()}
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1.5">{b.memo || "-"}</td>
+                                <td className="border border-slate-300 px-2 py-1.5 text-center">
+                                  <button type="button" onClick={() => updateBaseUpRules(baseUpRules.filter((x) => x.id !== b.id))} className="text-rose-600 font-bold">削除</button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="space-y-2 pt-3 border-t border-slate-200">
+                      <h3 className="text-sm font-bold text-slate-800 border-l-4 border-indigo-600 pl-2">
+                        個別作業員の単価調整（指定日以降、プラスまたはマイナスで設定）
+                      </h3>
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-5 gap-2">
+                        <select
+                          value={newWorkerAdj.targetPerson}
+                          onChange={(e) => setNewWorkerAdj((p) => ({ ...p, targetPerson: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        >
+                          <option value="">作業員を選択...</option>
+                          {Array.from(
+                            new Set([
+                              ...(members || []).map((m: any) => m.name),
+                              ...(orgMembers || []).map((m: any) => m.name),
+                            ].filter(Boolean))
+                          ).map((name: any) => (
+                            <option key={name} value={name}>{name}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="date"
+                          value={newWorkerAdj.effectiveDate}
+                          onChange={(e) => setNewWorkerAdj((p) => ({ ...p, effectiveDate: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <input
+                          type="number"
+                          value={newWorkerAdj.amountDelta}
+                          onChange={(e) => setNewWorkerAdj((p) => ({ ...p, amountDelta: e.target.value }))}
+                          placeholder="調整額(+1000 / -500)"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white text-right"
+                        />
+                        <input
+                          type="text"
+                          value={newWorkerAdj.memo}
+                          onChange={(e) => setNewWorkerAdj((p) => ({ ...p, memo: e.target.value }))}
+                          placeholder="調整理由（本人非表示）"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newWorkerAdj.targetPerson || !newWorkerAdj.effectiveDate || !Number(newWorkerAdj.amountDelta)) return;
+                            updateWorkerAdjustments([
+                              ...workerAdjustments,
+                              {
+                                id: "wa" + Date.now(),
+                                targetPerson: newWorkerAdj.targetPerson,
+                                effectiveDate: newWorkerAdj.effectiveDate,
+                                amountDelta: Number(newWorkerAdj.amountDelta),
+                                memo: newWorkerAdj.memo.trim(),
+                              },
+                            ]);
+                            setNewWorkerAdj({ targetPerson: "", effectiveDate: "", amountDelta: "0", memo: "" });
+                          }}
+                          className="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1 rounded"
+                        >
+                          個別調整を追加
+                        </button>
+                      </div>
+                      <table className="w-full border-collapse border border-slate-300">
+                        <thead>
+                          <tr className="bg-slate-100">
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">作業員</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">適用開始日</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-right">調整額(+/-)</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">備考（管理者のみ閲覧）</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-center w-16">削除</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {workerAdjustments.length === 0 ? (
+                            <tr><td colSpan={5} className="border border-slate-300 px-2 py-3 text-center text-slate-400">未登録</td></tr>
+                          ) : (
+                            workerAdjustments.map((a) => (
+                              <tr key={a.id}>
+                                <td className="border border-slate-300 px-2 py-1.5 font-bold">{a.targetPerson}</td>
+                                <td className="border border-slate-300 px-2 py-1.5 font-mono">{a.effectiveDate} 〜</td>
+                                <td className={`border border-slate-300 px-2 py-1.5 text-right font-bold ${a.amountDelta >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                                  {a.amountDelta >= 0 ? `+¥${a.amountDelta.toLocaleString()}` : `-¥${Math.abs(a.amountDelta).toLocaleString()}`}
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1.5">{a.memo || "-"}</td>
+                                <td className="border border-slate-300 px-2 py-1.5 text-center">
+                                  <button type="button" onClick={() => updateWorkerAdjustments(workerAdjustments.filter((x) => x.id !== a.id))} className="text-rose-600 font-bold">削除</button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {/* ② 残業・深夜・日曜祝日（技能給+500円） */}
+                {adminDashTab === "statutory" && (
+                  <div className="space-y-4 text-xs">
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+                      <h3 className="text-sm font-bold text-amber-950">法定割増・深夜作業の自動計算ルール</h3>
+                      <p className="text-slate-700">
+                        ・残業単価の特定金額が未設定の場合：<strong>日本の法定残業割増率（基礎時給 × 1.25）</strong>を自動適用します。<br />
+                        ・日勤者の深夜作業で特定金額が未設定の場合：<strong>日本の法定深夜割増率（基礎時給 × +0.25）</strong>を自動加算します。
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <label className="font-bold">深夜作業の特定単価（空欄/0なら法定+25%自動適用）:</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={statutoryPolicy.nightCustomUnitPrice ?? ""}
+                          onChange={(e) =>
+                            updateStatutoryPolicy({
+                              ...statutoryPolicy,
+                              nightCustomUnitPrice: e.target.value === "" || Number(e.target.value) === 0 ? null : Number(e.target.value),
+                            })
+                          }
+                          placeholder="未設定(法定+25%)"
+                          className="border border-amber-300 rounded px-2 py-1 w-36 bg-white text-right"
+                        />
+                        <span>円/h</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 border border-slate-200 rounded-lg p-3">
+                      <label className="inline-flex items-center gap-2 font-bold text-slate-900 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={statutoryPolicy.sundayHolidaySkillBonusEnabled}
+                          onChange={(e) =>
+                            updateStatutoryPolicy({ ...statutoryPolicy, sundayHolidaySkillBonusEnabled: e.target.checked })
+                          }
+                        />
+                        <span>日曜日・祝日・下記特定期間（平日含む）の出勤時に技能給を加算する（1pt = ¥500）</span>
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <span>加算ポイント:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={statutoryPolicy.sundayHolidaySkillPoints}
+                          onChange={(e) =>
+                            updateStatutoryPolicy({ ...statutoryPolicy, sundayHolidaySkillPoints: Math.max(1, Number(e.target.value || 1)) })
+                          }
+                          className="border border-slate-300 rounded px-2 py-1 w-20 text-right"
+                        />
+                        <span className="font-bold text-emerald-700">
+                          （+¥{(Number(statutoryPolicy.sundayHolidaySkillPoints || 1) * 500).toLocaleString()} / 日）
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2">
+                        <input
+                          type="text"
+                          value={newSpecialSkillPeriod.name}
+                          onChange={(e) => setNewSpecialSkillPeriod((p) => ({ ...p, name: e.target.value }))}
+                          placeholder="特定期間名（平日含む）"
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <input
+                          type="date"
+                          value={newSpecialSkillPeriod.startDate}
+                          onChange={(e) => setNewSpecialSkillPeriod((p) => ({ ...p, startDate: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <input
+                          type="date"
+                          value={newSpecialSkillPeriod.endDate}
+                          onChange={(e) => setNewSpecialSkillPeriod((p) => ({ ...p, endDate: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newSpecialSkillPeriod.name.trim() || !newSpecialSkillPeriod.startDate || !newSpecialSkillPeriod.endDate) return;
+                            updateStatutoryPolicy({
+                              ...statutoryPolicy,
+                              specialSkillPeriods: [
+                                ...(statutoryPolicy.specialSkillPeriods || []),
+                                { ...newSpecialSkillPeriod, id: "ssp" + Date.now() },
+                              ],
+                            });
+                            setNewSpecialSkillPeriod({ name: "", startDate: "", endDate: "" });
+                          }}
+                          className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3 py-1 rounded"
+                        >
+                          特定期間を追加
+                        </button>
+                      </div>
+                      <table className="w-full border-collapse border border-slate-300 mt-2">
+                        <thead>
+                          <tr className="bg-slate-100">
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">特定期間名（平日も対象）</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-left">対象期間</th>
+                            <th className="border border-slate-300 px-2 py-1.5 text-center w-16">削除</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(statutoryPolicy.specialSkillPeriods || []).map((p) => (
+                            <tr key={p.id}>
+                              <td className="border border-slate-300 px-2 py-1.5 font-bold">{p.name}</td>
+                              <td className="border border-slate-300 px-2 py-1.5 font-mono">{p.startDate} 〜 {p.endDate}</td>
+                              <td className="border border-slate-300 px-2 py-1.5 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateStatutoryPolicy({
+                                      ...statutoryPolicy,
+                                      specialSkillPeriods: statutoryPolicy.specialSkillPeriods.filter((x) => x.id !== p.id),
+                                    })
+                                  }
+                                  className="text-rose-600 font-bold"
+                                >
+                                  削除
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {/* ③ 寮費・特別連休・単価改定 */}
+                {adminDashTab === "dorm" && (
+                  <div className="space-y-3 text-xs">
+                    <p className="text-slate-600">
+                      現在の設定：全日寮費徴収 <strong>{dormPolicy?.chargeNonWorkDays ? "ON" : "OFF"}</strong> ／
+                      登録済特別連休 <strong>{(dormPolicy?.specialHolidays || []).length}件</strong> ／
+                      単価改定ルール <strong>{rateChangeRules.length}件</strong>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setReportFormat("org_admin")}
+                      className="bg-teal-700 hover:bg-teal-800 text-white font-bold px-4 py-2 rounded-lg"
+                    >
+                      組織・権限・現場（寮費・連休・単価改定の詳細設定）を開く
+                    </button>
+                  </div>
+                )}
+
+                {/* ④ 給与外の管理設定 */}
+                {adminDashTab === "general" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="border border-slate-200 rounded-lg p-3 space-y-2">
+                      <h3 className="font-bold text-slate-800">精算・共通パラメータ</h3>
+                      <div className="flex items-center justify-between gap-2">
+                        <span>標準 寮費／日（円）:</span>
+                        <input
+                          type="number"
+                          value={lodgingFeePerDay}
+                          onChange={(e) => setLodgingFeePerDay(Number(e.target.value || 0))}
+                          className="border border-slate-300 rounded px-2 py-1 w-28 text-right"
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={payoutRounding1000}
+                          onChange={(e) => setPayoutRounding1000(e.target.checked)}
+                        />
+                        <span>支払額を1,000円単位で丸めて端数を繰越する</span>
+                      </label>
+                    </div>
+                    <div className="border border-slate-200 rounded-lg p-3 space-y-2">
+                      <h3 className="font-bold text-slate-800">各管理画面へのクイックアクセス</h3>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => setReportFormat("org_admin")} className="bg-slate-800 text-white px-3 py-1.5 rounded font-bold">組織・権限・現場</button>
+                        <button type="button" onClick={() => setReportFormat("daily_card")} className="bg-amber-700 text-white px-3 py-1.5 rounded font-bold">日払い受領書一覧</button>
+                        <button type="button" onClick={() => setReportFormat("ledger")} className="bg-rose-700 text-white px-3 py-1.5 rounded font-bold">預り金・債務台帳</button>
+                        <button type="button" onClick={() => setReportFormat("pay_statement")} className="bg-emerald-700 text-white px-3 py-1.5 rounded font-bold">支払明細書</button>
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-2 border border-rose-200 bg-rose-50/40 rounded-lg p-3 space-y-2">
+                      <h3 className="font-bold text-rose-950">
+                        退職日設定（退職後2か月間は出納機能のみログイン可・初回ログイン時に本人分データを1度だけ自動出力）
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <select
+                          value={newRetireEntry.name}
+                          onChange={(e) => setNewRetireEntry((p) => ({ ...p, name: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        >
+                          <option value="">作業員を選択...</option>
+                          {Array.from(
+                            new Set([
+                              ...(members || []).map((m: any) => m.name),
+                              ...(orgMembers || []).map((m: any) => m.name),
+                            ].filter(Boolean))
+                          ).map((name: any) => (
+                            <option key={name} value={name}>{name}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="date"
+                          value={newRetireEntry.retiredDate}
+                          onChange={(e) => setNewRetireEntry((p) => ({ ...p, retiredDate: e.target.value }))}
+                          className="border border-slate-300 rounded px-2 py-1 bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newRetireEntry.name || !newRetireEntry.retiredDate) return;
+                            updateRetiredUsers({
+                              ...retiredUsers,
+                              [newRetireEntry.name]: { retiredDate: newRetireEntry.retiredDate, exportedOnce: false },
+                            });
+                            setNewRetireEntry({ name: "", retiredDate: "" });
+                          }}
+                          className="bg-rose-700 hover:bg-rose-800 text-white font-bold px-3 py-1 rounded"
+                        >
+                          退職日を登録
+                        </button>
+                      </div>
+                      <table className="w-full border-collapse border border-slate-300 bg-white">
+                        <thead>
+                          <tr className="bg-slate-100">
+                            <th className="border border-slate-300 px-2 py-1 text-left">作業員</th>
+                            <th className="border border-slate-300 px-2 py-1 text-left">退職日</th>
+                            <th className="border border-slate-300 px-2 py-1 text-center">初回データ自動出力</th>
+                            <th className="border border-slate-300 px-2 py-1 text-center w-16">解除</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.keys(retiredUsers).length === 0 ? (
+                            <tr><td colSpan={4} className="border border-slate-300 px-2 py-2 text-center text-slate-400">退職登録なし</td></tr>
+                          ) : (
+                            Object.entries(retiredUsers).map(([name, info]) => (
+                              <tr key={name}>
+                                <td className="border border-slate-300 px-2 py-1 font-bold">{name}</td>
+                                <td className="border border-slate-300 px-2 py-1 font-mono">{info.retiredDate}</td>
+                                <td className="border border-slate-300 px-2 py-1 text-center">
+                                  {info.exportedOnce ? (
+                                    <span className="text-emerald-700 font-bold">出力済</span>
+                                  ) : (
+                                    <span className="text-amber-700 font-bold">未出力（次回ログイン時）</span>
+                                  )}
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = { ...retiredUsers };
+                                      delete next[name];
+                                      updateRetiredUsers(next);
+                                    }}
+                                    className="text-rose-600 font-bold"
+                                  >
+                                    解除
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {(reportFormat as string) === "daily_card" && (
               <div className="print-sheet bg-white p-5 rounded-xl shadow-sm border border-amber-300 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-800 pb-2">
