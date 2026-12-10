@@ -1,3 +1,4 @@
+import { sendExternalNotification } from "@/lib/notify";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -46,6 +47,11 @@ export async function POST(req: Request) {
         status: String(body.status || "申請中"),
       },
     });
+    void sendExternalNotification({
+      event: "daily_pay",
+      title: "日払い申請・登録",
+      body: `作業員：${created.workerName}\n日付：${created.date}\n金額：¥${Number(created.amount || 0).toLocaleString()}（${created.method} / 手取¥${Number(created.netAmount || 0).toLocaleString()}）${created.memo ? `\nメモ：${created.memo}` : ""}`,
+    }).catch(() => {});
     return NextResponse.json(created, { status: 201 });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || "POST failed" }, { status: 500 });

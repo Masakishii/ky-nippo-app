@@ -1,3 +1,4 @@
+import { sendExternalNotification } from "@/lib/notify";
 import { requireAuth, requireManager } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -368,7 +369,12 @@ export async function PUT(req: Request) {
           requiredQuals: body.requiredQuals !== undefined ? String(body.requiredQuals).trim() : undefined,
         },
       });
-      return NextResponse.json(updated);
+      void sendExternalNotification({
+      event: "board_change",
+      title: "縦札配置盤の更新",
+      body: `管理者（${__guard.ctx.name || __guard.ctx.email}）が配置盤を更新しました。`,
+    }).catch(() => {});
+    return NextResponse.json(updated);
     }
 
     if (body.type === "resource") {
@@ -384,7 +390,12 @@ export async function PUT(req: Request) {
           status: body.status !== undefined ? String(body.status) : undefined,
         },
       });
-      return NextResponse.json(updated);
+      void sendExternalNotification({
+      event: "board_change",
+      title: "縦札配置盤の更新",
+      body: `管理者（${__guard.ctx.name || __guard.ctx.email}）が配置盤を更新しました。`,
+    }).catch(() => {});
+    return NextResponse.json(updated);
     }
 
     const updated = await (prisma as any).boardCard.update({
@@ -402,6 +413,11 @@ export async function PUT(req: Request) {
         memo: body.memo !== undefined ? String(body.memo).trim() : undefined,
       },
     });
+    void sendExternalNotification({
+      event: "board_change",
+      title: "縦札配置盤の更新",
+      body: `管理者（${__guard.ctx.name || __guard.ctx.email}）が配置盤を更新しました。`,
+    }).catch(() => {});
     return NextResponse.json(updated);
   } catch (err) {
     console.error("PUT /api/board error:", err);

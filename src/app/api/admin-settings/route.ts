@@ -1,3 +1,4 @@
+import { sendExternalNotification } from "@/lib/notify";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, requireManager } from "@/lib/access";
@@ -16,6 +17,7 @@ const ALLOWED_KEYS = new Set([
   "ky_nippo_material_reimburse_v1",
   "ky_nippo_debt_min_tenure_v1",
   "ky_nippo_debt_plans_v1",
+  "ky_nippo_external_notify_v1",
 ]);
 
 function safeParse(json: string, fallback: any = null) {
@@ -123,7 +125,12 @@ export async function PUT(req: Request) {
       });
     }
 
-    return NextResponse.json({ ok: true });
+    void sendExternalNotification({
+        event: "debt_report",
+        title: "債務回収の同意ステータス変更",
+        body: `作業員：${myName}\n状態：${consented ? "週払い半分回収に同意" : "不同意（一括請求）"}`,
+      }).catch(() => {});
+      return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("PUT /api/admin-settings error:", err);
     return NextResponse.json({ error: "設定の保存に失敗しました" }, { status: 500 });
@@ -160,6 +167,11 @@ export async function PATCH(req: Request) {
         update: { valueJson: JSON.stringify(next) },
         create: { key, valueJson: JSON.stringify(next) },
       });
+      void sendExternalNotification({
+        event: "debt_report",
+        title: "債務入金の事前報告",
+        body: `作業員：${myName}\n区分：${entry.mode === "full" ? "全額入金（基本）" : "一部入金"}\n金額：¥${entry.amount.toLocaleString()}${entry.memo ? `\nメモ：${entry.memo}` : ""}`,
+      }).catch(() => {});
       return NextResponse.json({ ok: true, entry });
     }
 

@@ -1427,6 +1427,26 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     }).catch(() => {});
   };
 
+  const [externalNotifyCfg, setExternalNotifyCfg] = useState({
+    enabled: false,
+    discordWebhookUrl: "",
+    lineChannelAccessToken: "",
+    lineToId: "",
+    mailWebhookUrl: "",
+    notifyDebtReport: true,
+    notifyDailyPay: true,
+    notifyBoardChange: true,
+  });
+  const [notifyTestMsg, setNotifyTestMsg] = useState("");
+  const updateExternalNotifyCfg = (patch: Partial<typeof externalNotifyCfg>) => {
+    setExternalNotifyCfg((prev) => {
+      const next = { ...prev, ...patch };
+      try { localStorage.setItem("ky_nippo_external_notify_v1", JSON.stringify(next)); } catch {}
+      syncAdminSettingToDb("ky_nippo_external_notify_v1", next);
+      return next;
+    });
+  };
+
 const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -1550,6 +1570,7 @@ const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
           setDebtMinTenureYears(Math.max(1, Number(s.ky_nippo_debt_min_tenure_v1 || 1)));
         }
         if (s.ky_nippo_debt_plans_v1) setDebtPlans(s.ky_nippo_debt_plans_v1);
+        if (s.ky_nippo_external_notify_v1) setExternalNotifyCfg((prev) => ({ ...prev, ...s.ky_nippo_external_notify_v1 }));
 
         // 管理者の初回アクセス時：DBが空でlocalStorageに既存設定があれば自動でDBへ移行
         if (data?.isManager && Object.keys(s).length === 0) {
@@ -6962,7 +6983,122 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         </tbody>
                       </table>
                     </div>
-                  </div>
+                  
+                    {/* 外部通知設定（Discord / LINE / メールWebhook） */}
+                    <div className="mt-4 pt-4 border-t border-slate-300 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-indigo-950 border-l-4 border-indigo-600 pl-2">
+                          外部プッシュ通知設定（Discord / LINE / メール・汎用Webhook）
+                        </h3>
+                        <label className="inline-flex items-center gap-1.5 font-bold text-indigo-900 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={externalNotifyCfg.enabled}
+                            onChange={(e) => updateExternalNotifyCfg({ enabled: e.target.checked })}
+                          />
+                          <span>外部通知を有効にする</span>
+                        </label>
+                      </div>
+
+                      <div className="bg-indigo-50/40 border border-indigo-200 rounded-lg p-3 space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="space-y-0.5">
+                            <label className="text-[11px] font-bold text-slate-700">Discord Webhook URL</label>
+                            <input
+                              type="url"
+                              value={externalNotifyCfg.discordWebhookUrl}
+                              onChange={(e) => updateExternalNotifyCfg({ discordWebhookUrl: e.target.value })}
+                              placeholder="https://discord.com/api/webhooks/..."
+                              className="w-full border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                          </div>
+                          <div className="space-y-0.5">
+                            <label className="text-[11px] font-bold text-slate-700">メール / 汎用Webhook URL（GAS・Make・Zapier等）</label>
+                            <input
+                              type="url"
+                              value={externalNotifyCfg.mailWebhookUrl}
+                              onChange={(e) => updateExternalNotifyCfg({ mailWebhookUrl: e.target.value })}
+                              placeholder="https://script.google.com/macros/s/..."
+                              className="w-full border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                          </div>
+                          <div className="space-y-0.5">
+                            <label className="text-[11px] font-bold text-slate-700">LINE Messaging API チャネルアクセストークン</label>
+                            <input
+                              type="password"
+                              value={externalNotifyCfg.lineChannelAccessToken}
+                              onChange={(e) => updateExternalNotifyCfg({ lineChannelAccessToken: e.target.value })}
+                              placeholder="LINE Channel Access Token"
+                              className="w-full border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                          </div>
+                          <div className="space-y-0.5">
+                            <label className="text-[11px] font-bold text-slate-700">LINE 送信先ID（ユーザーID または グループID）</label>
+                            <input
+                              type="text"
+                              value={externalNotifyCfg.lineToId}
+                              onChange={(e) => updateExternalNotifyCfg({ lineToId: e.target.value })}
+                              placeholder="Uxxxxxxxx... または Cxxxxxxxx..."
+                              className="w-full border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label className="inline-flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={externalNotifyCfg.notifyDebtReport}
+                                onChange={(e) => updateExternalNotifyCfg({ notifyDebtReport: e.target.checked })}
+                              />
+                              <span>債務の事前報告・同意変更</span>
+                            </label>
+                            <label className="inline-flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={externalNotifyCfg.notifyDailyPay}
+                                onChange={(e) => updateExternalNotifyCfg({ notifyDailyPay: e.target.checked })}
+                              />
+                              <span>日払い申請・登録</span>
+                            </label>
+                            <label className="inline-flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={externalNotifyCfg.notifyBoardChange}
+                                onChange={(e) => updateExternalNotifyCfg({ notifyBoardChange: e.target.checked })}
+                              />
+                              <span>縦札配置盤の配置変更</span>
+                            </label>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {notifyTestMsg && <span className="text-[11px] font-bold text-indigo-800">{notifyTestMsg}</span>}
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setNotifyTestMsg("送信中...");
+                                try {
+                                  const res = await fetch("/api/notify/test", { method: "POST" });
+                                  const data = await res.json();
+                                  setNotifyTestMsg(
+                                    res.ok
+                                      ? "送信完了: " + JSON.stringify(data.results || {})
+                                      : "エラー: " + (data.error || res.status)
+                                  );
+                                } catch {
+                                  setNotifyTestMsg("通信エラー");
+                                }
+                              }}
+                              className="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1 rounded"
+                            >
+                              テスト通知を送信
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+</div>
                 )}
 
                 {/* ⑤ 債務入金・資材立替精算 */}
