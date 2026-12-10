@@ -3512,6 +3512,19 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   💳 日払いカード
                 </button>
+              {isManagerMode && (
+                <button
+                  type="button"
+                  onClick={() => setReportFormat("admin_dashboard" as any)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition ${
+                    (reportFormat as string) === "admin_dashboard"
+                      ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                      : "bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200"
+                  }`}
+                >
+                  管理者ダッシュボード
+                </button>
+              )}
                 <button
                   type="button"
                   onClick={() => setReportFormat("inspection_landscape")}
