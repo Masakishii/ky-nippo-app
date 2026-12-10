@@ -476,7 +476,22 @@ export default function AssignmentBoardPage() {
         }
       }
     })();
-    return () => {
+    return () =>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2 text-xs">
+        <span className="font-bold text-indigo-950">配置盤 ⇔ KY・日報 双方向連携</span>
+        <button
+          type="button"
+          onClick={() => {
+            void syncBoardSnapshotToDb({
+              source: "board",
+              date: new Date().toISOString().slice(0, 10),
+            });
+          }}
+          className="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1 rounded"
+        >
+          現在の配置をKY・日報へ送信同期
+        </button>
+      </div> {
       active = false;
     };
   }, []);

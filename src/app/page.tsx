@@ -450,6 +450,7 @@ export default function KyNippoApp() {
 
   // 第2弾：預り金・債務残高台帳（SQLite保存・責任者モード限定）
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
+  React.useEffect(() => { if (Array.isArray(ledgerEntries) && ledgerEntries.length > 0) persistLedgerToDb(ledgerEntries); }, [ledgerEntries]);
   const [ledgerMember, setLedgerMember] = useState<string>("");
   const [ledgerCategory, setLedgerCategory] = useState<"deposit" | "debt">("deposit");
   const [ledgerTxType, setLedgerTxType] = useState<"in" | "out">("in");
@@ -559,6 +560,21 @@ export default function KyNippoApp() {
   }, []);
 
   const saveCardState = (nextBalance: number, nextRequests: CardWithdrawRequest[]) => {
+      try {
+        void fetch("/api/admin-settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            entries: {
+              ky_nippo_card_state_v1: {
+                cardBalance: nextBalance,
+                cardRequests: nextRequests,
+                updatedAt: new Date().toISOString(),
+              },
+            },
+          }),
+        });
+      } catch {}
     setCardBalance(nextBalance);
     setCardRequests(nextRequests);
     try {
@@ -1603,6 +1619,46 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
       setCsvImportText("");
     } catch {
       setCsvImportStatus("通信エラーが発生しました。");
+    }
+  };
+
+  const [boardSyncMsg, setBoardSyncMsg] = useState("");
+
+  const persistLedgerToDb = (entries: unknown) => {
+    try {
+      void fetch("/api/admin-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entries: {
+            ky_nippo_ledger_entries_v1: entries,
+          },
+        }),
+      });
+    } catch {}
+  };
+
+  const handleApplyBoardSyncToNippo = async () => {
+    setBoardSyncMsg("配置盤データを確認中...");
+    try {
+      const res = await fetch("/api/admin-settings", { cache: "no-store" });
+      if (!res.ok) {
+        setBoardSyncMsg("配置データの取得に失敗しました");
+        return;
+      }
+      const data = await res.json();
+      const syncObj = data?.settings?.ky_nippo_board_sync_v1 || data?.ky_nippo_board_sync_v1;
+      const syncedWorkers = Array.isArray(syncObj?.workersList) ? syncObj.workersList : [];
+      if (syncedWorkers.length > 0 && typeof setWorkersList === "function") {
+        setWorkersList(syncedWorkers);
+      }
+      setBoardSyncMsg(
+        syncObj?.syncedAt
+          ? `配置盤と連携しました（最終同期: ${String(syncObj.syncedAt).replace("T", " ").slice(0, 16)}）`
+          : "配置盤の最新状態と連携しました（/board で配置を保存すると作業員名簿も自動転記されます）"
+      );
+    } catch {
+      setBoardSyncMsg("通信エラーが発生しました");
     }
   };
 
