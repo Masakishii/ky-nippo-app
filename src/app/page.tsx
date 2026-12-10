@@ -1,3 +1,4 @@
+import { DEFAULT_BANK_CONFIG, buildZenginText, buildYayoiCsv, buildFreeeCsv, triggerTextDownload, type BankAccountsConfig, type TransferItem, type AccountingJournalEntry } from "@/lib/zenginAndAccounting";
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
@@ -1447,6 +1448,22 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
     });
   };
 
+  const [bankAccountsCfg, setBankAccountsCfg] = useState<BankAccountsConfig>(() => {
+    if (typeof window === "undefined") return DEFAULT_BANK_CONFIG;
+    try {
+      const s = localStorage.getItem("ky_nippo_bank_accounts_v1");
+      return s ? { ...DEFAULT_BANK_CONFIG, ...JSON.parse(s) } : DEFAULT_BANK_CONFIG;
+    } catch {
+      return DEFAULT_BANK_CONFIG;
+    }
+  });
+  const [bankEditWorker, setBankEditWorker] = useState("");
+  const updateBankAccountsCfg = (next: BankAccountsConfig) => {
+    setBankAccountsCfg(next);
+    try { localStorage.setItem("ky_nippo_bank_accounts_v1", JSON.stringify(next)); } catch {}
+    syncAdminSettingToDb("ky_nippo_bank_accounts_v1", next);
+  };
+
 const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -1570,6 +1587,7 @@ const [debtBalances, setDebtBalances] = useState<Record<string, number>>(() => {
           setDebtMinTenureYears(Math.max(1, Number(s.ky_nippo_debt_min_tenure_v1 || 1)));
         }
         if (s.ky_nippo_debt_plans_v1) setDebtPlans(s.ky_nippo_debt_plans_v1);
+        if (s.ky_nippo_bank_accounts_v1) setBankAccountsCfg((prev) => ({ ...prev, ...s.ky_nippo_bank_accounts_v1 }));
         if (s.ky_nippo_external_notify_v1) setExternalNotifyCfg((prev) => ({ ...prev, ...s.ky_nippo_external_notify_v1 }));
 
         // 管理者の初回アクセス時：DBが空でlocalStorageに既存設定があれば自動でDBへ移行
@@ -6984,7 +7002,162 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       </table>
                     </div>
                   
-                    {/* 外部通知設定（Discord / LINE / メールWebhook） */}
+                    
+                    {/* 銀行振込口座マスタ（全銀フォーマット出力用） */}
+                    <div className="mt-4 pt-4 border-t border-slate-300 space-y-2">
+                      <h3 className="text-sm font-bold text-emerald-950 border-l-4 border-emerald-600 pl-2">
+                        銀行振込口座マスタ（全銀フォーマット・振込データ出力用）
+                      </h3>
+                      <div className="bg-emerald-50/40 border border-emerald-200 rounded-lg p-3 space-y-3 text-xs">
+                        <div className="space-y-1.5">
+                          <div className="font-bold text-emerald-900">自社（依頼人）口座情報</div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <input
+                              type="text"
+                              value={bankAccountsCfg.company.consignorCode}
+                              onChange={(e) =>
+                                updateBankAccountsCfg({
+                                  ...bankAccountsCfg,
+                                  company: { ...bankAccountsCfg.company, consignorCode: e.target.value },
+                                })
+                              }
+                              placeholder="委託者コード(10桁)"
+                              className="border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                            <input
+                              type="text"
+                              value={bankAccountsCfg.company.companyKana}
+                              onChange={(e) =>
+                                updateBankAccountsCfg({
+                                  ...bankAccountsCfg,
+                                  company: { ...bankAccountsCfg.company, companyKana: e.target.value },
+                                })
+                              }
+                              placeholder="依頼人カナ名"
+                              className="border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                            <input
+                              type="text"
+                              value={bankAccountsCfg.company.bankCode}
+                              onChange={(e) =>
+                                updateBankAccountsCfg({
+                                  ...bankAccountsCfg,
+                                  company: { ...bankAccountsCfg.company, bankCode: e.target.value },
+                                })
+                              }
+                              placeholder="銀行コード(4桁)"
+                              className="border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                            <input
+                              type="text"
+                              value={bankAccountsCfg.company.bankKana}
+                              onChange={(e) =>
+                                updateBankAccountsCfg({
+                                  ...bankAccountsCfg,
+                                  company: { ...bankAccountsCfg.company, bankKana: e.target.value },
+                                })
+                              }
+                              placeholder="銀行名(カナ)"
+                              className="border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                            <input
+                              type="text"
+                              value={bankAccountsCfg.company.branchCode}
+                              onChange={(e) =>
+                                updateBankAccountsCfg({
+                                  ...bankAccountsCfg,
+                                  company: { ...bankAccountsCfg.company, branchCode: e.target.value },
+                                })
+                              }
+                              placeholder="支店コード(3桁)"
+                              className="border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                            <input
+                              type="text"
+                              value={bankAccountsCfg.company.branchKana}
+                              onChange={(e) =>
+                                updateBankAccountsCfg({
+                                  ...bankAccountsCfg,
+                                  company: { ...bankAccountsCfg.company, branchKana: e.target.value },
+                                })
+                              }
+                              placeholder="支店名(カナ)"
+                              className="border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                            <select
+                              value={bankAccountsCfg.company.accountType}
+                              onChange={(e) =>
+                                updateBankAccountsCfg({
+                                  ...bankAccountsCfg,
+                                  company: { ...bankAccountsCfg.company, accountType: e.target.value as "1" | "2" },
+                                })
+                              }
+                              className="border border-slate-300 rounded px-2 py-1 bg-white"
+                            >
+                              <option value="1">1: 普通</option>
+                              <option value="2">2: 当座</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={bankAccountsCfg.company.accountNumber}
+                              onChange={(e) =>
+                                updateBankAccountsCfg({
+                                  ...bankAccountsCfg,
+                                  company: { ...bankAccountsCfg.company, accountNumber: e.target.value },
+                                })
+                              }
+                              placeholder="口座番号(7桁)"
+                              className="border border-slate-300 rounded px-2 py-1 bg-white"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 pt-2 border-t border-emerald-200">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-emerald-900">作業員別 振込先口座：</span>
+                            <input
+                              type="text"
+                              value={bankEditWorker}
+                              onChange={(e) => setBankEditWorker(e.target.value)}
+                              placeholder="作業員氏名を入力して編集"
+                              className="border border-slate-300 rounded px-2 py-1 bg-white w-48"
+                            />
+                          </div>
+                          {bankEditWorker.trim() && (() => {
+                            const wName = bankEditWorker.trim();
+                            const wb = bankAccountsCfg.workers[wName] || {
+                              bankCode: "",
+                              bankKana: "",
+                              branchCode: "",
+                              branchKana: "",
+                              accountType: "1" as const,
+                              accountNumber: "",
+                              holderKana: "",
+                            };
+                            const setWb = (patch: Partial<typeof wb>) =>
+                              updateBankAccountsCfg({
+                                ...bankAccountsCfg,
+                                workers: { ...bankAccountsCfg.workers, [wName]: { ...wb, ...patch } },
+                              });
+                            return (
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white p-2 rounded border border-emerald-200">
+                                <input type="text" value={wb.bankCode} onChange={(e) => setWb({ bankCode: e.target.value })} placeholder="銀行コード(4桁)" className="border border-slate-300 rounded px-2 py-1" />
+                                <input type="text" value={wb.bankKana} onChange={(e) => setWb({ bankKana: e.target.value })} placeholder="銀行名(カナ)" className="border border-slate-300 rounded px-2 py-1" />
+                                <input type="text" value={wb.branchCode} onChange={(e) => setWb({ branchCode: e.target.value })} placeholder="支店コード(3桁)" className="border border-slate-300 rounded px-2 py-1" />
+                                <input type="text" value={wb.branchKana} onChange={(e) => setWb({ branchKana: e.target.value })} placeholder="支店名(カナ)" className="border border-slate-300 rounded px-2 py-1" />
+                                <select value={wb.accountType} onChange={(e) => setWb({ accountType: e.target.value as "1" | "2" })} className="border border-slate-300 rounded px-2 py-1">
+                                  <option value="1">1: 普通</option>
+                                  <option value="2">2: 当座</option>
+                                </select>
+                                <input type="text" value={wb.accountNumber} onChange={(e) => setWb({ accountNumber: e.target.value })} placeholder="口座番号(7桁)" className="border border-slate-300 rounded px-2 py-1" />
+                                <input type="text" value={wb.holderKana} onChange={(e) => setWb({ holderKana: e.target.value })} placeholder="受取人カナ名" className="border border-slate-300 rounded px-2 py-1 sm:col-span-2" />
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    </div>
+{/* 外部通知設定（Discord / LINE / メールWebhook） */}
                     <div className="mt-4 pt-4 border-t border-slate-300 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-sm font-bold text-indigo-950 border-l-4 border-indigo-600 pl-2">

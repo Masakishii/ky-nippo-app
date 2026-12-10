@@ -18,6 +18,7 @@ const ALLOWED_KEYS = new Set([
   "ky_nippo_debt_min_tenure_v1",
   "ky_nippo_debt_plans_v1",
   "ky_nippo_external_notify_v1",
+  "ky_nippo_bank_accounts_v1",
 ]);
 
 function safeParse(json: string, fallback: any = null) {
