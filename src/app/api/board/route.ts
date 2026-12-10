@@ -1,3 +1,4 @@
+import { requireAuth, requireManager } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
@@ -80,6 +81,9 @@ async function resolveBoardAccess() {
 }
 
 export async function GET() {
+  const __guard = await requireAuth();
+  if (__guard.error) return __guard.error;
+
   try {
     const access = await resolveBoardAccess();
     if (access.role === "guest") {
@@ -165,6 +169,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const access = await resolveBoardAccess();
     if (access.role !== "admin" && access.role !== "foreman") {
@@ -316,6 +323,9 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const access = await resolveBoardAccess();
     if (access.role !== "admin" && access.role !== "foreman") {
@@ -376,6 +386,9 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const access = await resolveBoardAccess();
     if (access.role !== "admin" && access.role !== "foreman") {

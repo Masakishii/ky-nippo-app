@@ -1,3 +1,4 @@
+import { requireAuth, requireManager } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -7,6 +8,9 @@ function generateInviteCode() {
 }
 
 export async function GET(req: Request) {
+  const __guard = await requireAuth();
+  if (__guard.error) return __guard.error;
+
   try {
     const { searchParams } = new URL(req.url);
     const ownerUserId = searchParams.get("ownerUserId") || "default";
@@ -37,6 +41,9 @@ export async function GET(req: Request) {
 }
 
 export async function PUT(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const body = await req.json();
     const { id, name, accountType, region, defaultDailyWage, defaultOvertimeRate } = body;

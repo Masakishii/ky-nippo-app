@@ -1,3 +1,4 @@
+import { requireAuth, requireManager } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
@@ -6,6 +7,9 @@ export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const __guard = await requireAuth();
+  if (__guard.error) return __guard.error;
+
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -28,6 +32,9 @@ export async function PUT(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const __guard = await requireAuth();
+  if (__guard.error) return __guard.error;
+
   try {
     const { id } = await context.params;
     const body = await req.json();

@@ -1,3 +1,4 @@
+import { requireAuth, requireManager } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -22,6 +23,9 @@ function normalizeStatusAndActive(body: any) {
 }
 
 export async function GET(req: Request) {
+  const __guard = await requireAuth();
+  if (__guard.error) return __guard.error;
+
   try {
     const { searchParams } = new URL(req.url);
     const organizationId = searchParams.get("organizationId");
@@ -43,6 +47,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const body = await req.json();
     const role = VALID_ROLES.has(String(body.role)) ? String(body.role) : "worker";
@@ -80,6 +87,9 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const body = await req.json();
     if (!body.id) return NextResponse.json({ error: "IDが必要です" }, { status: 400 });
@@ -119,6 +129,9 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

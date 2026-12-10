@@ -1,7 +1,11 @@
+import { requireAuth, requireManager } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get("userId") || "";
@@ -18,6 +22,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const body = await req.json();
     const { userId, memberName, category, txType, amount, txDate, memo } = body;
@@ -43,6 +50,9 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const __guard = await requireManager();
+  if (__guard.error) return __guard.error;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
