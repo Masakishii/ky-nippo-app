@@ -434,12 +434,6 @@ export default function KyNippoApp() {
       }
     } catch {}
   };
-
-  useEffect(() => {
-    if ((reportFormat as string) === "daily_card") {
-      fetchOrgDailyReceipts((orgInfo as any)?.id || "default");
-    }
-  }, [reportFormat, orgInfo]);
   const [cardWithdrawNote, setCardWithdrawNote] = useState<string>("");
   const [cardRequests, setCardRequests] = useState<CardWithdrawRequest[]>([]);
 
@@ -1253,6 +1247,12 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   const [reportFormat, setReportFormat] = useState<
     "slip" | "invoice" | "payout_list" | "pay_statement" | "personal_pay" | "cashbook" | "daily_card" | "ledger" | "org_admin" | "inspection_landscape" | "custom_report" | "ky_single" | "team" | "monthly"
   >("slip");
+
+  useEffect(() => {
+    if ((reportFormat as string) === "daily_card") {
+      fetchOrgDailyReceipts((orgInfo as any)?.id || "default");
+    }
+  }, [reportFormat, orgInfo]);
   const [selectedRecordId, setSelectedRecordId] = useState<string>("");
   const [reportMonth, setReportMonth] = useState<string>(getTodayStr().slice(0, 7));
   const [reportSiteForMonthly, setReportSiteForMonthly] = useState<string>("ALL");
