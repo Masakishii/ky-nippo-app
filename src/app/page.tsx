@@ -1,5 +1,5 @@
-import { DEFAULT_BANK_CONFIG, buildZenginText, buildYayoiCsv, buildFreeeCsv, triggerTextDownload, type BankAccountsConfig, type TransferItem, type AccountingJournalEntry } from "@/lib/zenginAndAccounting";
 "use client";
+import { DEFAULT_BANK_CONFIG, buildZenginText, buildYayoiCsv, buildFreeeCsv, triggerTextDownload, type BankAccountsConfig, type TransferItem, type AccountingJournalEntry } from "@/lib/zenginAndAccounting";
 
 import React, { useState, useEffect, useRef } from "react";
 import {
