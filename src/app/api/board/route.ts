@@ -89,9 +89,7 @@ export async function GET() {
     if (access.role === "guest") {
       return NextResponse.json({ error: "ログインが必要です", accessRole: "guest" }, { status: 401 });
     }
-    if (access.role === "worker") {
-      return NextResponse.json({ error: "作業員アカウントは配置盤を閲覧できません", accessRole: "worker" }, { status: 403 });
-    }
+    // 作業員は後段で自分の配置現場・最小限フィールドのみに絞り込んで返却
     let lanes = await (prisma as any).boardLane.findMany({
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
@@ -143,15 +141,41 @@ export async function GET() {
       branches = [hq];
     }
 
-    if (access.role === "foreman") {
+    const isWorkerOrNonManager =
+      access.role === "worker" || access.role === "foreman" || !__guard.ctx.isManager;
+
+    if (isWorkerOrNonManager) {
+      const myNormName = String(access.userName || __guard.ctx.name || "").replace(/\s+/g, "");
       const myLaneIds = new Set(
         cards
-          .filter((c: any) => access.userName && String(c.name || "").replace(/\s+/g, "") === access.userName.replace(/\s+/g, ""))
+          .filter((c: any) => myNormName && String(c.name || "").replace(/\s+/g, "") === myNormName)
           .map((c: any) => c.laneId)
       );
-      lanes = lanes.filter((l: any) => myLaneIds.has(l.id));
-      cards = cards.filter((c: any) => myLaneIds.has(c.laneId));
-      resources = resources.filter((r: any) => myLaneIds.has(r.laneId));
+      lanes = lanes
+        .filter((l: any) => myLaneIds.has(l.id))
+        .map((l: any) => ({
+          id: l.id,
+          title: l.title,
+          laneType: l.laneType,
+          subInfo: l.subInfo || "",
+          shiftBadge: l.shiftBadge || "",
+          address: l.address || "",
+          sortOrder: l.sortOrder ?? 0,
+        }));
+      cards = cards
+        .filter((c: any) => myLaneIds.has(c.laneId))
+        .map((c: any) => ({
+          id: c.id,
+          laneId: c.laneId,
+          name: c.name,
+          roleLabel: c.roleLabel || "作業員",
+          sortOrder: c.sortOrder ?? 0,
+        }));
+      resources =
+        access.role === "foreman"
+          ? resources.filter((r: any) => myLaneIds.has(r.laneId))
+          : [];
+      branches = [];
     }
 
     return NextResponse.json({
