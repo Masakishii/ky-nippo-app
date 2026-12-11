@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import StudioCustomFormModule, { StudioFormSubmission } from "@/components/StudioCustomFormModule";
 
 export type StudioColumnKey =
   | "date"
@@ -105,7 +106,9 @@ export default function CustomReportStudio({
   branches?: any[];
 }) {
   // 画面構成：左右2ペイン・スプリットモード & アーカイブ検索ビュー切替
-  const [workspaceView, setWorkspaceView] = useState<"designer" | "archives">("designer");
+  const [workspaceView, setWorkspaceView] = useState<"designer" | "custom_forms" | "archives">("designer");
+  const [attachedFormSub, setAttachedFormSub] = useState<StudioFormSubmission | null>(null);
+  const [attachedFormMode, setAttachedFormMode] = useState<"standalone" | "append_to_report">("standalone");
   const [splitPaneMode, setSplitPaneMode] = useState<boolean>(true);
   const [previewZoom, setPreviewZoom] = useState<number>(100);
   const [fullScreenStudio, setFullScreenStudio] = useState<boolean>(false);
@@ -1099,6 +1102,15 @@ export default function CustomReportStudio({
             </button>
             <button
               type="button"
+              onClick={() => setWorkspaceView("custom_forms")}
+              className={`px-3 py-1 rounded-md font-bold ${
+                workspaceView === "custom_forms" ? "bg-emerald-600 text-white" : "text-amber-300 hover:text-white"
+              }`}
+            >
+              📋 入力フォーム作成・送信
+            </button>
+            <button
+              type="button"
               onClick={() => setWorkspaceView("archives")}
               className={`px-3 py-1 rounded-md font-bold ${
                 workspaceView === "archives" ? "bg-indigo-600 text-white" : "text-slate-300"
@@ -1176,6 +1188,22 @@ export default function CustomReportStudio({
       {/* =========================================================
        * ビューA：発行済みアーカイブ ＆ 電子帳簿保存法3要件検索・既読/承認管理
        * ========================================================= */}
+      {workspaceView === "custom_forms" && (
+        <StudioCustomFormModule
+          records={records}
+          branches={branches}
+          orgName={orgName}
+          postalCode={postalCode}
+          address={address}
+          logoDataUrl={logoDataUrl}
+          sealDataUrl={sealDataUrl}
+          onActiveSubmissionChange={(sub, mode) => {
+            setAttachedFormSub(sub);
+            setAttachedFormMode(mode);
+          }}
+        />
+      )}
+
       {workspaceView === "archives" && (
         <div className="print:hidden bg-white rounded-xl border border-slate-300 p-5 shadow-sm space-y-4 text-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
@@ -2430,6 +2458,36 @@ export default function CustomReportStudio({
                         </tbody>
                       </table>
                     </div>
+
+                    {/* 付帯カスタムフォーム確認欄（append_to_report 選択時） */}
+                    {isFinalSheet && attachedFormMode === "append_to_report" && attachedFormSub && (
+                      <div className="mt-4 border border-slate-400 rounded p-3 text-xs space-y-2">
+                        <div className="font-extrabold text-slate-800 border-b border-slate-300 pb-1 flex justify-between">
+                          <span>【{attachedFormSub.formTitle}】</span>
+                          <span className="font-normal text-[11px] text-slate-600">
+                            記入: {attachedFormSub.submittedBy}（{attachedFormSub.submittedAt}）
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {(attachedFormSub.fieldsSnapshot || []).map((f) => {
+                            const v = attachedFormSub.values?.[f.id];
+                            const disp = Array.isArray(v)
+                              ? v.map((x) => "☑" + x).join("  ")
+                              : typeof v === "boolean"
+                              ? v
+                                ? "☑ 確認済"
+                                : "☐ 未確認"
+                              : String(v ?? "");
+                            return (
+                              <div key={f.id} className={f.widthCols === 2 ? "sm:col-span-2" : ""}>
+                                <span className="font-bold text-slate-700">{f.label}: </span>
+                                <span>{disp || "-"}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* 最終ページにのみ総合計・検収サイン・押印枠を表示 */}
                     {isFinalSheet && (

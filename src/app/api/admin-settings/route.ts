@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth, requireManager } from "@/lib/access";
 
 const ALLOWED_KEYS = new Set([
+  "ky_nippo_studio_form_submissions_v1",
+  "ky_nippo_studio_forms_v1",
   "ky_nippo_branch_fleet_v1",
   "ky_nippo_customer_profiles_v1",
   "ky_nippo_report_archives_v1",
