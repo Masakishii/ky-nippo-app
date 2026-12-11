@@ -1669,6 +1669,8 @@ const [inspMockHeader, setInspMockHeader] = useState<any>({
   };
 
     const [showProStudio, setShowProStudio] = useState<boolean>(false);
+  const [proStudioInitialView, setProStudioInitialView] = useState<"designer" | "custom_forms" | "hiyari_studio" | "archives">("designer");
+  const [proStudioTick, setProStudioTick] = useState<number>(0);
 const [studioFilterQuery, setStudioFilterQuery] = useState("");
   const [studioShowStampBox, setStudioShowStampBox] = useState(true);
 
@@ -4347,11 +4349,35 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   📄 作業検収書(横)
                 </button>
-                <a
-                  href={orgInfo?.id ? `/reports?organizationId=${encodeURIComponent(orgInfo.id)}` : "/reports"}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportFormat("inspection_landscape");
+                    setProStudioInitialView("designer");
+                    setProStudioTick((n) => n + 1);
+                    setShowProStudio(true);
+                  }}
                   className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-violet-50 text-violet-900 border-violet-300 hover:bg-violet-100"
                 >
-                  📊 カスタム帳票
+                  📊 カスタム帳票スタジオ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportFormat("inspection_landscape");
+                    setProStudioInitialView("custom_forms");
+                    setProStudioTick((n) => n + 1);
+                    setShowProStudio(true);
+                  }}
+                  className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-950 border-emerald-400 hover:bg-emerald-100 shadow-xs"
+                >
+                  📋 フォーム入力・点検
+                </button>
+                <a
+                  href="/hiyari"
+                  className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-rose-50 text-rose-950 border-rose-400 hover:bg-rose-100 shadow-xs"
+                >
+                  ⚠️ ヒヤリハット・豆図
                 </a>
                 {canAccessBoard && (
                   <a
@@ -5039,6 +5065,8 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 postalCode={editPostalCode}
                 address={editAddress}
                 branches={orgBranches}
+                initialView={proStudioInitialView}
+                initialViewTick={proStudioTick}
               />
             )}
             {reportFormat === "inspection_landscape" && !showProStudio && (

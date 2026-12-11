@@ -98,6 +98,8 @@ export default function CustomReportStudio({
   postalCode,
   address,
   branches = [],
+  initialView,
+  initialViewTick,
 }: {
   records: any[];
   reportMonth: string;
@@ -105,9 +107,14 @@ export default function CustomReportStudio({
   postalCode?: string;
   address?: string;
   branches?: any[];
+  initialView?: "designer" | "custom_forms" | "hiyari_studio" | "archives";
+  initialViewTick?: number;
 }) {
   // 画面構成：左右2ペイン・スプリットモード & アーカイブ検索ビュー切替
-  const [workspaceView, setWorkspaceView] = useState<"designer" | "custom_forms" | "hiyari_studio" | "archives">("designer");
+  const [workspaceView, setWorkspaceView] = useState<"designer" | "custom_forms" | "hiyari_studio" | "archives">(initialView || "designer");
+  useEffect(() => {
+    if (initialView) setWorkspaceView(initialView);
+  }, [initialView, initialViewTick]);
   const [attachedFormSub, setAttachedFormSub] = useState<StudioFormSubmission | null>(null);
   const [attachedFormMode, setAttachedFormMode] = useState<"standalone" | "append_to_report">("standalone");
   const [splitPaneMode, setSplitPaneMode] = useState<boolean>(true);
