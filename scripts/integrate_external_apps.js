@@ -12,9 +12,138 @@ function copyIfExists(src, dest) {
   }
   return false;
 }
+function findFirstHtml(dir, preferNames = ["index.html"]) {
+  if (!fs.existsSync(dir)) return null;
+  for (const name of preferNames) {
+    const p = path.join(dir, name);
+    if (fs.existsSync(p)) return p;
+  }
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".html"));
+  return files.length ? path.join(dir, files[0]) : null;
+}
+
+ensureDir("public/genba-suite");
 
 // ---------------------------------------------------------
-// A. /api/admin-settings に全アプリのDB保存キーを許可追加
+// 0. 豆図新旧・野帳・写真台帳・ヒヤリハットの共通データ変換ブリッジ
+// ---------------------------------------------------------
+if (!fs.existsSync("public/genba-suite/universal_mamezu_bridge.js")) {
+  fs.writeFileSync(
+    "public/genba-suite/universal_mamezu_bridge.js",
+    `(function () {
+  "use strict";
+  const KEY = "genba_shared_mamezu_bridge_v1";
+  const LATEST_OBJ_KEY = "genba_shared_mamezu_latest_obj_v1";
+  const origSetItem = Storage.prototype.setItem;
+  const origGetItem = Storage.prototype.getItem;
+
+  function normalizeToArray(raw) {
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === "object" && (parsed.pngDataUrl || parsed.dataUrl)) {
+        return [{
+          id: parsed.id || "mz_bridge_" + (parsed.updatedAt || Date.now()),
+          title: parsed.title || "豆図スタジオ Pro",
+          dataUrl: parsed.dataUrl || parsed.pngDataUrl,
+          pngDataUrl: parsed.pngDataUrl || parsed.dataUrl,
+          objects: parsed.objects || [],
+          createdAt: parsed.createdAt || new Date().toLocaleString("ja-JP"),
+          updatedAt: parsed.updatedAt || Date.now(),
+        }];
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Storage.prototype.setItem = function (k, v) {
+    if (this === localStorage && k === KEY) {
+      try {
+        const parsed = JSON.parse(v);
+        if (parsed && !Array.isArray(parsed) && (parsed.pngDataUrl || parsed.dataUrl)) {
+          const item = {
+            id: "mz_v5_" + Date.now(),
+            title: parsed.title || "豆図スタジオ Pro",
+            dataUrl: parsed.pngDataUrl || parsed.dataUrl,
+            pngDataUrl: parsed.pngDataUrl || parsed.dataUrl,
+            objects: parsed.objects || [],
+            createdAt: new Date().toLocaleString("ja-JP"),
+            updatedAt: parsed.updatedAt || Date.now(),
+          };
+          origSetItem.call(localStorage, LATEST_OBJ_KEY, JSON.stringify(item));
+          const prevArr = normalizeToArray(origGetItem.call(localStorage, KEY));
+          return origSetItem.call(localStorage, KEY, JSON.stringify([item, ...prevArr].slice(0, 30)));
+        } else if (Array.isArray(parsed) && parsed.length > 0) {
+          const top = parsed[0];
+          if (top && (top.dataUrl || top.pngDataUrl)) {
+            origSetItem.call(localStorage, LATEST_OBJ_KEY, JSON.stringify({
+              id: top.id || "mz_arr_" + Date.now(),
+              title: top.title || "共有豆図",
+              pngDataUrl: top.pngDataUrl || top.dataUrl,
+              dataUrl: top.dataUrl || top.pngDataUrl,
+              objects: top.objects || [],
+              updatedAt: Date.now(),
+            }));
+          }
+        }
+      } catch (_) {}
+    }
+    return origSetItem.call(this, k, v);
+  };
+
+  if (typeof document !== "undefined" && (document.title.includes("ヒヤリ") || location.pathname.includes("/hiyari-app/index.html"))) {
+    Storage.prototype.getItem = function (k) {
+      if (this === localStorage && k === KEY) {
+        const latest = origGetItem.call(localStorage, LATEST_OBJ_KEY);
+        if (latest) return latest;
+      }
+      return origGetItem.call(this, k);
+    };
+  }
+})();`,
+    "utf8"
+  );
+}
+
+// ---------------------------------------------------------
+// A. ZIPから工事写真台帳(kojisya) / 野帳(yacho) / 豆図旧CAD(mamezu) も確実に配置
+//    (sticky-board内の workspace-studio もフォールバックとして利用)
+// ---------------------------------------------------------
+const wsDir = ".external-repos/sticky-board/docs/workspace-studio/workspace-studio/apps";
+
+const ledgerSrc =
+  findFirstHtml(".external-repos/kojisya", ["index.html", "construction_ledger_app.html"]) ||
+  findFirstHtml(path.join(wsDir, "photo-ledger"));
+if (ledgerSrc && !fs.existsSync("public/genba-suite/photo_ledger.html")) {
+  copyIfExists(ledgerSrc, "public/genba-suite/photo_ledger.html");
+  console.log("✅ Placed photo_ledger.html from", ledgerSrc);
+}
+
+const yachoSrc =
+  findFirstHtml(".external-repos/yacho", ["index.html", "fieldnote_app.html"]) ||
+  findFirstHtml(path.join(wsDir, "fieldnote"));
+if (yachoSrc && !fs.existsSync("public/genba-suite/fieldnote.html")) {
+  copyIfExists(yachoSrc, "public/genba-suite/fieldnote.html");
+  console.log("✅ Placed fieldnote.html from", yachoSrc);
+}
+
+const mamezuOldSrc =
+  findFirstHtml(".external-repos/mamezu", ["index.html", "mamezu_app.html"]) ||
+  findFirstHtml(path.join(wsDir, "mamezu-studio"));
+if (mamezuOldSrc && !fs.existsSync("public/genba-suite/mamezu_cad.html")) {
+  copyIfExists(mamezuOldSrc, "public/genba-suite/mamezu_cad.html");
+  console.log("✅ Placed mamezu_cad.html from", mamezuOldSrc);
+}
+
+if (fs.existsSync(".external-repos/mamezu/mamezu_presets.js") && !fs.existsSync("public/genba-suite/mamezu_presets.js")) {
+  copyIfExists(".external-repos/mamezu/mamezu_presets.js", "public/genba-suite/mamezu_presets.js");
+} else if (fs.existsSync("public/hiyari-app/mamezu_presets.js") && !fs.existsSync("public/genba-suite/mamezu_presets.js")) {
+  copyIfExists("public/hiyari-app/mamezu_presets.js", "public/genba-suite/mamezu_presets.js");
+}
+
+// ---------------------------------------------------------
+// B. /api/admin-settings と /api/genba-suite の構成
 // ---------------------------------------------------------
 {
   const p = "src/app/api/admin-settings/route.ts";
@@ -38,14 +167,8 @@ function copyIfExists(src, dest) {
       }
     }
     fs.writeFileSync(p, code, "utf8");
-    console.log("✅ Updated ALLOWED_KEYS in /api/admin-settings");
   }
-}
 
-// ---------------------------------------------------------
-// B. /api/genba-suite を拡張（社員名簿・健康確認メモDB保存にも対応）
-// ---------------------------------------------------------
-{
   ensureDir("src/app/api/genba-suite");
   fs.writeFileSync(
     "src/app/api/genba-suite/route.ts",
@@ -165,53 +288,32 @@ export async function POST(req: Request) {
 `,
     "utf8"
   );
-  console.log("✅ Updated /api/genba-suite/route.ts");
 }
 
 // ---------------------------------------------------------
-// C. 1) koubanmanager の統合 (/kouban)
+// C. 工番マネージャー (/kouban)
 // ---------------------------------------------------------
-if (fs.existsSync(".external-repos/koubanmanager/app/page.tsx")) {
+const kmSrc = fs.existsSync(".external-repos/koubanmanager/app/page.tsx")
+  ? ".external-repos/koubanmanager/app/page.tsx"
+  : ".external-repos/koubanmanager/src/app/page.tsx";
+
+if (fs.existsSync(kmSrc)) {
   ensureDir("src/app/kouban");
-  let code = fs.readFileSync(".external-repos/koubanmanager/app/page.tsx", "utf8");
+  let code = fs.readFileSync(kmSrc, "utf8");
 
-  // 初期連携先URLをこのVPS内の各統合アプリへ自動設定
-  code = code.replace(
-    /mamezuAppUrl:\s*['"][^'"]*['"]/g,
-    "mamezuAppUrl: '/genba-suite?app=mamezu_new'"
-  );
-  code = code.replace(
-    /healthAppUrl:\s*['"][^'"]*['"]/g,
-    "healthAppUrl: '/genba-suite?app=health'"
-  );
-  code = code.replace(
-    /fieldnoteAppUrl:\s*['"][^'"]*['"]/g,
-    "fieldnoteAppUrl: '/genba-suite?app=fieldnote'"
-  );
-  code = code.replace(
-    /ledgerAppUrl:\s*['"][^'"]*['"]/g,
-    "ledgerAppUrl: '/genba-suite?app=photo_ledger'"
-  );
-  code = code.replace(
-    /memoAppUrl:\s*['"][^'"]*['"]/g,
-    "memoAppUrl: '/logmemo'"
-  );
-  code = code.replace(
-    /stickyAppUrl:\s*['"][^'"]*['"]/g,
-    "stickyAppUrl: '/sticky-board'"
-  );
+  code = code
+    .replace(/mamezuAppUrl:\s*['"][^'"]*['"]/g, "mamezuAppUrl: '/genba-suite?app=mamezu_new'")
+    .replace(/healthAppUrl:\s*['"][^'"]*['"]/g, "healthAppUrl: '/genba-suite?app=health'")
+    .replace(/fieldnoteAppUrl:\s*['"][^'"]*['"]/g, "fieldnoteAppUrl: '/genba-suite?app=fieldnote'")
+    .replace(/ledgerAppUrl:\s*['"][^'"]*['"]/g, "ledgerAppUrl: '/genba-suite?app=photo_ledger'")
+    .replace(/memoAppUrl:\s*['"][^'"]*['"]/g, "memoAppUrl: '/logmemo'")
+    .replace(/stickyAppUrl:\s*['"][^'"]*['"]/g, "stickyAppUrl: '/sticky-board'");
 
-  // 付箋ボード起票時にVPS自身の /api/sticky/push へも同時保存する
   code = code.replace(
     "const res = await fetch(`${base}/api/sticky/push`, {",
     "await fetch('/api/sticky/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_key: site.site_key, kouban_no: boardCode, boardId: boardCode, source_app: 'kouban', title: `${site.kouban_no ? `[${site.kouban_no}] ` : ''}${site.site_name}`, body: bodyLines, ref_id: site.site_key, priority: 'normal' }) }).catch(() => {});\n      const res = await fetch(`${base}/api/sticky/push`, {"
   );
 
-  // 社内DB (Prisma) 自動同期＆トップ画面へ戻るナビバー注入
-  code = code.replace(
-    "persistSites(next: KoubanSiteItem[]) => {",
-    `persistSites = (next: KoubanSiteItem[]) => {`
-  );
   code = code.replace(
     "localStorage.setItem(STORAGE_KEY_SITES, JSON.stringify(next));",
     `localStorage.setItem(STORAGE_KEY_SITES, JSON.stringify(next));
@@ -222,7 +324,6 @@ if (fs.existsSync(".external-repos/koubanmanager/app/page.tsx")) {
       }).catch(() => {});`
   );
 
-  // ヘッダー直上にトップ画面復帰バーを追加
   code = code.replace(
     '<div className="min-h-screen bg-slate-100 text-slate-800 pb-16">',
     `<div className="min-h-screen bg-slate-100 text-slate-800 pb-16">
@@ -238,11 +339,11 @@ if (fs.existsSync(".external-repos/koubanmanager/app/page.tsx")) {
   );
 
   fs.writeFileSync("src/app/kouban/page.tsx", code, "utf8");
-  console.log("✅ Integrated koubanmanager -> src/app/kouban/page.tsx");
+  console.log("✅ Integrated /kouban");
 }
 
 // ---------------------------------------------------------
-// D. 2) memo-app (LogMemo) の統合 (/logmemo + /api/notes + /api/todoist)
+// D. LogMemo (/logmemo + /api/notes + /api/todoist)
 // ---------------------------------------------------------
 if (fs.existsSync(".external-repos/memo-app/src/app/page.tsx")) {
   ensureDir("src/lib/logmemo");
@@ -256,7 +357,6 @@ if (fs.existsSync(".external-repos/memo-app/src/app/page.tsx")) {
   copyIfExists(".external-repos/memo-app/src/lib/stickyPush.ts", "src/lib/logmemo/stickyPush.ts");
   copyIfExists(".external-repos/memo-app/src/app/api/todoist/route.ts", "src/app/api/todoist/route.ts");
 
-  // analyze/route.ts の import パスを @/lib/logmemo/* へ書き換え
   if (fs.existsSync(".external-repos/memo-app/src/app/api/notes/analyze/route.ts")) {
     let anCode = fs.readFileSync(".external-repos/memo-app/src/app/api/notes/analyze/route.ts", "utf8");
     anCode = anCode
@@ -265,7 +365,6 @@ if (fs.existsSync(".external-repos/memo-app/src/app/page.tsx")) {
     fs.writeFileSync("src/app/api/notes/analyze/route.ts", anCode, "utf8");
   }
 
-  // notes/route.ts から @opennextjs/cloudflare を除去し、VPS Prisma DB永続フォールバックを追加
   fs.writeFileSync(
     "src/app/api/notes/route.ts",
     `import { NextRequest, NextResponse } from 'next/server';
@@ -346,7 +445,6 @@ export async function GET(request: NextRequest) {
       }
     } catch {}
   }
-
   const allMap = await readLocalDbNotes();
   const list = Array.isArray(allMap[siteKey]) ? allMap[siteKey] : [];
   return NextResponse.json(list.map((n) => normalizeNoteImages(n)));
@@ -375,7 +473,6 @@ export async function POST(request: NextRequest) {
       created_at: new Date().toISOString(),
     });
 
-    // VPS Prisma DB にも保存
     const allMap = await readLocalDbNotes();
     const curList = Array.isArray(allMap[siteKey]) ? allMap[siteKey] : [];
     allMap[siteKey] = [savedNote, ...curList].slice(0, 200);
@@ -410,7 +507,7 @@ export async function POST(request: NextRequest) {
           if (data && data.ok !== false && !data.error) savedNote = normalizeNoteImages(data);
         }
       } catch (e) {
-        syncError = e instanceof Error ? e.message : '外部同期スキップ（社内DB保存済）';
+        syncError = e instanceof Error ? e.message : '社内DB保存済';
       }
     }
     const syncMs = Date.now() - syncStart;
@@ -473,24 +570,22 @@ export async function DELETE(request: NextRequest) {
   mmPage = mmPage
     .replace("@/lib/offlineQueue", "@/lib/logmemo/offlineQueue")
     .replace("navigator.serviceWorker.register('/sw.js')", "Promise.resolve()")
-    // 付箋ボード送信時にVPS内 /api/sticky/push にも同時送信
     .replace(
       "const res = await fetch(`${baseUrl}/api/sticky/push`, {",
       "await fetch('/api/sticky/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_key: resolvedSiteKey, kouban_no: resolvedKouban, boardId: isPrivate ? 'PRIVATE' : undefined, source_app: 'logmemo', title: autoTitle, body: note.content, media_url: firstImg, ref_id: note.id }) }).catch(() => {});\n      const res = await fetch(`${baseUrl}/api/sticky/push`, {"
     );
   fs.writeFileSync("src/app/logmemo/page.tsx", mmPage, "utf8");
-  console.log("✅ Integrated memo-app (LogMemo) -> src/app/logmemo/page.tsx");
+  console.log("✅ Integrated /logmemo");
 }
 
 // ---------------------------------------------------------
-// E. 3) sticky-board の統合 (/sticky-board + /api/sticky + /api/sticky/push + /api/sticky/ai + drawing_pc.html)
+// E. Sticky Board (/sticky-board + /api/sticky + /api/sticky/push + drawing_pc.html)
 // ---------------------------------------------------------
 if (fs.existsSync(".external-repos/sticky-board/src/app/page.tsx")) {
   ensureDir("src/types");
   ensureDir("src/app/sticky-board");
   ensureDir("src/app/api/sticky/ai");
   ensureDir("src/app/api/sticky/push");
-  ensureDir("public/genba-suite");
 
   copyIfExists(".external-repos/sticky-board/src/types/stickyNote.ts", "src/types/stickyNote.ts");
   copyIfExists(
@@ -498,7 +593,6 @@ if (fs.existsSync(".external-repos/sticky-board/src/app/page.tsx")) {
     "public/genba-suite/drawing_pc.html"
   );
 
-  // Prisma DB 永続化版 /api/sticky/route.ts
   fs.writeFileSync(
     "src/app/api/sticky/route.ts",
     `import { NextRequest, NextResponse } from 'next/server';
@@ -506,7 +600,7 @@ import { prisma } from '@/lib/prisma';
 
 const DB_KEY = 'ky_nippo_sticky_boards_v1';
 
-export async function readAllStickyBoards(): Promise<Record<string, any>> {
+async function readAllStickyBoards(): Promise<Record<string, any>> {
   try {
     const row = await (prisma as any).adminSetting?.findUnique?.({ where: { key: DB_KEY } });
     if (row?.value) {
@@ -517,7 +611,7 @@ export async function readAllStickyBoards(): Promise<Record<string, any>> {
   return {};
 }
 
-export async function writeAllStickyBoards(boards: Record<string, any>): Promise<void> {
+async function writeAllStickyBoards(boards: Record<string, any>): Promise<void> {
   const payload = JSON.stringify(boards);
   await (prisma as any).adminSetting?.upsert?.({
     where: { key: DB_KEY },
@@ -553,7 +647,6 @@ export async function POST(req: NextRequest) {
     "utf8"
   );
 
-  // 他アプリ（野帳・写真台帳・LogMemo・工番管理）からの「📌 付箋へ送る」受け口 /api/sticky/push/route.ts
   fs.writeFileSync(
     "src/app/api/sticky/push/route.ts",
     `import { NextRequest, NextResponse } from 'next/server';
@@ -614,7 +707,7 @@ export async function POST(req: NextRequest) {
     await (prisma as any).adminSetting?.upsert?.({
       where: { key: DB_KEY },
       update: { value: JSON.stringify(boards) },
-      create: { key: DB_KEY, value: JSON.stringify(boards) },
+      create: { key: DB_KEY, value: payloadValue(boards) },
     });
 
     return NextResponse.json({ ok: true, boardId: targetBoardId, noteId: newNote.id });
@@ -622,11 +715,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
   }
 }
+
+function payloadValue(obj: unknown): string {
+  return JSON.stringify(obj);
+}
 `,
     "utf8"
   );
 
-  // /api/sticky/ai/route.ts のモデル名を安定稼働モデル配列へ補正
   let aiCode = fs.readFileSync(".external-repos/sticky-board/src/app/api/sticky/ai/route.ts", "utf8");
   aiCode = aiCode.replace(
     "models/gemini-3.8-flash:generateContent",
@@ -636,7 +732,6 @@ export async function POST(req: NextRequest) {
 
   let sbPage = fs.readFileSync(".external-repos/sticky-board/src/app/page.tsx", "utf8");
   sbPage = sbPage.replace("navigator.serviceWorker.register('/sw.js')", "Promise.resolve()");
-  // URLクエリ ?room=工番 で開かれたら自動的にその工番フィルタを選択
   sbPage = sbPage.replace(
     "fetchFromCloud(loadedCfg, true);",
     `try {
@@ -650,22 +745,19 @@ export async function POST(req: NextRequest) {
     fetchFromCloud(loadedCfg, true);`
   );
   fs.writeFileSync("src/app/sticky-board/page.tsx", sbPage, "utf8");
-  console.log("✅ Integrated sticky-board -> src/app/sticky-board/page.tsx + /api/sticky/*");
+  console.log("✅ Integrated /sticky-board");
 }
 
 // ---------------------------------------------------------
-// F. 4) healthcheckday の統合 (public/genba-suite/health.html + 社員名簿連動ブリッジ)
+// F. 健康確認メモ (public/genba-suite/health.html)
 // ---------------------------------------------------------
-if (fs.existsSync(".external-repos/healthcheckday/index.html")) {
-  ensureDir("public/genba-suite");
-  let hcHtml = fs.readFileSync(".external-repos/healthcheckday/index.html", "utf8");
-
+const hcSrc = findFirstHtml(".external-repos/healthcheckday", ["index.html", "code_artifact (36).html"]);
+if (hcSrc) {
+  let hcHtml = fs.readFileSync(hcSrc, "utf8");
   const hcBridgeJs = `(function () {
   "use strict";
   async function initHealthBridge() {
     if (document.getElementById("kyHealthTopBar")) return;
-
-    // URLパラメータ (?site_key=...&site_name=...) 自動反映
     try {
       const sp = new URLSearchParams(window.location.search);
       const sk = sp.get("site_key") || "";
@@ -750,15 +842,24 @@ if (fs.existsSync(".external-repos/healthcheckday/index.html")) {
     hcHtml = hcHtml.replace("</body>", '  <script src="/genba-suite/ky_health_bridge.js"></script>\n</body>');
   }
   fs.writeFileSync("public/genba-suite/health.html", hcHtml, "utf8");
-  console.log("✅ Integrated healthcheckday -> public/genba-suite/health.html");
+  console.log("✅ Integrated public/genba-suite/health.html");
 }
 
 // ---------------------------------------------------------
-// G. 野帳・写真台帳の「📌 付箋」ボタンもVPS内 /api/sticky/push へ同時起票するよう補強
+// G. 静的HTMLアプリ群へ共通ブリッジ＆付箋ミラーリング配線
 // ---------------------------------------------------------
-for (const htmlPath of ["public/genba-suite/photo_ledger.html", "public/genba-suite/fieldnote.html"]) {
+for (const htmlPath of [
+  "public/genba-suite/photo_ledger.html",
+  "public/genba-suite/fieldnote.html",
+  "public/genba-suite/mamezu_cad.html",
+  "public/hiyari-app/index.html",
+  "public/hiyari-app/mamezu_studio.html",
+]) {
   if (fs.existsSync(htmlPath)) {
     let h = fs.readFileSync(htmlPath, "utf8");
+    if (!h.includes("universal_mamezu_bridge.js")) {
+      h = h.replace("</head>", '  <script src="/genba-suite/universal_mamezu_bridge.js"></script>\n</head>');
+    }
     if (!h.includes("/*__LOCAL_STICKY_MIRROR__*/")) {
       const mirrorScript = `<script>/*__LOCAL_STICKY_MIRROR__*/
 (function(){
@@ -766,11 +867,11 @@ for (const htmlPath of ["public/genba-suite/photo_ledger.html", "public/genba-su
     const sp = new URLSearchParams(location.search);
     const sk = sp.get("site_key"), sn = sp.get("site_name");
     if (sk) {
-      for (const k of ["genba_cloud_sync_config_v1", "genba_fieldnote_cloud_sync_v1"]) {
+      for (const k of ["genba_cloud_sync_config_v1", "genba_fieldnote_cloud_sync_v1", "mamezu_studio_cloud_cfg_v1"]) {
         const cur = JSON.parse(localStorage.getItem(k) || "{}");
-        cur.activeSiteKey = sk;
+        cur.activeSiteKey = sk; cur.siteKey = sk;
         cur.savedSites = cur.savedSites || [];
-        if (!cur.savedSites.some(x => x.siteKey === sk)) cur.savedSites.unshift({ siteKey: sk, siteName: sn || sk, url: cur.activeUrl || "" });
+        if (!cur.savedSites.some(x => x.siteKey === sk)) cur.savedSites.unshift({ siteKey: sk, siteName: sn || sk, url: cur.activeUrl || cur.apiUrl || "" });
         localStorage.setItem(k, JSON.stringify(cur));
       }
     }
@@ -788,14 +889,15 @@ for (const htmlPath of ["public/genba-suite/photo_ledger.html", "public/genba-su
 })();
 </script>`;
       h = h.replace("</head>", mirrorScript + "\n</head>");
-      fs.writeFileSync(htmlPath, h, "utf8");
     }
+    fs.writeFileSync(htmlPath, h, "utf8");
   }
 }
 
 // ---------------------------------------------------------
-// H. 統合スイート切替コンポーネント (HiyariHattoStudioEmbed.tsx) & /genba-suite を全10アプリ対応に更新
+// H. 全10アプリ対応 統合スイート画面 & トップメニュー1クリックボタン追加
 // ---------------------------------------------------------
+ensureDir("src/app/genba-suite");
 fs.writeFileSync(
   "src/components/HiyariHattoStudioEmbed.tsx",
   `"use client";
@@ -956,49 +1058,43 @@ export default function GenbaSuitePage() {
   "utf8"
 );
 
-// ---------------------------------------------------------
-// I. トップ画面 (src/app/page.tsx) に新アプリ群の1クリック直行ボタンを追加
-// ---------------------------------------------------------
+// トップ画面 (src/app/page.tsx) に全アプリの1クリック直行ボタンを追加
 {
   const p = "src/app/page.tsx";
   if (fs.existsSync(p)) {
     let code = fs.readFileSync(p, "utf8");
-    if (!code.includes('href="/kouban"')) {
-      const targetAnchor = 'href="/hiyari"';
-      const idx = code.indexOf(targetAnchor);
-      if (idx !== -1) {
-        const startTag = code.lastIndexOf("<a", idx);
-        const newMenuLinks = `<a
-                  href="/kouban"
-                  className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-amber-100 text-amber-950 border-amber-500 hover:bg-amber-200 shadow-xs"
-                >
-                  🏗️ 工番・現場統括ハブ
-                </a>
-                <a
-                  href="/logmemo"
-                  className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-cyan-50 text-cyan-950 border-cyan-400 hover:bg-cyan-100 shadow-xs"
-                >
-                  🧠 LogMemo(AIメモ)
-                </a>
-                <a
-                  href="/sticky-board"
-                  className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-yellow-50 text-yellow-950 border-yellow-400 hover:bg-yellow-100 shadow-xs"
-                >
-                  📌 現場付箋ボード
-                </a>
-                <a
-                  href="/genba-suite?app=health"
-                  className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-950 border-emerald-400 hover:bg-emerald-100 shadow-xs"
-                >
-                  🩺 健康確認メモ
-                </a>
-                `;
-        code = code.slice(0, startTag) + newMenuLinks + code.slice(startTag);
+    const targetAnchor = 'href="/hiyari"';
+    const idx = code.indexOf(targetAnchor);
+    if (idx !== -1) {
+      const startTag = code.lastIndexOf("<a", idx);
+      let extra = "";
+      if (!code.includes('href="/kouban"')) {
+        extra += `<a href="/kouban" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-amber-100 text-amber-950 border-amber-500 hover:bg-amber-200 shadow-xs">🏗️ 工番・現場統括ハブ</a>\n                `;
+      }
+      if (!code.includes('href="/logmemo"')) {
+        extra += `<a href="/logmemo" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-cyan-50 text-cyan-950 border-cyan-400 hover:bg-cyan-100 shadow-xs">🧠 LogMemo(AIメモ)</a>\n                `;
+      }
+      if (!code.includes('href="/sticky-board"')) {
+        extra += `<a href="/sticky-board" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-yellow-50 text-yellow-950 border-yellow-400 hover:bg-yellow-100 shadow-xs">📌 現場付箋ボード</a>\n                `;
+      }
+      if (!code.includes('app=health')) {
+        extra += `<a href="/genba-suite?app=health" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-950 border-emerald-400 hover:bg-emerald-100 shadow-xs">🩺 健康確認メモ</a>\n                `;
+      }
+      if (!code.includes('app=fieldnote')) {
+        extra += `<a href="/genba-suite?app=fieldnote" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-teal-50 text-teal-950 border-teal-400 hover:bg-teal-100 shadow-xs">📓 現場測量・野帳</a>\n                `;
+      }
+      if (!code.includes('app=photo_ledger')) {
+        extra += `<a href="/genba-suite?app=photo_ledger" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-orange-50 text-orange-950 border-orange-400 hover:bg-orange-100 shadow-xs">📷 工事写真台帳</a>\n                `;
+      }
+      if (!code.includes('app=mamezu_cad')) {
+        extra += `<a href="/genba-suite?app=mamezu_cad" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-sky-50 text-sky-950 border-sky-400 hover:bg-sky-100 shadow-xs">📏 豆図Pro(旧CAD)</a>\n                `;
+      }
+      if (extra) {
+        code = code.slice(0, startTag) + extra + code.slice(startTag);
         fs.writeFileSync(p, code, "utf8");
-        console.log("✅ Added 1-click menu buttons (工番ハブ / LogMemo / 付箋ボード / 健康確認) to src/app/page.tsx");
       }
     }
   }
 }
 
-console.log("🎉 All external apps successfully transformed and integrated!");
+console.log("🎉 全10アプリの展開・変換・配線が完了しました！");

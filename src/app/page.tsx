@@ -4373,6 +4373,13 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   📋 フォーム入力・点検
                 </button>
+                <a href="/kouban" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-amber-100 text-amber-950 border-amber-500 hover:bg-amber-200 shadow-xs">🏗️ 工番・現場統括ハブ</a>
+                <a href="/logmemo" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-cyan-50 text-cyan-950 border-cyan-400 hover:bg-cyan-100 shadow-xs">🧠 LogMemo(AIメモ)</a>
+                <a href="/sticky-board" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-yellow-50 text-yellow-950 border-yellow-400 hover:bg-yellow-100 shadow-xs">📌 現場付箋ボード</a>
+                <a href="/genba-suite?app=health" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-950 border-emerald-400 hover:bg-emerald-100 shadow-xs">🩺 健康確認メモ</a>
+                <a href="/genba-suite?app=fieldnote" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-teal-50 text-teal-950 border-teal-400 hover:bg-teal-100 shadow-xs">📓 現場測量・野帳</a>
+                <a href="/genba-suite?app=photo_ledger" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-orange-50 text-orange-950 border-orange-400 hover:bg-orange-100 shadow-xs">📷 工事写真台帳</a>
+                <a href="/genba-suite?app=mamezu_cad" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-sky-50 text-sky-950 border-sky-400 hover:bg-sky-100 shadow-xs">📏 豆図Pro(旧CAD)</a>
                 <a
                   href="/hiyari"
                   className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-rose-50 text-rose-950 border-rose-400 hover:bg-rose-100 shadow-xs"

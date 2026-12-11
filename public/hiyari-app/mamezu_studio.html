@@ -37,6 +37,34 @@
     ::-webkit-scrollbar-thumb { background: #363644; border-radius: 9999px; }
   </style>
   <script src="mamezu_presets.js"></script>
+  <script src="/genba-suite/universal_mamezu_bridge.js"></script>
+<script>/*__LOCAL_STICKY_MIRROR__*/
+(function(){
+  try {
+    const sp = new URLSearchParams(location.search);
+    const sk = sp.get("site_key"), sn = sp.get("site_name");
+    if (sk) {
+      for (const k of ["genba_cloud_sync_config_v1", "genba_fieldnote_cloud_sync_v1", "mamezu_studio_cloud_cfg_v1"]) {
+        const cur = JSON.parse(localStorage.getItem(k) || "{}");
+        cur.activeSiteKey = sk; cur.siteKey = sk;
+        cur.savedSites = cur.savedSites || [];
+        if (!cur.savedSites.some(x => x.siteKey === sk)) cur.savedSites.unshift({ siteKey: sk, siteName: sn || sk, url: cur.activeUrl || cur.apiUrl || "" });
+        localStorage.setItem(k, JSON.stringify(cur));
+      }
+    }
+  } catch(_){}
+  const origFetch = window.fetch;
+  window.fetch = async function(input, init) {
+    try {
+      const urlStr = typeof input === "string" ? input : (input && input.url) || "";
+      if (urlStr.includes("/api/sticky/push") && !urlStr.startsWith("/api/sticky/push") && init && init.method === "POST") {
+        origFetch("/api/sticky/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: init.body }).catch(()=>{});
+      }
+    } catch(_){}
+    return origFetch.apply(this, arguments);
+  };
+})();
+</script>
 </head>
 <body>
 

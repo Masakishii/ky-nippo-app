@@ -1,0 +1,2422 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>現場記録・図面編集システム - PC版（Illustrator風GUIモックアップ）</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #1e1e1e;
+            color: #e2e8f0;
+            user-select: none;
+        }
+
+        /* Illustrator風ペーストボード（作業台） */
+        .ai-pasteboard {
+            background-color: #242426;
+            background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+
+        /* アートボード（図面用紙）グリッド */
+        .artboard-grid {
+            background-color: #ffffff;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+                linear-gradient(to right, rgba(100, 116, 139, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(100, 116, 139, 0.35) 1px, transparent 1px);
+            background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+        }
+
+        /* イラレ風バウンディングボックス（スマートガイドカラー） */
+        .ai-selected {
+            outline: 1.5px solid #38bdf8 !important;
+            outline-offset: 2px;
+            z-index: 35 !important;
+        }
+
+        .ai-handle {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #ffffff;
+            border: 1.5px solid #0284c7;
+            pointer-events: auto;
+            z-index: 45;
+        }
+        .ai-h-nw { top: -4px; left: -4px; cursor: nwse-resize; }
+        .ai-h-n  { top: -4px; left: calc(50% - 4px); cursor: ns-resize; }
+        .ai-h-ne { top: -4px; right: -4px; cursor: nesw-resize; }
+        .ai-h-e  { top: calc(50% - 4px); right: -4px; cursor: ew-resize; }
+        .ai-h-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+        .ai-h-s  { bottom: -4px; left: calc(50% - 4px); cursor: ns-resize; }
+        .ai-h-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+        .ai-h-w  { top: calc(50% - 4px); left: -4px; cursor: ew-resize; }
+
+        /* 透明スウォッチ（白地に赤斜線） */
+        .swatch-none {
+            background: linear-gradient(to top left, #ffffff calc(50% - 1.2px), #ef4444 50%, #ffffff calc(50% + 1.2px));
+        }
+
+        /* ダークUI用カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e1e1e;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        @media print {
+            body {
+                background: #ffffff !important;
+                overflow: visible !important;
+                height: auto !important;
+            }
+            header, aside, footer, #ai-control-bar, .no-print {
+                display: none !important;
+            }
+            #workspace-ledger {
+                display: flex !important;
+                background: #ffffff !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col text-xs">
+
+    <!-- ========================================================= -->
+    <!-- 1. 最上部アプリケーションメニューバー（Illustrator風） -->
+    <!-- ========================================================= -->
+    <header class="h-8 bg-[#18181a] border-b border-[#333336] px-2.5 flex items-center justify-between shrink-0 z-40">
+        <div class="flex items-center gap-3">
+            <!-- アプリバッジ（Ai風アイコン） -->
+            <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded bg-amber-600 text-slate-950 font-black text-[11px] tracking-tighter">Gm</span>
+                <span class="font-bold text-slate-200 text-[11px]">現場図面・是正スタジオ PC</span>
+            </div>
+
+            <!-- トップメニュー項目 -->
+            <nav class="hidden md:flex items-center gap-1 text-[11px] text-slate-300">
+                <button onclick="openExportModal()" class="px-2 py-0.5 rounded hover:bg-[#2d2d30] cursor-pointer">ファイル(F)</button>
+                <button onclick="undoLastAction()" class="px-2 py-0.5 rounded hover:bg-[#2d2d30] cursor-pointer">編集(E)</button>
+                <button onclick="duplicateSelectedObj()" class="px-2 py-0.5 rounded hover:bg-[#2d2d30] cursor-pointer">オブジェクト(O)</button>
+                <button onclick="selectTool('text')" class="px-2 py-0.5 rounded hover:bg-[#2d2d30] cursor-pointer">書式(T)</button>
+                <button onclick="toggleSmartGuides()" id="menu-smartguide-btn" class="px-2 py-0.5 rounded hover:bg-[#2d2d30] text-sky-400 font-bold cursor-pointer">スマートガイド: ON</button>
+            </nav>
+
+            <!-- ワークスペース切替（図面 / 台帳 / 野帳） -->
+            <div class="flex items-center bg-[#262629] p-0.5 rounded border border-[#3a3a3e] text-[10px] font-bold">
+                <button onclick="switchWorkspace('artboard')" id="ws-btn-artboard" class="px-2 py-0.5 rounded bg-sky-600 text-white cursor-pointer">🗺️ 図面アートボード</button>
+                <button onclick="switchWorkspace('ledger')" id="ws-btn-ledger" class="px-2 py-0.5 rounded text-slate-300 hover:text-white cursor-pointer">📷 工事写真台帳</button>
+                <button onclick="switchWorkspace('fieldnote')" id="ws-btn-fieldnote" class="px-2 py-0.5 rounded text-slate-300 hover:text-white cursor-pointer">📓 測量野帳</button>
+            </div>
+        </div>
+
+        <!-- 右：互換ステータス・保存・Discord送信 -->
+        <div class="flex items-center gap-2 text-[11px]">
+            <span class="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#262629] border border-[#3a3a3e] text-[10px] text-emerald-400 font-bold" title="スマホ(4種)・タブレット(7種)・PC(10種)で同一データを完全互換表示">
+                <span>🔄</span><span>全端末互換（PC囲み10種フル）</span>
+            </span>
+            <button onclick="openExportModal()" class="px-2.5 py-0.5 bg-[#2d2d30] hover:bg-[#3c3c40] border border-[#454549] rounded text-slate-100 font-bold cursor-pointer">
+                💾 保存 / 書き出し
+            </button>
+            <button onclick="openDiscordModal()" class="px-2.5 py-0.5 bg-indigo-600 hover:bg-indigo-500 rounded text-white font-bold cursor-pointer flex items-center gap-1">
+                <span>📤</span><span>Discord送信</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- 2. 上部コントロールバー（選択オブジェクト連動・イラレ象徴バー） -->
+    <!-- ========================================================= -->
+    <div id="ai-control-bar" class="h-9 bg-[#2b2b2e] border-b border-[#3a3a3e] px-3 flex items-center gap-2.5 overflow-x-auto shrink-0 z-30 text-[11px]">
+        <!-- JSで選択状態に応じて動的描画 -->
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- 3. メイン3ペイン（左ツールボックス ＋ 中央アートボード ＋ 右ドッキングパネル） -->
+    <!-- ========================================================= -->
+    <div class="flex-1 min-h-0 flex overflow-hidden relative">
+
+        <!-- 3-1. 左端：Illustrator風 2列ツールボックス ＋ 塗り/線スウォッチ -->
+        <aside class="w-[68px] bg-[#262629] border-r border-[#3a3a3e] flex flex-col justify-between py-2 px-1.5 shrink-0 z-20 select-none">
+            <div class="space-y-1">
+                <!-- 2列ツールグリッド -->
+                <div class="grid grid-cols-2 gap-1">
+                    <button onclick="selectTool('select')" id="tool-select" class="ai-tool-btn h-7 rounded bg-sky-600 text-white flex items-center justify-center text-sm cursor-pointer" title="選択ツール (V)">
+                        ↖️
+                    </button>
+                    <button onclick="selectTool('direct')" id="tool-direct" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="ダイレクト選択・端点編集 (A)">
+                        ⌖
+                    </button>
+
+                    <button onclick="selectTool('line')" id="tool-line" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="直線ツール (\)">
+                        📏
+                    </button>
+                    <button onclick="selectTool('arrow')" id="tool-arrow" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="矢印線ツール">
+                        ➡️
+                    </button>
+
+                    <button onclick="selectTool('freehand')" id="tool-freehand" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="鉛筆（手描き線）ツール (N)">
+                        ✏️
+                    </button>
+                    <button onclick="selectTool('text')" id="tool-text" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center font-serif font-black text-sm cursor-pointer" title="文字ツール (T) ※囲み10種対応">
+                        T
+                    </button>
+
+                    <button onclick="selectTool('rect')" id="tool-rect" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="長方形ツール (M)">
+                        ⬜
+                    </button>
+                    <button onclick="selectTool('circle')" id="tool-circle" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="楕円・正円ツール (L)">
+                        ⭕
+                    </button>
+
+                    <button onclick="selectTool('cloud')" id="tool-cloud" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="雲マーク囲みツール">
+                        ☁️
+                    </button>
+                    <button onclick="selectTool('zigzag')" id="tool-zigzag" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="ギザギザ強調ツール">
+                        💥
+                    </button>
+
+                    <button onclick="selectTool('hatch')" id="tool-hatch" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="ハッチング（斜線塗り）ツール">
+                        ▨
+                    </button>
+                    <button onclick="selectTool('dimension')" id="tool-dimension" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="寸法線ツール（縮尺連動）">
+                        📐
+                    </button>
+
+                    <button onclick="selectTool('pin')" id="tool-pin" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="管理ピン配置（連動表自動追加）">
+                        📍
+                    </button>
+                    <button onclick="selectTool('stamp')" id="tool-stamp" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="現場スタンプ配置">
+                        🚧
+                    </button>
+
+                    <button onclick="selectTool('freetable')" id="tool-freetable" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="自由表（3×4）配置">
+                        📊
+                    </button>
+                    <button onclick="selectTool('pintable')" id="tool-pintable" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="ピン連動表をアートボードへ配置">
+                        📋
+                    </button>
+
+                    <button onclick="selectTool('crop_copy')" id="tool-crop_copy" class="ai-tool-btn h-7 rounded hover:bg-[#38383c] text-slate-200 flex items-center justify-center text-sm cursor-pointer" title="図の一部切り抜き貼付">
+                        ✂️
+                    </button>
+                </div>
+
+                <div class="border-t border-[#3a3a3e] my-1.5"></div>
+
+                <!-- Undo / 削除 -->
+                <div class="grid grid-cols-2 gap-1">
+                    <button onclick="undoLastAction()" class="h-7 rounded hover:bg-[#38383c] text-slate-300 flex items-center justify-center text-xs cursor-pointer" title="取り消し (Ctrl+Z)">
+                        ↩️
+                    </button>
+                    <button onclick="deleteSelectedObj()" class="h-7 rounded hover:bg-rose-900/60 text-rose-400 flex items-center justify-center text-xs cursor-pointer" title="選択オブジェクト削除 (Del)">
+                        🗑️
+                    </button>
+                </div>
+            </div>
+
+            <!-- 下部：Illustrator名物「塗り（Fill）＆ 線（Stroke）」重なりカラーボックス -->
+            <div class="pt-2 border-t border-[#3a3a3e] flex flex-col items-center gap-1.5">
+                <div class="relative w-11 h-11">
+                    <!-- 線（Stroke）スウォッチ（右下・枠型） -->
+                    <div id="toolbox-stroke-box"
+                         onclick="setActiveColorTarget('stroke')"
+                         style="border-color: #ef4444;"
+                         class="absolute bottom-0 right-0 w-7 h-7 border-[4px] bg-[#262629] shadow cursor-pointer flex items-center justify-center"
+                         title="線（枠線・文字色）カラー">
+                        <div class="w-3 h-3 bg-[#262629]"></div>
+                    </div>
+                    <!-- 塗り（Fill）スウォッチ（左上・ベタ塗り／透明） -->
+                    <div id="toolbox-fill-box"
+                         onclick="setActiveColorTarget('fill')"
+                         class="absolute top-0 left-0 w-7 h-7 border border-slate-400 shadow-md cursor-pointer swatch-none"
+                         title="塗り（中の塗りつぶし／透明）カラー">
+                    </div>
+                    <!-- 塗り/線入替矢印（右上） -->
+                    <button onclick="swapFillAndStrokeColors()" class="absolute -top-0.5 right-0 text-[10px] text-slate-300 hover:text-white leading-none cursor-pointer" title="塗りと線を入替 (Shift+X)">
+                        ⇄
+                    </button>
+                </div>
+
+                <!-- カラーピッカー連動 ＋ クイック3ボタン（カラー・透明） -->
+                <div class="flex items-center gap-1">
+                    <label class="w-4 h-4 rounded-xs border border-slate-500 overflow-hidden cursor-pointer" style="background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);" title="フルカラー選択">
+                        <input type="color" id="ai-master-color-picker" value="#ef4444" oninput="applyToolboxColor(this.value)" class="opacity-0 w-full h-full cursor-pointer">
+                    </label>
+                    <button onclick="applyToolboxColor('#ef4444')" class="w-3.5 h-3.5 rounded-xs bg-red-500 border border-slate-500 cursor-pointer" title="標準赤"></button>
+                    <button onclick="applyToolboxColor('transparent')" class="w-3.5 h-3.5 rounded-xs border border-slate-500 swatch-none cursor-pointer" title="透明（塗りなし）"></button>
+                </div>
+                <span id="toolbox-target-label" class="text-[9px] text-slate-400 font-bold">編集中: 線/文字</span>
+            </div>
+        </aside>
+
+        <!-- 3-2. 中央：ペーストボード ＆ 図面アートボード領域 -->
+        <main class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
+
+            <!-- ワークスペースA：図面アートボード -->
+            <div id="workspace-artboard" class="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <!-- ドキュメントタブバー（イラレのファイルタブ風） -->
+                <div class="h-7 bg-[#1d1d1f] border-b border-[#333336] px-2 flex items-center justify-between text-[11px] shrink-0">
+                    <div class="flex items-center gap-1 overflow-x-auto">
+                        <button onclick="switchArtboardPage(0)" id="ab-tab-0" class="ab-tab px-3 py-1 bg-[#2b2b2e] text-white font-bold border-t-2 border-sky-500 rounded-t cursor-pointer whitespace-nowrap">
+                            ○○新築工事_1F平面図.gm @ 100% (CMYK/GPU)
+                        </button>
+                        <button onclick="switchArtboardPage(1)" id="ab-tab-1" class="ab-tab px-3 py-1 bg-[#18181a] text-slate-400 hover:text-slate-200 rounded-t cursor-pointer whitespace-nowrap">
+                            EV開口詳細図_拡大.gm
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 text-[10px] text-slate-400 shrink-0">
+                        <span>縮尺:</span>
+                        <select onchange="updateScaleDenom(this.value)" class="bg-[#262629] border border-[#3a3a3e] rounded px-1.5 py-0.5 text-amber-300 font-bold outline-none cursor-pointer">
+                            <option value="50">1/50</option>
+                            <option value="100" selected>1/100</option>
+                            <option value="200">1/200</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- ペーストボードスクロール領域 -->
+                <div id="ai-pasteboard-scroll" class="flex-1 ai-pasteboard overflow-auto p-8 flex items-center justify-center relative">
+                    <!-- アートボード本体（白紙図面シート） -->
+                    <div id="ai-artboard"
+                         onmousedown="onBoardMouseDown(event)"
+                         onmousemove="onBoardMouseMove(event)"
+                         onmouseup="onBoardMouseUp(event)"
+                         onclick="onBoardClick(event)"
+                         class="relative w-[760px] h-[540px] shrink-0 artboard-grid shadow-[0_18px_45px_rgba(0,0,0,0.65)] border border-slate-500 overflow-visible select-none transition-transform origin-center">
+
+                        <!-- アートボード左上ラベル（イラレ仕様） -->
+                        <div class="absolute -top-5 left-0 text-[10px] font-mono text-slate-400 flex items-center gap-2 pointer-events-none">
+                            <span>01 アートボード 1 (760 × 540 px / 1/100)</span>
+                        </div>
+
+                        <!-- 建築平面図（下絵SVG） -->
+                        <svg viewBox="0 0 760 540" class="w-full h-full pointer-events-none">
+                            <rect x="48" y="48" width="664" height="444" fill="rgba(255,255,255,0.75)" stroke="#334155" stroke-width="4" />
+                            <rect x="56" y="56" width="648" height="428" fill="none" stroke="#64748b" stroke-width="1.5" />
+                            <!-- 通り芯 -->
+                            <line x1="220" y1="24" x2="220" y2="516" stroke="#94a3b8" stroke-width="1" stroke-dasharray="6,4" />
+                            <line x1="540" y1="24" x2="540" y2="516" stroke="#94a3b8" stroke-width="1" stroke-dasharray="6,4" />
+                            <line x1="24" y1="270" x2="736" y2="270" stroke="#94a3b8" stroke-width="1" stroke-dasharray="6,4" />
+                            <!-- 柱型 -->
+                            <rect x="210" y="40" width="20" height="20" fill="#334155" />
+                            <rect x="530" y="40" width="20" height="20" fill="#334155" />
+                            <rect x="210" y="260" width="20" height="20" fill="#334155" />
+                            <rect x="530" y="260" width="20" height="20" fill="#334155" />
+                            <rect x="210" y="480" width="20" height="20" fill="#334155" />
+                            <rect x="530" y="480" width="20" height="20" fill="#334155" />
+                            <!-- EV開口 -->
+                            <rect x="145" y="135" width="105" height="72" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+                            <line x1="145" y1="135" x2="250" y2="207" stroke="#94a3b8" stroke-width="1.5" />
+                            <line x1="250" y1="135" x2="145" y2="207" stroke="#94a3b8" stroke-width="1.5" />
+                            <text x="197" y="175" text-anchor="middle" font-size="11" font-weight="bold" fill="#475569">EV開口</text>
+                            <!-- 間仕切 -->
+                            <line x1="380" y1="56" x2="380" y2="270" stroke="#475569" stroke-width="2.5" />
+                            <line x1="220" y1="360" x2="704" y2="360" stroke="#475569" stroke-width="2.5" />
+                            <!-- 基準寸法線 -->
+                            <g data-layer="dimension" class="layer-group">
+                                <line x1="220" y1="510" x2="540" y2="510" stroke="#2563eb" stroke-width="1.5" />
+                                <line x1="220" y1="503" x2="220" y2="517" stroke="#2563eb" stroke-width="1.5" />
+                                <line x1="540" y1="503" x2="540" y2="517" stroke="#2563eb" stroke-width="1.5" />
+                                <rect x="320" y="500" width="120" height="18" rx="4" fill="#ffffff" stroke="#93c5fd" stroke-width="1" />
+                                <text x="380" y="512" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8" class="ab-dim-label">3,600 mm (1/100)</text>
+                            </g>
+                        </svg>
+
+                        <!-- ドラッグ描画中プレビューSVG -->
+                        <svg id="ai-preview-svg" class="absolute inset-0 w-full h-full pointer-events-none z-40" viewBox="0 0 760 540"></svg>
+
+                        <!-- オブジェクト配置層 -->
+                        <div id="ai-objects-layer" class="absolute inset-0 pointer-events-none"></div>
+
+                        <!-- 管理ピン配置層 -->
+                        <div id="ai-pins-layer" class="absolute inset-0 pointer-events-none"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ワークスペースB：工事写真台帳プレビュー（ピン連動 ＋ ピン外・自由入力対応） -->
+            <div id="workspace-ledger" class="hidden flex-1 min-h-0 bg-[#242426] overflow-auto p-6 flex flex-col items-center">
+                <!-- 台帳操作ツールバー（印刷時は非表示） -->
+                <div class="no-print w-[680px] max-w-full mb-3 bg-[#18181a] border border-[#3a3a3e] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="addStandalonePhotoEntry()" class="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded font-extrabold cursor-pointer shadow-xs">
+                            ＋ 📷 ピン外の写真を自由追加
+                        </button>
+                        <label class="relative overflow-hidden px-2.5 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded font-bold cursor-pointer inline-flex items-center gap-1">
+                            <span>📁 写真ファイル読込</span>
+                            <input type="file" accept="image/*" multiple onchange="handleStandalonePhotoFiles(event)" class="absolute inset-0 opacity-0 cursor-pointer" />
+                        </label>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <div class="inline-flex rounded bg-[#262629] p-0.5 border border-[#3a3a3e] font-bold text-[10px]">
+                            <button onclick="setLedgerFilter('all')" id="lflt-all" class="lflt-btn px-2 py-0.5 rounded bg-sky-600 text-white cursor-pointer">すべて</button>
+                            <button onclick="setLedgerFilter('pin')" id="lflt-pin" class="lflt-btn px-2 py-0.5 rounded text-slate-300 cursor-pointer">📍ピン連動</button>
+                            <button onclick="setLedgerFilter('standalone')" id="lflt-standalone" class="lflt-btn px-2 py-0.5 rounded text-slate-300 cursor-pointer">📷ピン外自由</button>
+                        </div>
+                        <button onclick="window.print()" class="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded font-bold cursor-pointer">
+                            🖨️ 印刷 / PDF
+                        </button>
+                    </div>
+                </div>
+
+                <!-- A4縦 工事写真台帳シート -->
+                <div class="w-[680px] max-w-full min-h-[840px] bg-white text-slate-900 p-6 shadow-2xl space-y-3 h-fit">
+                    <div class="border-b-2 border-slate-800 pb-2 flex flex-wrap justify-between items-end gap-2">
+                        <div>
+                            <div class="text-base font-black">工事写真台帳（A4縦・ピン連動 ＆ ピン外自由入力対応）</div>
+                            <div class="text-[11px] text-slate-600 mt-0.5">
+                                工事名：<input type="text" value="○○新築工事 1F平面図" class="border-b border-slate-400 font-bold text-slate-800 outline-none px-1 w-56 select-text" />
+                            </div>
+                        </div>
+                        <div id="ai-ledger-count-badge" class="text-[10px] font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded border border-slate-300">
+                            全 4 件
+                        </div>
+                    </div>
+                    <div id="ai-ledger-rows" class="space-y-3"></div>
+                </div>
+            </div>
+
+            <!-- ワークスペースC：測量野帳モード -->
+            <div id="workspace-fieldnote" class="hidden flex-1 min-h-0 bg-[#242426] overflow-auto p-6 flex flex-col items-center">
+                <div class="w-[740px] min-h-[500px] bg-[#fffef7] text-slate-900 border-2 border-emerald-700 shadow-2xl p-5 flex flex-col gap-3">
+                    <div class="flex items-center justify-between border-b-2 border-emerald-700 pb-2 font-bold text-emerald-950">
+                        <span>📓 測量野帳連動シート（PCスタジオ版）</span>
+                        <span class="text-xs">2026/11/22 / 天候: 晴れ / 担当: 椎名</span>
+                    </div>
+                    <div class="grid grid-cols-12 gap-4 flex-1">
+                        <textarea class="col-span-6 bg-transparent border border-emerald-200 rounded p-2.5 text-xs leading-6 outline-none resize-none">【1F レベル・開口部確認野帳】&#10;・EVホール開口部の仮設手すり設置状況を点検&#10;・北側通り芯X3梁貫通スリーブ位置の再照合完了</textarea>
+                        <div class="col-span-6">
+                            <table class="w-full border-collapse border border-emerald-600 text-xs bg-white">
+                                <thead class="bg-emerald-100 font-bold">
+                                    <tr><th class="border border-emerald-600 p-1.5">測点</th><th class="border border-emerald-600 p-1.5">後視</th><th class="border border-emerald-600 p-1.5">前視</th><th class="border border-emerald-600 p-1.5">備考</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td class="border border-emerald-600 p-1.5">BM.1</td><td class="border border-emerald-600 p-1.5 text-right">1.425</td><td class="border border-emerald-600 p-1.5"></td><td class="border border-emerald-600 p-1.5">基準点</td></tr>
+                                    <tr><td class="border border-emerald-600 p-1.5">No.1</td><td class="border border-emerald-600 p-1.5"></td><td class="border border-emerald-600 p-1.5 text-right">1.380</td><td class="border border-emerald-600 p-1.5">1Fスラブ</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 最下部：Illustrator風 ステータスバー -->
+            <footer class="h-6 bg-[#18181a] border-t border-[#333336] px-3 flex items-center justify-between text-[10px] text-slate-400 shrink-0 select-none">
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-1">
+                        <button onclick="zoomBoard(-0.1)" class="px-1.5 hover:text-white cursor-pointer">－</button>
+                        <span id="ai-zoom-text" class="font-mono font-bold text-slate-200 w-10 text-center">100%</span>
+                        <button onclick="zoomBoard(0.1)" class="px-1.5 hover:text-white cursor-pointer">＋</button>
+                    </div>
+                    <span>|</span>
+                    <span id="ai-status-tool" class="text-sky-400 font-bold">選択ツール (V)</span>
+                </div>
+                <div class="flex items-center gap-3 font-mono">
+                    <span id="ai-cursor-coord">X: 0 px  Y: 0 px</span>
+                    <span>|</span>
+                    <span>ショートカット: [V]選択 [T]文字 [M]四角 [P]矢印 [Del]削除</span>
+                </div>
+            </footer>
+        </main>
+
+        <!-- 3-3. 右端：Illustrator風 ドッキングパネル群（アコーディオン展開・折りたたみ） -->
+        <aside class="w-[330px] xl:w-[360px] bg-[#262629] border-l border-[#3a3a3e] flex flex-col shrink-0 min-h-0 overflow-y-auto z-20">
+
+            <!-- パネル①：プロパティ（Properties） -->
+            <div class="border-b border-[#3a3a3e]">
+                <button onclick="toggleDockSection('sec-props')" class="w-full px-3 py-2 bg-[#2f2f33] hover:bg-[#36363b] flex items-center justify-between font-bold text-[11px] text-slate-100 cursor-pointer">
+                    <span>⚙️ プロパティ（アピアランス・文字・囲み10種）</span>
+                    <span id="sec-props-arrow">▾</span>
+                </button>
+                <div id="sec-props" class="p-3 space-y-3 text-xs">
+                    <!-- JSで選択オブジェクトに応じた詳細UIを描画 -->
+                </div>
+            </div>
+
+            <!-- パネル②：レイヤー（Layers） -->
+            <div class="border-b border-[#3a3a3e]">
+                <button onclick="toggleDockSection('sec-layers')" class="w-full px-3 py-2 bg-[#2f2f33] hover:bg-[#36363b] flex items-center justify-between font-bold text-[11px] text-slate-100 cursor-pointer">
+                    <span>📑 レイヤー（表示・ロック・不透明度）</span>
+                    <span id="sec-layers-arrow">▾</span>
+                </button>
+                <div id="sec-layers" class="p-2.5 space-y-1.5 text-[11px]">
+                    <div class="flex items-center justify-between p-1.5 rounded bg-[#1f1f22] border border-[#3a3a3e]">
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="toggleLayerVis('before', this)" class="w-5 text-center cursor-pointer">👁️</button>
+                            <button onclick="toggleLayerLock('before', this)" class="w-5 text-center cursor-pointer">🔓</button>
+                            <span class="w-1.5 h-4 rounded-xs bg-rose-500"></span>
+                            <span class="font-bold text-slate-200">是正指示・テキスト注釈</span>
+                        </div>
+                        <input type="range" min="10" max="100" value="100" oninput="setLayerOpacity('before', this.value)" class="w-16 accent-sky-500 cursor-pointer">
+                    </div>
+                    <div class="flex items-center justify-between p-1.5 rounded bg-[#1f1f22] border border-[#3a3a3e]">
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="toggleLayerVis('safety', this)" class="w-5 text-center cursor-pointer">👁️</button>
+                            <button onclick="toggleLayerLock('safety', this)" class="w-5 text-center cursor-pointer">🔓</button>
+                            <span class="w-1.5 h-4 rounded-xs bg-amber-500"></span>
+                            <span class="font-bold text-slate-200">安全設備スタンプ</span>
+                        </div>
+                        <input type="range" min="10" max="100" value="100" oninput="setLayerOpacity('safety', this.value)" class="w-16 accent-sky-500 cursor-pointer">
+                    </div>
+                    <div class="flex items-center justify-between p-1.5 rounded bg-[#1f1f22] border border-[#3a3a3e]">
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="toggleLayerVis('dimension', this)" class="w-5 text-center cursor-pointer">👁️</button>
+                            <button onclick="toggleLayerLock('dimension', this)" class="w-5 text-center cursor-pointer">🔓</button>
+                            <span class="w-1.5 h-4 rounded-xs bg-blue-500"></span>
+                            <span class="font-bold text-slate-200">寸法線（縮尺連動）</span>
+                        </div>
+                        <input type="range" min="10" max="100" value="100" oninput="setLayerOpacity('dimension', this.value)" class="w-16 accent-sky-500 cursor-pointer">
+                    </div>
+                </div>
+            </div>
+
+            <!-- パネル③：管理ピン連動表 ＆ 自由表（3×4） -->
+            <div class="border-b border-[#3a3a3e]">
+                <button onclick="toggleDockSection('sec-tables')" class="w-full px-3 py-2 bg-[#2f2f33] hover:bg-[#36363b] flex items-center justify-between font-bold text-[11px] text-slate-100 cursor-pointer">
+                    <span>📋 管理ピン連動表 ＆ 自由表 (3×4)</span>
+                    <span id="sec-tables-arrow">▾</span>
+                </button>
+                <div id="sec-tables" class="p-2.5 space-y-2 text-[11px]">
+                    <div class="flex items-center justify-between">
+                        <div class="inline-flex rounded bg-[#18181a] p-0.5 border border-[#3a3a3e] font-bold text-[10px]">
+                            <button onclick="switchRightTableMode('pin')" id="rtab-pin" class="px-2 py-0.5 rounded bg-sky-600 text-white cursor-pointer">📍 ピン連動表</button>
+                            <button onclick="switchRightTableMode('free')" id="rtab-free" class="px-2 py-0.5 rounded text-slate-400 hover:text-white cursor-pointer">📊 自由表 (3×4)</button>
+                        </div>
+                        <button onclick="exportPinCsv()" class="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded text-[10px] font-bold cursor-pointer">📥 CSV</button>
+                    </div>
+
+                    <!-- ピン連動表 -->
+                    <div id="rpanel-pin" class="space-y-1.5">
+                        <div class="max-h-44 overflow-auto border border-[#3a3a3e] rounded">
+                            <table class="w-full text-left border-collapse text-[10px]">
+                                <thead class="bg-[#18181a] text-slate-300 sticky top-0">
+                                    <tr>
+                                        <th class="p-1.5 text-center w-10">No</th>
+                                        <th class="p-1.5 text-center w-14">状態</th>
+                                        <th class="p-1.5">指摘・指示内容（直接編集可）</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ai-pin-table-body" class="divide-y divide-[#333336] bg-[#1f1f22]"></tbody>
+                            </table>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="addNewPinAt(320, 240)" class="py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-bold cursor-pointer">
+                                ＋ 新規ピン追加
+                            </button>
+                            <button onclick="placePinTableOnArtboard()" class="py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold cursor-pointer">
+                                📌 図面へ表配置
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 自由表 (3×4) -->
+                    <div id="rpanel-free" class="hidden space-y-1.5">
+                        <div id="ai-free-table-wrap" class="overflow-auto border border-[#3a3a3e] rounded bg-white text-slate-900"></div>
+                        <button onclick="placeFreeTableOnArtboard()" class="w-full py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-bold cursor-pointer">
+                            📌 アートボードへ自由表を配置
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- パネル④：工事写真（ピン連動 ＋ ピン外・自由入力） -->
+            <div>
+                <button onclick="toggleDockSection('sec-links')" class="w-full px-3 py-2 bg-[#2f2f33] hover:bg-[#36363b] flex items-center justify-between font-bold text-[11px] text-slate-100 cursor-pointer">
+                    <span>📷 工事写真（ピン連動 ＋ ピン外自由入力）</span>
+                    <span id="sec-links-arrow">▾</span>
+                </button>
+                <div id="sec-links" class="p-2.5 text-[11px]">
+                    <div id="ai-photo-link-box" class="p-2 rounded bg-[#1f1f22] border border-[#3a3a3e] space-y-2"></div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- 保存・書き出しモーダル -->
+    <div id="ai-export-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-[#262629] border border-[#454549] rounded-xl shadow-2xl w-full max-w-sm overflow-hidden text-xs">
+            <div class="px-4 py-2.5 bg-[#18181a] border-b border-[#3a3a3e] flex items-center justify-between font-bold">
+                <span>💾 書き出し・保存（PNG / CSV）</span>
+                <button onclick="closeExportModal()" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+            </div>
+            <div class="p-4 space-y-2">
+                <button onclick="exportArtboardPng()" class="w-full py-2.5 px-3 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-bold flex justify-between cursor-pointer">
+                    <span>🖼️ アートボード全体（高解像度PNG）を書き出し</span><span>↓</span>
+                </button>
+                <button onclick="exportPinCsv()" class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold flex justify-between cursor-pointer">
+                    <span>📥 ピン連動管理表（CSV）を書き出し</span><span>↓</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Discord送信モーダル -->
+    <div id="ai-discord-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-[#262629] border border-[#454549] rounded-xl shadow-2xl w-full max-w-md overflow-hidden text-xs">
+            <div class="px-4 py-2.5 bg-indigo-950 border-b border-indigo-800 flex items-center justify-between font-bold">
+                <span>📤 Discord 複数チャンネル一括送信</span>
+                <button onclick="closeDiscordModal()" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+            </div>
+            <div class="p-4 space-y-2.5">
+                <label class="flex items-center justify-between p-2.5 rounded-lg bg-[#1f1f22] border border-indigo-500/40 font-bold cursor-pointer">
+                    <span>🔒 個人メモチャンネル（下見・AI整理用）</span>
+                    <input type="checkbox" checked class="accent-indigo-500">
+                </label>
+                <label class="flex items-center justify-between p-2.5 rounded-lg bg-[#1f1f22] border border-indigo-500/40 font-bold cursor-pointer">
+                    <span>🏗️ 現場共有チャンネル（○○新築工事）</span>
+                    <input type="checkbox" checked class="accent-indigo-500">
+                </label>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button onclick="closeDiscordModal()" class="px-3 py-1.5 rounded bg-[#333336] font-bold cursor-pointer">キャンセル</button>
+                    <button onclick="executeDiscordSend()" class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer">一括送信を実行</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="ai-toast" class="hidden fixed bottom-9 left-1/2 -translate-x-1/2 bg-slate-900 border border-sky-500/60 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl z-50">
+        完了しました
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 状態・データ構造（スマホ4種・タブレット7種・PC10種と完全互換）
+        // ==========================================
+        let currentTool = 'select';
+        let activeColorTarget = 'stroke'; // 'stroke' | 'fill'
+        let defaultStrokeColor = '#ef4444';
+        let defaultFillColor = 'transparent';
+        let boardZoom = 1.0;
+        let scaleDenom = 100;
+        let smartGuidesOn = true;
+        let selectedObjId = 'obj_txt_1';
+        let selectedPinId = 1;
+        let ledgerFilter = 'all'; // 'all' | 'pin' | 'standalone'
+
+        let isDragging = false;
+        let isResizing = false;
+        let resizeHandleDir = null;
+        let dragStartPt = { x: 0, y: 0 };
+        let dragOrigPos = { x: 0, y: 0 };
+        let dragOrigBox = { x: 0, y: 0, w: 0, h: 0, fontSize: 14 };
+        let isDrawingNew = false;
+        let drawPoints = [];
+
+        // 全10種類の囲みスタイル定義（スマホ4種・タブレット7種・PC10種完全互換）
+        const TEXT_BOX_STYLES_10 = [
+            { id: 'none',     label: '① 囲みなし',     compat: '全端末共通' },
+            { id: 'solid',    label: '② 実線枠',       compat: '全端末共通' },
+            { id: 'round',    label: '③ 角丸枠',       compat: '全端末共通' },
+            { id: 'double',   label: '④ 二重線枠',     compat: 'タブ/PC' },
+            { id: 'dashed',   label: '⑤ 破線枠',       compat: 'タブ/PC' },
+            { id: 'pill',     label: '⑥ 丸ピル枠',     compat: 'タブ/PC' },
+            { id: 'callout',  label: '⑦ 吹き出し枠',   compat: '全端末共通' },
+            { id: 'left-bar', label: '⑧ 左太帯付箋',   compat: 'PC専用UI(全端末表示)' },
+            { id: 'bracket',  label: '⑨ カギ括弧枠',   compat: 'PC専用UI(全端末表示)' },
+            { id: 'octagon',  label: '⑩ 八角形枠',     compat: 'PC専用UI(全端末表示)' }
+        ];
+
+        // 初期オブジェクト配列（選択・変形・プロパティ連動）
+        let artboardObjects = [
+            {
+                id: 'obj_cloud_1',
+                type: 'cloud',
+                layer: 'before',
+                x: 112,
+                y: 105,
+                w: 165,
+                h: 120,
+                strokeColor: '#ef4444',
+                fillColor: 'rgba(239, 68, 68, 0.08)',
+                strokeWidth: 3,
+                lineStyle: 'solid',
+                opacity: 100
+            },
+            {
+                id: 'obj_txt_1',
+                type: 'text',
+                layer: 'before',
+                x: 124,
+                y: 232,
+                text: '開口養生不足！\n至急手すり復旧',
+                textColor: '#ef4444',
+                fillColor: '#ffffff',
+                borderColor: '#ef4444',
+                fontSize: 14,
+                bold: true,
+                italic: false,
+                underline: false,
+                doubleUnderline: false,
+                outlineWhite: true,
+                boxStyle: 'left-bar',
+                opacity: 100
+            },
+            {
+                id: 'obj_arrow_1',
+                type: 'arrow',
+                layer: 'before',
+                x: 285,
+                y: 185,
+                w: 120,
+                h: 40,
+                strokeColor: '#ef4444',
+                fillColor: 'transparent',
+                strokeWidth: 3,
+                lineStyle: 'solid',
+                opacity: 100
+            },
+            {
+                id: 'obj_txt_2',
+                type: 'text',
+                layer: 'before',
+                x: 415,
+                y: 168,
+                text: '仮設区画ライン確認',
+                textColor: '#1d4ed8',
+                fillColor: '#eff6ff',
+                borderColor: '#2563eb',
+                fontSize: 13,
+                bold: true,
+                italic: false,
+                underline: false,
+                doubleUnderline: false,
+                outlineWhite: false,
+                boxStyle: 'octagon',
+                opacity: 100
+            },
+            {
+                id: 'obj_stamp_1',
+                type: 'stamp',
+                layer: 'safety',
+                x: 245,
+                y: 185,
+                icon: '🚧',
+                fontSize: 28,
+                opacity: 100
+            },
+            {
+                id: 'obj_stamp_2',
+                type: 'stamp',
+                layer: 'safety',
+                x: 545,
+                y: 120,
+                icon: '🪢',
+                fontSize: 28,
+                opacity: 100
+            }
+        ];
+
+        const statusMap = {
+            unprocessed: { label: '未対応', bg: '#ef4444', badge: 'bg-rose-950 text-rose-300 border-rose-700' },
+            in_progress: { label: '対応中', bg: '#f59e0b', badge: 'bg-amber-950 text-amber-300 border-amber-700' },
+            done:        { label: '完了',   bg: '#10b981', badge: 'bg-emerald-950 text-emerald-300 border-emerald-700' }
+        };
+
+        const pinsList = [
+            { id: 1, num: '①', icon: '❌', status: 'unprocessed', workType: '安全養生', date: '2026/11/22 09:30', comment: 'EVホール開口部の仮設手すり未設置', photoTitle: 'EVホール開口部（1F）', imageDataUrl: null, x: 225, y: 170 },
+            { id: 2, num: '②', icon: '🔨', status: 'in_progress', workType: '躯体・墨出', date: '2026/11/22 10:15', comment: '北側梁貫通スリーブ位置の墨出し照合', photoTitle: '北側通り芯X3 スリーブ', imageDataUrl: null, x: 455, y: 130 },
+            { id: 3, num: '③', icon: '✅', status: 'done',        workType: '安全設備', date: '2026/11/22 11:05', comment: '南側仮設通路の親綱・コーン設置完了', photoTitle: '南側仮設通路', imageDataUrl: null, x: 540, y: 375 }
+        ];
+
+        // ピン非連動の工事写真（必要に応じて自由に追加・入力可能）
+        let standalonePhotos = [
+            {
+                id: 'sp_1',
+                workType: '安全管理・全景',
+                date: '2026/11/22 08:45',
+                location: '1F 資材搬入ヤード・朝礼広場全景',
+                comment: '作業開始前のKY活動および資材仮置き区画の全景確認（図面ピン対象外記録）',
+                imageDataUrl: null
+            }
+        ];
+
+        let freeTableRows = [
+            ['項目', '設計値', '実測値'],
+            ['開口幅', '1800', '1805'],
+            ['開口高', '2100', '2098'],
+            ['差引', '0', '+3']
+        ];
+
+        // ==========================================
+        // 2. ワークスペース・ツール・スウォッチ制御
+        // ==========================================
+        function switchWorkspace(ws) {
+            ['artboard', 'ledger', 'fieldnote'].forEach(k => {
+                const view = document.getElementById(`workspace-${k}`);
+                const btn = document.getElementById(`ws-btn-${k}`);
+                if (view) view.classList.toggle('hidden', k !== ws);
+                if (btn) {
+                    btn.classList.toggle('bg-sky-600', k === ws);
+                    btn.classList.toggle('text-white', k === ws);
+                    btn.classList.toggle('text-slate-300', k !== ws);
+                }
+            });
+            if (ws === 'ledger') renderLedgerView();
+        }
+
+        function selectTool(tool) {
+            currentTool = tool;
+            document.querySelectorAll('.ai-tool-btn').forEach(b => {
+                const active = b.id === `tool-${tool}`;
+                b.classList.toggle('bg-sky-600', active);
+                b.classList.toggle('text-white', active);
+                b.classList.toggle('text-slate-200', !active);
+            });
+            const names = {
+                select: '選択ツール (V)',
+                direct: 'ダイレクト選択 (A)',
+                line: '直線ツール (\\)',
+                arrow: '矢印線ツール',
+                freehand: '鉛筆ツール (N)',
+                text: '文字ツール (T) - クリックで配置',
+                rect: '長方形ツール (M)',
+                circle: '楕円・正円ツール (L)',
+                cloud: '雲マーク囲みツール',
+                zigzag: 'ギザギザ強調ツール',
+                hatch: 'ハッチングツール',
+                dimension: '寸法線ツール',
+                pin: '管理ピンツール',
+                stamp: '現場スタンプツール',
+                freetable: '自由表ツール - クリックでアートボードへ配置',
+                pintable: 'ピン連動表ツール - クリックでアートボードへ配置',
+                crop_copy: '切り抜き複製ツール'
+            };
+            const stEl = document.getElementById('ai-status-tool');
+            if (stEl) stEl.textContent = names[tool] || tool;
+        }
+
+        function setActiveColorTarget(target) {
+            activeColorTarget = target;
+            const lbl = document.getElementById('toolbox-target-label');
+            const fillBox = document.getElementById('toolbox-fill-box');
+            const strokeBox = document.getElementById('toolbox-stroke-box');
+            if (lbl) lbl.textContent = target === 'fill' ? '編集中: 中の塗り' : '編集中: 線/文字';
+            if (fillBox && strokeBox) {
+                fillBox.style.zIndex = target === 'fill' ? '20' : '10';
+                strokeBox.style.zIndex = target === 'stroke' ? '20' : '10';
+            }
+        }
+
+        function applyToolboxColor(color) {
+            const obj = artboardObjects.find(o => o.id === selectedObjId);
+            if (activeColorTarget === 'fill') {
+                defaultFillColor = color;
+                if (obj) {
+                    obj.fillColor = color;
+                }
+            } else {
+                defaultStrokeColor = color === 'transparent' ? '#ef4444' : color;
+                if (obj) {
+                    if (obj.type === 'text') {
+                        const prev = obj.textColor;
+                        obj.textColor = defaultStrokeColor;
+                        if (!obj.borderColor || obj.borderColor === prev) obj.borderColor = defaultStrokeColor;
+                    } else {
+                        obj.strokeColor = defaultStrokeColor;
+                    }
+                }
+            }
+            syncToolboxSwatches();
+            renderAllArtboard();
+        }
+
+        function swapFillAndStrokeColors() {
+            const obj = artboardObjects.find(o => o.id === selectedObjId);
+            if (obj && obj.type === 'text') {
+                const oldText = obj.textColor || '#ef4444';
+                const oldFill = obj.fillColor === 'transparent' ? '#ffffff' : (obj.fillColor || '#ffffff');
+                obj.textColor = oldFill;
+                obj.fillColor = oldText;
+                obj.borderColor = oldText;
+            } else {
+                const tmp = defaultStrokeColor;
+                defaultStrokeColor = defaultFillColor === 'transparent' ? '#0f172a' : defaultFillColor;
+                defaultFillColor = tmp;
+                if (obj) {
+                    obj.strokeColor = defaultStrokeColor;
+                    obj.fillColor = defaultFillColor;
+                }
+            }
+            syncToolboxSwatches();
+            renderAllArtboard();
+        }
+
+        function syncToolboxSwatches() {
+            const obj = artboardObjects.find(o => o.id === selectedObjId);
+            const fCol = obj ? (obj.fillColor || 'transparent') : defaultFillColor;
+            const sCol = obj ? (obj.type === 'text' ? (obj.textColor || '#ef4444') : (obj.strokeColor || '#ef4444')) : defaultStrokeColor;
+
+            const fillBox = document.getElementById('toolbox-fill-box');
+            const strokeBox = document.getElementById('toolbox-stroke-box');
+            if (fillBox) {
+                if (fCol === 'transparent') {
+                    fillBox.classList.add('swatch-none');
+                    fillBox.style.backgroundColor = '';
+                } else {
+                    fillBox.classList.remove('swatch-none');
+                    fillBox.style.backgroundColor = fCol;
+                }
+            }
+            if (strokeBox) {
+                strokeBox.style.borderColor = sCol;
+            }
+        }
+
+        function toggleDockSection(secId) {
+            const body = document.getElementById(secId);
+            const arrow = document.getElementById(`${secId}-arrow`);
+            if (!body) return;
+            const hidden = body.classList.toggle('hidden');
+            if (arrow) arrow.textContent = hidden ? '▸' : '▾';
+        }
+
+        function toggleSmartGuides() {
+            smartGuidesOn = !smartGuidesOn;
+            const btn = document.getElementById('menu-smartguide-btn');
+            if (btn) {
+                btn.textContent = `スマートガイド: ${smartGuidesOn ? 'ON' : 'OFF'}`;
+                btn.classList.toggle('text-sky-400', smartGuidesOn);
+                btn.classList.toggle('text-slate-400', !smartGuidesOn);
+            }
+        }
+
+        function zoomBoard(delta) {
+            boardZoom = Math.min(2.0, Math.max(0.5, Math.round((boardZoom + delta) * 10) / 10));
+            const ab = document.getElementById('ai-artboard');
+            const txt = document.getElementById('ai-zoom-text');
+            if (ab) ab.style.transform = `scale(${boardZoom})`;
+            if (txt) txt.textContent = `${Math.round(boardZoom * 100)}%`;
+        }
+
+        function updateScaleDenom(val) {
+            scaleDenom = Number(val) || 100;
+            document.querySelectorAll('.ab-dim-label').forEach(el => {
+                el.textContent = `3,600 mm (1/${scaleDenom})`;
+            });
+            showAiToast(`縮尺を 1/${scaleDenom} に変更しました`);
+        }
+
+        function switchArtboardPage(idx) {
+            document.querySelectorAll('.ab-tab').forEach((t, i) => {
+                const active = i === idx;
+                t.classList.toggle('bg-[#2b2b2e]', active);
+                t.classList.toggle('text-white', active);
+                t.classList.toggle('border-t-2', active);
+                t.classList.toggle('border-sky-500', active);
+                t.classList.toggle('bg-[#18181a]', !active);
+                t.classList.toggle('text-slate-400', !active);
+            });
+            showAiToast(idx === 0 ? 'アートボード 1（1F平面図）を表示中' : 'アートボード 2（EV開口詳細図）を表示中');
+        }
+
+        // ==========================================
+        // 3. 共通テキスト囲み10種レンダラー（スマホ4種・タブレット7種・PC10種完全互換）
+        // ==========================================
+        function buildTextNodeHtml(obj) {
+            const col = obj.textColor || '#ef4444';
+            const bCol = obj.borderColor || col;
+            const fill = obj.fillColor || 'transparent';
+            const fSize = Number(obj.fontSize) || 14;
+            const bs = obj.boxStyle || 'solid';
+            const fw = obj.bold !== false ? '800' : '500';
+            const fs = obj.italic ? 'italic' : 'normal';
+            const td = obj.doubleUnderline ? 'underline double' : (obj.underline ? 'underline' : 'none');
+            const shadowCss = obj.outlineWhite
+                ? 'text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff, 0 2px 4px rgba(0,0,0,0.28);'
+                : '';
+
+            let boxCss = '';
+            let padCls = 'px-2.5 py-1';
+            let extraInner = '';
+
+            if (bs === 'none') {
+                boxCss = `background-color:${fill}; border:none;`;
+                padCls = fill === 'transparent' ? 'px-1 py-0.5' : 'px-2 py-0.5 rounded';
+            } else if (bs === 'solid') {
+                boxCss = `background-color:${fill}; border:2px solid ${bCol}; border-radius:4px;`;
+            } else if (bs === 'round') {
+                boxCss = `background-color:${fill}; border:2px solid ${bCol}; border-radius:12px;`;
+            } else if (bs === 'double') {
+                boxCss = `background-color:${fill}; border:4px double ${bCol}; border-radius:2px;`;
+            } else if (bs === 'dashed') {
+                boxCss = `background-color:${fill}; border:2px dashed ${bCol}; border-radius:6px;`;
+            } else if (bs === 'pill') {
+                boxCss = `background-color:${fill}; border:2px solid ${bCol}; border-radius:9999px;`;
+                padCls = 'px-3.5 py-1';
+            } else if (bs === 'callout') {
+                const tailFill = fill === 'transparent' ? 'rgba(255,255,255,0.94)' : fill;
+                boxCss = `background-color:${fill}; border:2px solid ${bCol}; border-radius:8px;`;
+                extraInner = `<svg class="pointer-events-none absolute -bottom-[8px] left-3 w-3.5 h-2 overflow-visible" viewBox="0 0 14 8"><polygon points="0,0 14,0 5,8" fill="${tailFill}"/><polyline points="0,0 5,8 14,0" fill="none" stroke="${bCol}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+            } else if (bs === 'left-bar') {
+                boxCss = `background-color:${fill}; border:1px solid ${bCol}; border-left:6px solid ${bCol}; border-radius:0 6px 6px 0;`;
+            } else if (bs === 'bracket') {
+                boxCss = `background-color:${fill};`;
+                extraInner = `
+                    <span style="border-color:${bCol};" class="pointer-events-none absolute top-0 left-0 w-2.5 h-2.5 border-t-[2.5px] border-l-[2.5px]"></span>
+                    <span style="border-color:${bCol};" class="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t-[2.5px] border-r-[2.5px]"></span>
+                    <span style="border-color:${bCol};" class="pointer-events-none absolute bottom-0 left-0 w-2.5 h-2.5 border-b-[2.5px] border-l-[2.5px]"></span>
+                    <span style="border-color:${bCol};" class="pointer-events-none absolute bottom-0 right-0 w-2.5 h-2.5 border-b-[2.5px] border-r-[2.5px]"></span>
+                `;
+            } else if (bs === 'octagon') {
+                boxCss = 'background:transparent;';
+                padCls = 'px-3.5 py-1.5';
+                extraInner = `
+                    <svg class="pointer-events-none absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 120 60" preserveAspectRatio="none">
+                        <polygon points="14,2 106,2 118,14 118,46 106,58 14,58 2,46 2,14"
+                                 fill="${fill}" stroke="${bCol}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+                    </svg>
+                `;
+            }
+
+            const lines = String(obj.text || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/\n/g, '<br>');
+
+            return `
+                <div style="color:${col}; font-size:${fSize}px; font-weight:${fw}; font-style:${fs}; text-decoration:${td}; ${boxCss} ${shadowCss}"
+                     class="relative inline-block leading-snug whitespace-pre-wrap pointer-events-none ${padCls}">
+                    ${extraInner}
+                    <span class="relative z-10">${lines}</span>
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 4. アートボード描画・選択・ドラッグ操作
+        // ==========================================
+        function renderArtboardObjects() {
+            const layer = document.getElementById('ai-objects-layer');
+            if (!layer) return;
+
+            layer.innerHTML = artboardObjects.map(obj => {
+                const isSel = obj.id === selectedObjId;
+                const selCls = isSel ? 'ai-selected' : '';
+                const handles = isSel
+                    ? ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(p => `<div data-handle="${p}" class="ai-handle ai-h-${p}"></div>`).join('')
+                    : '';
+                const op = (obj.opacity ?? 100) / 100;
+
+                if (obj.type === 'text') {
+                    return `
+                        <div data-obj-id="${obj.id}" data-layer="${obj.layer || 'before'}"
+                             ondblclick="focusTextObjectEditor('${obj.id}', event)"
+                             style="left:${obj.x}px; top:${obj.y}px; opacity:${op};"
+                             class="ai-obj layer-group absolute cursor-move pointer-events-auto ${selCls}">
+                            ${buildTextNodeHtml(obj)}
+                            ${handles}
+                        </div>
+                    `;
+                }
+
+                if (obj.type === 'stamp') {
+                    return `
+                        <div data-obj-id="${obj.id}" data-layer="${obj.layer || 'safety'}"
+                             style="left:${obj.x}px; top:${obj.y}px; font-size:${obj.fontSize || 28}px; opacity:${op};"
+                             class="ai-obj layer-group absolute leading-none drop-shadow cursor-move pointer-events-auto ${selCls}">
+                            <span class="pointer-events-none">${obj.icon || '🚧'}</span>
+                            ${handles}
+                        </div>
+                    `;
+                }
+
+                if (obj.type === 'freetable') {
+                    const rowsData = Array.isArray(obj.rows) && obj.rows.length > 0 ? obj.rows : freeTableRows;
+                    const hdrBg = obj.headerBg || '#f1f5f9';
+                    const bCol = obj.borderColor || '#64748b';
+                    const fSize = obj.fontSize || 11;
+                    const rowsHtml = rowsData.map((row, r) => `
+                        <tr>
+                            ${row.map((v, c) => `
+                                <td style="border-color:${bCol}; background-color:${r === 0 ? hdrBg : '#ffffff'};" class="border p-0">
+                                    <input type="text"
+                                           value="${String(v ?? '').replace(/"/g, '&quot;')}"
+                                           onmousedown="event.stopPropagation(); selectObjectById('${obj.id}');"
+                                           oninput="updateFreeTableCell('${obj.id}', ${r}, ${c}, this.value)"
+                                           style="font-size:${fSize}px;"
+                                           class="w-full min-w-[54px] px-1.5 py-1 bg-transparent text-slate-900 outline-none focus:bg-sky-50 select-text ${r === 0 ? 'font-extrabold text-center' : 'font-medium'}" />
+                                </td>
+                            `).join('')}
+                        </tr>
+                    `).join('');
+                    return `
+                        <div data-obj-id="${obj.id}" data-layer="${obj.layer || 'before'}"
+                             style="left:${obj.x}px; top:${obj.y}px; opacity:${op};"
+                             class="ai-obj layer-group absolute shadow-lg bg-white rounded-xs pointer-events-auto ${selCls}">
+                            <div class="px-2 py-0.5 bg-slate-800 text-white text-[9px] font-bold flex items-center justify-between gap-2 cursor-move rounded-t-xs">
+                                <span>✥ ${obj.title || '自由表'}（セル直接編集可）</span>
+                                <span class="text-sky-300 font-mono">${rowsData.length}×${rowsData[0]?.length || 0}</span>
+                            </div>
+                            <table class="border-collapse bg-white text-slate-900">${rowsHtml}</table>
+                            ${handles}
+                        </div>
+                    `;
+                }
+
+                if (obj.type === 'pintable') {
+                    const hdrBg = obj.headerBg || '#1e3a8a';
+                    const bCol = obj.borderColor || '#475569';
+                    const fSize = obj.fontSize || 11;
+                    const showLoc = obj.showLocation !== false;
+                    const pinRowsHtml = pinsList.map(pin => {
+                        const st = statusMap[pin.status] || statusMap.unprocessed;
+                        return `
+                            <tr>
+                                <td style="border-color:${bCol}; font-size:${fSize}px;" class="border px-1.5 py-1 text-center font-black bg-slate-50 whitespace-nowrap">
+                                    ${pin.icon}${pin.num}
+                                </td>
+                                <td style="border-color:${bCol};" class="border px-1 py-1 text-center whitespace-nowrap">
+                                    <button onmousedown="event.stopPropagation(); selectObjectById('${obj.id}');"
+                                            onclick="event.stopPropagation(); cyclePinStatus(${pin.id});"
+                                            style="background-color:${st.bg}; font-size:${Math.max(9, fSize - 1)}px;"
+                                            class="px-1.5 py-0.5 rounded text-white font-bold cursor-pointer">
+                                        ${st.label}
+                                    </button>
+                                </td>
+                                ${showLoc ? `
+                                <td style="border-color:${bCol};" class="border p-0">
+                                    <input type="text"
+                                           value="${String(pin.photoTitle || '').replace(/"/g, '&quot;')}"
+                                           onmousedown="event.stopPropagation(); selectObjectById('${obj.id}');"
+                                           oninput="updatePinField(${pin.id}, 'photoTitle', this.value, true)"
+                                           style="font-size:${fSize}px;"
+                                           class="w-full min-w-[96px] px-1.5 py-1 bg-transparent text-slate-800 outline-none focus:bg-sky-50 select-text" />
+                                </td>` : ''}
+                                <td style="border-color:${bCol};" class="border p-0">
+                                    <input type="text"
+                                           value="${String(pin.comment || '').replace(/"/g, '&quot;')}"
+                                           onmousedown="event.stopPropagation(); selectObjectById('${obj.id}');"
+                                           oninput="updatePinField(${pin.id}, 'comment', this.value, true)"
+                                           style="font-size:${fSize}px;"
+                                           class="w-full min-w-[155px] px-1.5 py-1 bg-transparent text-slate-900 font-medium outline-none focus:bg-sky-50 select-text" />
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                    return `
+                        <div data-obj-id="${obj.id}" data-layer="${obj.layer || 'before'}"
+                             style="left:${obj.x}px; top:${obj.y}px; opacity:${op};"
+                             class="ai-obj layer-group absolute shadow-lg bg-white rounded-xs pointer-events-auto ${selCls}">
+                            <div class="px-2 py-0.5 bg-indigo-900 text-white text-[9px] font-bold flex items-center justify-between gap-2 cursor-move rounded-t-xs">
+                                <span>✥ ${obj.title || '管理ピン連動表'}（双方向直接編集可）</span>
+                                <span class="text-amber-300 font-mono">${pinsList.length}件連動</span>
+                            </div>
+                            <table class="border-collapse bg-white text-slate-900">
+                                <thead>
+                                    <tr style="background-color:${hdrBg}; color:#ffffff; font-size:${fSize}px;">
+                                        <th style="border-color:${bCol};" class="border px-1.5 py-1 text-center font-bold">No</th>
+                                        <th style="border-color:${bCol};" class="border px-1.5 py-1 text-center font-bold">状態</th>
+                                        ${showLoc ? `<th style="border-color:${bCol};" class="border px-1.5 py-1 text-center font-bold">箇所・写真</th>` : ''}
+                                        <th style="border-color:${bCol};" class="border px-1.5 py-1 text-left font-bold">指摘・指示内容</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${pinRowsHtml}</tbody>
+                            </table>
+                            ${handles}
+                        </div>
+                    `;
+                }
+
+                const w = obj.w || 120;
+                const h = obj.h || 80;
+                const sCol = obj.strokeColor || '#ef4444';
+                const fCol = obj.fillColor || 'transparent';
+                const sw = obj.strokeWidth || 3;
+                const dash = obj.lineStyle === 'dashed' ? `stroke-dasharray="${sw * 3.5},${sw * 2}"` : (obj.lineStyle === 'dotted' ? `stroke-dasharray="${sw},${sw * 2}"` : '');
+                let svgInner = '';
+
+                if (obj.type === 'freehand' && Array.isArray(obj.points) && obj.points.length > 0) {
+                    const ptsStr = obj.points.map(pt => `${pt.x},${pt.y}`).join(' ');
+                    svgInner = `<polyline points="${ptsStr}" fill="none" stroke="${sCol}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" ${dash}/>`;
+                } else if (obj.type === 'crop_copy') {
+                    svgInner = `
+                        <rect x="2" y="2" width="${w - 4}" height="${h - 4}" fill="rgba(255,255,255,0.9)" stroke="#0284c7" stroke-width="2" stroke-dasharray="6,3"/>
+                        <rect x="2" y="2" width="84" height="16" fill="#0284c7"/>
+                        <text x="44" y="13" text-anchor="middle" font-size="9" font-weight="bold" fill="#ffffff">部分詳細抜粋</text>
+                        <line x1="16" y1="${h / 2 + 6}" x2="${w - 16}" y2="${h / 2 + 6}" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,3"/>
+                    `;
+                } else if (obj.type === 'arrow' || obj.type === 'line') {
+                    const yMid = h / 2;
+                    svgInner = `<line x1="6" y1="${yMid}" x2="${w - 8}" y2="${yMid}" stroke="${sCol}" stroke-width="${sw}" ${dash}/>`;
+                    if (obj.type === 'arrow') {
+                        svgInner += `<polygon points="${w - 2},${yMid} ${w - 14},${yMid - 6} ${w - 14},${yMid + 6}" fill="${sCol}"/>`;
+                    }
+                } else if (obj.type === 'circle') {
+                    svgInner = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2 - 4}" ry="${h / 2 - 4}" fill="${fCol}" stroke="${sCol}" stroke-width="${sw}" ${dash}/>`;
+                } else if (obj.type === 'cloud' || obj.type === 'zigzag') {
+                    svgInner = `<rect x="4" y="4" width="${w - 8}" height="${h - 8}" rx="${obj.type === 'cloud' ? 18 : 0}" fill="${fCol}" stroke="${sCol}" stroke-width="${sw}" stroke-dasharray="${obj.type === 'cloud' ? '12,5' : '6,4'}"/>`;
+                } else if (obj.type === 'hatch') {
+                    svgInner = `<rect x="3" y="3" width="${w - 6}" height="${h - 6}" fill="rgba(239,68,68,0.16)" stroke="${sCol}" stroke-width="1.5" stroke-dasharray="3,2"/>`;
+                } else if (obj.type === 'dimension') {
+                    const realMm = Math.round(w * (scaleDenom / 100) * 14);
+                    svgInner = `
+                        <line x1="4" y1="22" x2="${w - 4}" y2="22" stroke="#2563eb" stroke-width="2"/>
+                        <line x1="4" y1="15" x2="4" y2="29" stroke="#2563eb" stroke-width="2"/>
+                        <line x1="${w - 4}" y1="15" x2="${w - 4}" y2="29" stroke="#2563eb" stroke-width="2"/>
+                        <rect x="${w / 2 - 36}" y="4" width="72" height="15" rx="3" fill="#fff" stroke="#2563eb" stroke-width="1"/>
+                        <text x="${w / 2}" y="14" text-anchor="middle" font-size="9" font-weight="bold" fill="#1d4ed8">${realMm.toLocaleString()} mm</text>
+                    `;
+                } else {
+                    svgInner = `<rect x="3" y="3" width="${w - 6}" height="${h - 6}" fill="${fCol}" stroke="${sCol}" stroke-width="${sw}" ${dash}/>`;
+                }
+
+                return `
+                    <div data-obj-id="${obj.id}" data-layer="${obj.layer || 'before'}"
+                         style="left:${obj.x}px; top:${obj.y}px; width:${w}px; height:${h}px; opacity:${op};"
+                         class="ai-obj layer-group absolute cursor-move pointer-events-auto ${selCls}">
+                        <svg viewBox="0 0 ${w} ${h}" class="w-full h-full overflow-visible pointer-events-none">${svgInner}</svg>
+                        ${handles}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function focusTextObjectEditor(objId, event) {
+            if (event) event.stopPropagation();
+            selectedObjId = objId;
+            renderAllArtboard();
+            const sec = document.getElementById('sec-props');
+            if (sec && sec.classList.contains('hidden')) {
+                toggleDockSection('sec-props');
+            }
+            const ta = document.getElementById('prop-text-textarea');
+            if (ta) {
+                ta.focus();
+                ta.select();
+            }
+        }
+
+        function getArtboardPoint(event) {
+            const ab = document.getElementById('ai-artboard');
+            if (!ab) return { x: 0, y: 0 };
+            const rect = ab.getBoundingClientRect();
+            const scaleX = rect.width ? (760 / rect.width) : (1 / boardZoom);
+            const scaleY = rect.height ? (540 / rect.height) : (1 / boardZoom);
+            return {
+                x: Math.round((event.clientX - rect.left) * scaleX),
+                y: Math.round((event.clientY - rect.top) * scaleY)
+            };
+        }
+
+        function renderArtboardPins() {
+            const layer = document.getElementById('ai-pins-layer');
+            if (!layer) return;
+            layer.innerHTML = pinsList.map(pin => {
+                const st = statusMap[pin.status] || statusMap.unprocessed;
+                const isSel = pin.id === selectedPinId;
+                return `
+                    <div onclick="selectPinItem(${pin.id}, event)"
+                         style="left:${pin.x}px; top:${pin.y}px; background-color:${st.bg};"
+                         class="absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded-full text-white font-black text-xs border-2 border-white shadow-lg cursor-pointer pointer-events-auto transition-transform hover:scale-110 ${isSel ? 'ring-2 ring-sky-400 scale-110 z-30' : 'z-20'}">
+                        ${pin.icon}${pin.num}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function onBoardMouseDown(event) {
+            try {
+                const pt = getArtboardPoint(event);
+                const handleEl = event.target.closest('.ai-handle');
+                const targetEl = event.target.closest('.ai-obj');
+
+                if (handleEl && selectedObjId) {
+                    event.stopPropagation();
+                    const obj = artboardObjects.find(o => o.id === selectedObjId);
+                    if (obj) {
+                        isResizing = true;
+                        resizeHandleDir = handleEl.dataset.handle || 'se';
+                        dragStartPt = pt;
+                        const dom = document.querySelector(`.ai-obj[data-obj-id="${obj.id}"]`);
+                        dragOrigBox = {
+                            x: obj.x || 0,
+                            y: obj.y || 0,
+                            w: obj.w || (dom ? dom.offsetWidth : 120),
+                            h: obj.h || (dom ? dom.offsetHeight : 60),
+                            fontSize: obj.fontSize || 14
+                        };
+                    }
+                    return;
+                }
+
+                if (currentTool === 'select' || currentTool === 'direct') {
+                    if (targetEl) {
+                        event.stopPropagation();
+                        selectedObjId = targetEl.dataset.objId;
+                        const obj = artboardObjects.find(o => o.id === selectedObjId);
+                        if (obj) {
+                            isDragging = true;
+                            dragStartPt = pt;
+                            dragOrigPos = { x: obj.x, y: obj.y };
+                        }
+                        syncToolboxSwatches();
+                        renderAllArtboard();
+                    } else {
+                        selectedObjId = null;
+                        renderAllArtboard();
+                    }
+                    return;
+                }
+
+                if (currentTool === 'freehand') {
+                    isDrawingNew = true;
+                    dragStartPt = pt;
+                    drawPoints = [pt];
+                    const svg = document.getElementById('ai-preview-svg');
+                    if (svg) {
+                        svg.innerHTML = `<polyline points="${pt.x},${pt.y}" fill="none" stroke="${defaultStrokeColor}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+                    }
+                    return;
+                }
+
+                if (['rect', 'circle', 'cloud', 'zigzag', 'hatch', 'arrow', 'line', 'dimension', 'crop_copy'].includes(currentTool)) {
+                    isDrawingNew = true;
+                    dragStartPt = pt;
+                    const svg = document.getElementById('ai-preview-svg');
+                    if (svg) {
+                        svg.innerHTML = `<rect x="${pt.x}" y="${pt.y}" width="0" height="0" fill="rgba(56,189,248,0.12)" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="4,3"/>`;
+                    }
+                }
+            } catch (err) {
+                console.error('Board mousedown error:', err);
+            }
+        }
+
+        function onBoardMouseMove(event) {
+            try {
+                const pt = getArtboardPoint(event);
+                const coordEl = document.getElementById('ai-cursor-coord');
+                if (coordEl) coordEl.textContent = `X: ${pt.x} px  Y: ${pt.y} px`;
+
+                if (isResizing && selectedObjId) {
+                    const obj = artboardObjects.find(o => o.id === selectedObjId);
+                    if (!obj) return;
+                    const dx = pt.x - dragStartPt.x;
+                    const dy = pt.y - dragStartPt.y;
+                    const dir = resizeHandleDir || 'se';
+
+                    if (obj.type === 'text' || obj.type === 'stamp') {
+                        const delta = Math.abs(dx) >= Math.abs(dy) ? (dir.includes('w') ? -dx : dx) : (dir.includes('n') ? -dy : dy);
+                        const baseW = Math.max(40, dragOrigBox.w);
+                        const ratio = Math.max(0.5, Math.min(3.5, (baseW + delta) / baseW));
+                        obj.fontSize = Math.min(64, Math.max(10, Math.round(dragOrigBox.fontSize * ratio)));
+                        renderArtboardObjects();
+                        return;
+                    }
+
+                    if (obj.type === 'freetable' || obj.type === 'pintable') {
+                        const delta = Math.abs(dx) >= Math.abs(dy) ? (dir.includes('w') ? -dx : dx) : (dir.includes('n') ? -dy : dy);
+                        const baseW = Math.max(120, dragOrigBox.w);
+                        const ratio = Math.max(0.7, Math.min(2.0, (baseW + delta) / baseW));
+                        obj.fontSize = Math.min(20, Math.max(9, Math.round((dragOrigBox.fontSize || 11) * ratio)));
+                        renderArtboardObjects();
+                        return;
+                    }
+
+                    let nx = dragOrigBox.x;
+                    let ny = dragOrigBox.y;
+                    let nw = dragOrigBox.w;
+                    let nh = dragOrigBox.h;
+                    if (dir.includes('e')) nw = Math.max(24, dragOrigBox.w + dx);
+                    if (dir.includes('s')) nh = Math.max(20, dragOrigBox.h + dy);
+                    if (dir.includes('w')) {
+                        nw = Math.max(24, dragOrigBox.w - dx);
+                        nx = dragOrigBox.x + (dragOrigBox.w - nw);
+                    }
+                    if (dir.includes('n')) {
+                        nh = Math.max(20, dragOrigBox.h - dy);
+                        ny = dragOrigBox.y + (dragOrigBox.h - nh);
+                    }
+                    obj.x = Math.round(nx);
+                    obj.y = Math.round(ny);
+                    obj.w = Math.round(nw);
+                    obj.h = Math.round(nh);
+                    renderArtboardObjects();
+                    return;
+                }
+
+                if (isDragging && selectedObjId) {
+                    const obj = artboardObjects.find(o => o.id === selectedObjId);
+                    if (obj) {
+                        obj.x = dragOrigPos.x + (pt.x - dragStartPt.x);
+                        obj.y = dragOrigPos.y + (pt.y - dragStartPt.y);
+                        const dom = document.querySelector(`.ai-obj[data-obj-id="${obj.id}"]`);
+                        if (dom) {
+                            dom.style.left = `${obj.x}px`;
+                            dom.style.top = `${obj.y}px`;
+                        }
+                    }
+                    return;
+                }
+
+                if (isDrawingNew) {
+                    const svg = document.getElementById('ai-preview-svg');
+                    if (currentTool === 'freehand') {
+                        drawPoints.push(pt);
+                        const poly = svg ? svg.querySelector('polyline') : null;
+                        if (poly) {
+                            poly.setAttribute('points', drawPoints.map(p => `${p.x},${p.y}`).join(' '));
+                        }
+                        return;
+                    }
+                    const rect = svg ? svg.querySelector('rect') : null;
+                    if (rect) {
+                        rect.setAttribute('x', Math.min(dragStartPt.x, pt.x));
+                        rect.setAttribute('y', Math.min(dragStartPt.y, pt.y));
+                        rect.setAttribute('width', Math.abs(pt.x - dragStartPt.x));
+                        rect.setAttribute('height', Math.abs(pt.y - dragStartPt.y));
+                    }
+                }
+            } catch (err) {
+                console.error('Board mousemove error:', err);
+            }
+        }
+
+        function onBoardMouseUp(event) {
+            try {
+                if (isResizing) {
+                    isResizing = false;
+                    resizeHandleDir = null;
+                    renderControlBar();
+                    renderPropertiesPanel();
+                    return;
+                }
+                if (isDragging) {
+                    isDragging = false;
+                    renderControlBar();
+                    renderPropertiesPanel();
+                    return;
+                }
+                if (!isDrawingNew) return;
+                isDrawingNew = false;
+
+                const svg = document.getElementById('ai-preview-svg');
+                if (svg) svg.innerHTML = '';
+
+                if (currentTool === 'freehand') {
+                    if (drawPoints.length < 2) return;
+                    const xs = drawPoints.map(p => p.x);
+                    const ys = drawPoints.map(p => p.y);
+                    const minX = Math.min(...xs);
+                    const minY = Math.min(...ys);
+                    const maxX = Math.max(...xs);
+                    const maxY = Math.max(...ys);
+                    const w = Math.max(16, maxX - minX);
+                    const h = Math.max(16, maxY - minY);
+                    const newId = `obj_fh_${Date.now()}`;
+                    artboardObjects.push({
+                        id: newId,
+                        type: 'freehand',
+                        layer: 'before',
+                        x: minX,
+                        y: minY,
+                        w,
+                        h,
+                        points: drawPoints.map(p => ({ x: p.x - minX, y: p.y - minY })),
+                        strokeColor: defaultStrokeColor,
+                        fillColor: 'transparent',
+                        strokeWidth: 3,
+                        lineStyle: 'solid',
+                        opacity: 100
+                    });
+                    drawPoints = [];
+                    selectedObjId = newId;
+                    selectTool('select');
+                    renderAllArtboard();
+                    return;
+                }
+
+                const pt = getArtboardPoint(event);
+                const x = Math.min(dragStartPt.x, pt.x);
+                const y = Math.min(dragStartPt.y, pt.y);
+                const w = Math.max(48, Math.abs(pt.x - dragStartPt.x));
+                const h = Math.max(32, Math.abs(pt.y - dragStartPt.y));
+                if (Math.hypot(pt.x - dragStartPt.x, pt.y - dragStartPt.y) < 12) return;
+
+                const placedTool = currentTool;
+                const newId = `obj_${Date.now()}`;
+                artboardObjects.push({
+                    id: newId,
+                    type: placedTool,
+                    layer: placedTool === 'dimension' ? 'dimension' : 'before',
+                    x,
+                    y,
+                    w,
+                    h,
+                    strokeColor: defaultStrokeColor,
+                    fillColor: defaultFillColor,
+                    strokeWidth: 3,
+                    lineStyle: 'solid',
+                    opacity: 100
+                });
+                selectedObjId = newId;
+                selectTool('select');
+                renderAllArtboard();
+                if (placedTool === 'crop_copy') {
+                    showAiToast('図面の部分詳細枠を配置しました');
+                }
+            } catch (err) {
+                console.error('Board mouseup error:', err);
+            }
+        }
+
+        function onBoardClick(event) {
+            try {
+                if (event.target.closest('.ai-obj') || event.target.closest('.ai-handle')) return;
+                const pt = getArtboardPoint(event);
+
+                if (currentTool === 'text') {
+                    const newId = `obj_txt_${Date.now()}`;
+                    artboardObjects.push({
+                        id: newId,
+                        type: 'text',
+                        layer: 'before',
+                        x: pt.x,
+                        y: pt.y,
+                        text: '新規指示メモ',
+                        textColor: defaultStrokeColor,
+                        fillColor: defaultFillColor === 'transparent' ? '#ffffff' : defaultFillColor,
+                        borderColor: defaultStrokeColor,
+                        fontSize: 14,
+                        bold: true,
+                        italic: false,
+                        underline: false,
+                        doubleUnderline: false,
+                        outlineWhite: true,
+                        boxStyle: 'solid',
+                        opacity: 100
+                    });
+                    selectTool('select');
+                    focusTextObjectEditor(newId);
+                } else if (currentTool === 'pin') {
+                    addNewPinAt(pt.x, pt.y);
+                    selectTool('select');
+                } else if (currentTool === 'stamp') {
+                    const newId = `obj_st_${Date.now()}`;
+                    artboardObjects.push({
+                        id: newId,
+                        type: 'stamp',
+                        layer: 'safety',
+                        x: pt.x,
+                        y: pt.y,
+                        icon: '🚧',
+                        fontSize: 28,
+                        opacity: 100
+                    });
+                    selectedObjId = newId;
+                    selectTool('select');
+                    renderAllArtboard();
+                } else if (currentTool === 'freetable') {
+                    placeFreeTableOnArtboard(pt.x, pt.y);
+                    selectTool('select');
+                } else if (currentTool === 'pintable') {
+                    placePinTableOnArtboard(pt.x, pt.y);
+                    selectTool('select');
+                }
+            } catch (err) {
+                console.error('Board click error:', err);
+            }
+        }
+
+        function undoLastAction() {
+            if (artboardObjects.length === 0) {
+                showAiToast('取り消すオブジェクトがありません');
+                return;
+            }
+            const removed = artboardObjects.pop();
+            if (removed && removed.id === selectedObjId) {
+                selectedObjId = artboardObjects[artboardObjects.length - 1]?.id || null;
+            }
+            renderAllArtboard();
+            showAiToast('直前の配置を取り消しました');
+        }
+
+        function duplicateSelectedObj() {
+            const obj = artboardObjects.find(o => o.id === selectedObjId);
+            if (!obj) {
+                showAiToast('複製するオブジェクトを選択してください');
+                return;
+            }
+            const copy = JSON.parse(JSON.stringify(obj));
+            copy.id = `obj_copy_${Date.now()}`;
+            copy.x = (copy.x || 0) + 24;
+            copy.y = (copy.y || 0) + 24;
+            artboardObjects.push(copy);
+            selectedObjId = copy.id;
+            renderAllArtboard();
+            showAiToast('選択オブジェクトを複製しました');
+        }
+
+        function deleteSelectedObj() {
+            if (!selectedObjId) {
+                showAiToast('削除するオブジェクトを選択してください');
+                return;
+            }
+            artboardObjects = artboardObjects.filter(o => o.id !== selectedObjId);
+            selectedObjId = null;
+            renderAllArtboard();
+            showAiToast('オブジェクトを削除しました');
+        }
+
+        function updateSelectedObjectField(field, val) {
+            const obj = artboardObjects.find(o => o.id === selectedObjId);
+            if (!obj) return;
+
+            if (['bold', 'italic', 'underline', 'doubleUnderline', 'outlineWhite', 'showLocation'].includes(field)) {
+                obj[field] = !obj[field];
+            } else if (['x', 'y', 'w', 'h', 'fontSize', 'strokeWidth', 'opacity'].includes(field)) {
+                obj[field] = Number(val);
+            } else if (field === 'textColor') {
+                const prev = obj.textColor;
+                obj.textColor = val;
+                if (!obj.borderColor || obj.borderColor === prev) {
+                    obj.borderColor = val;
+                }
+            } else {
+                obj[field] = val;
+            }
+
+            syncToolboxSwatches();
+            renderAllArtboard();
+        }
+
+        function selectObjectById(id) {
+            if (selectedObjId === id) return;
+            selectedObjId = id;
+            syncToolboxSwatches();
+            renderControlBar();
+            renderPropertiesPanel();
+            document.querySelectorAll('.ai-obj').forEach(el => {
+                el.classList.toggle('ai-selected', el.dataset.objId === id);
+            });
+        }
+
+        function updateFreeTableCell(objId, r, c, val) {
+            const obj = artboardObjects.find(o => o.id === objId);
+            if (!obj || !Array.isArray(obj.rows) || !obj.rows[r]) return;
+            obj.rows[r][c] = val;
+            if (r < freeTableRows.length && c < freeTableRows[r].length) {
+                freeTableRows[r][c] = val;
+                renderFreeTablePreview();
+            }
+        }
+
+        function renderFreeTablePreview() {
+            const wrap = document.getElementById('ai-free-table-wrap');
+            if (!wrap) return;
+            const rowsHtml = freeTableRows.map((row, r) => `
+                <tr>
+                    ${row.map((val, c) => `
+                        <td class="border border-slate-300 p-0 ${r === 0 ? 'bg-slate-100' : 'bg-white'}">
+                            <input type="text"
+                                   value="${String(val ?? '').replace(/"/g, '&quot;')}"
+                                   oninput="freeTableRows[${r}][${c}] = this.value;"
+                                   class="w-full px-1.5 py-1 text-[10px] text-slate-900 bg-transparent outline-none focus:bg-sky-50 select-text ${r === 0 ? 'font-extrabold text-center' : 'font-medium'}" />
+                        </td>
+                    `).join('')}
+                </tr>
+            `).join('');
+            wrap.innerHTML = `<table class="w-full border-collapse">${rowsHtml}</table>`;
+        }
+
+        function modifyFreeTableStructure(action) {
+            const obj = artboardObjects.find(o => o.id === selectedObjId && o.type === 'freetable');
+            if (!obj || !Array.isArray(obj.rows)) return;
+            const colCount = obj.rows[0]?.length || 3;
+            if (action === 'addRow') {
+                obj.rows.push(Array(colCount).fill(''));
+            } else if (action === 'delRow' && obj.rows.length > 2) {
+                obj.rows.pop();
+            } else if (action === 'addCol') {
+                obj.rows.forEach((row, idx) => row.push(idx === 0 ? '項目' : ''));
+            } else if (action === 'delCol' && colCount > 2) {
+                obj.rows.forEach(row => row.pop());
+            }
+            renderAllArtboard();
+        }
+
+        function updatePinField(pinId, field, val, skipArtboardRerender = false) {
+            const pin = pinsList.find(p => p.id === pinId);
+            if (!pin) return;
+            pin[field] = val;
+            renderPinTable();
+            renderPhotoLinkBox();
+            if (!skipArtboardRerender) {
+                renderArtboardObjects();
+                renderArtboardPins();
+            }
+        }
+
+        // ==========================================
+        // 5. 上部コントロールバー ＆ 右プロパティパネル描画
+        // ==========================================
+        function renderControlBar() {
+            const bar = document.getElementById('ai-control-bar');
+            if (!bar) return;
+            const obj = artboardObjects.find(o => o.id === selectedObjId);
+
+            if (!obj) {
+                bar.innerHTML = `
+                    <span class="text-slate-400 font-bold">選択なし</span>
+                    <span class="text-slate-600">|</span>
+                    <span class="text-slate-300">アートボード: <strong class="text-white">○○新築工事_1F平面図.gm</strong> (760 × 540 px / 縮尺 1/${scaleDenom})</span>
+                    <span class="text-slate-600">|</span>
+                    <span class="text-emerald-400">オブジェクトをクリックして選択・変形・囲み10種編集</span>
+                `;
+                return;
+            }
+
+            if (obj.type === 'text') {
+                const fillIsTrans = !obj.fillColor || obj.fillColor === 'transparent';
+                bar.innerHTML = `
+                    <span class="px-1.5 py-0.5 rounded bg-sky-900/80 text-sky-300 font-extrabold">文字</span>
+                    <label class="flex items-center gap-1">文字色:<input type="color" value="${obj.textColor || '#ef4444'}" oninput="updateSelectedObjectField('textColor', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer"></label>
+                    <div class="flex items-center gap-1">
+                        <span>塗り:</span>
+                        <button onclick="updateSelectedObjectField('fillColor', 'transparent')" class="px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${fillIsTrans ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549] text-slate-300'}">透明</button>
+                        <input type="color" value="${fillIsTrans ? '#ffffff' : obj.fillColor}" oninput="updateSelectedObjectField('fillColor', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer">
+                    </div>
+                    <select onchange="updateSelectedObjectField('boxStyle', this.value)" class="bg-[#18181a] border border-[#454549] rounded px-1.5 py-0.5 text-amber-300 font-bold cursor-pointer">
+                        ${TEXT_BOX_STYLES_10.map(s => `<option value="${s.id}" ${obj.boxStyle === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+                    </select>
+                    <label class="flex items-center gap-1">サイズ:<input type="number" min="10" max="48" value="${obj.fontSize || 14}" onchange="updateSelectedObjectField('fontSize', this.value)" class="w-11 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono text-white"></label>
+                    <button onclick="updateSelectedObjectField('bold')" class="px-1.5 py-0.5 rounded border font-black cursor-pointer ${obj.bold ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549]'}">B</button>
+                    <button onclick="updateSelectedObjectField('underline')" class="px-1.5 py-0.5 rounded border underline font-bold cursor-pointer ${obj.underline ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549]'}">U</button>
+                    <span class="text-slate-600">|</span>
+                    <span class="font-mono text-slate-300">X:${obj.x} Y:${obj.y}</span>
+                `;
+                return;
+            }
+
+            if (obj.type === 'freetable') {
+                bar.innerHTML = `
+                    <span class="px-1.5 py-0.5 rounded bg-emerald-900/80 text-emerald-300 font-extrabold">自由表</span>
+                    <button onclick="modifyFreeTableStructure('addRow')" class="px-1.5 py-0.5 rounded bg-[#18181a] hover:bg-[#333336] border border-[#454549] font-bold cursor-pointer">＋行</button>
+                    <button onclick="modifyFreeTableStructure('delRow')" class="px-1.5 py-0.5 rounded bg-[#18181a] hover:bg-[#333336] border border-[#454549] font-bold cursor-pointer">－行</button>
+                    <button onclick="modifyFreeTableStructure('addCol')" class="px-1.5 py-0.5 rounded bg-[#18181a] hover:bg-[#333336] border border-[#454549] font-bold cursor-pointer">＋列</button>
+                    <button onclick="modifyFreeTableStructure('delCol')" class="px-1.5 py-0.5 rounded bg-[#18181a] hover:bg-[#333336] border border-[#454549] font-bold cursor-pointer">－列</button>
+                    <label class="flex items-center gap-1">見出:<input type="color" value="${obj.headerBg || '#f1f5f9'}" oninput="updateSelectedObjectField('headerBg', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer"></label>
+                    <label class="flex items-center gap-1">枠線:<input type="color" value="${obj.borderColor || '#64748b'}" oninput="updateSelectedObjectField('borderColor', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer"></label>
+                    <label class="flex items-center gap-1">文字:<input type="number" min="9" max="20" value="${obj.fontSize || 11}" onchange="updateSelectedObjectField('fontSize', this.value)" class="w-11 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono text-white">px</label>
+                    <span class="font-mono text-slate-300">X:${obj.x} Y:${obj.y}</span>
+                `;
+                return;
+            }
+
+            if (obj.type === 'pintable') {
+                bar.innerHTML = `
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-900/80 text-indigo-300 font-extrabold">ピン連動表</span>
+                    <button onclick="addNewPinAt(320, 240)" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer">＋ピン行追加</button>
+                    <button onclick="updateSelectedObjectField('showLocation')" class="px-1.5 py-0.5 rounded border font-bold cursor-pointer ${obj.showLocation !== false ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549] text-slate-300'}">箇所列</button>
+                    <label class="flex items-center gap-1">見出:<input type="color" value="${obj.headerBg || '#1e3a8a'}" oninput="updateSelectedObjectField('headerBg', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer"></label>
+                    <label class="flex items-center gap-1">文字:<input type="number" min="9" max="20" value="${obj.fontSize || 11}" onchange="updateSelectedObjectField('fontSize', this.value)" class="w-11 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono text-white">px</label>
+                    <span class="font-mono text-slate-300">X:${obj.x} Y:${obj.y}</span>
+                `;
+                return;
+            }
+
+            bar.innerHTML = `
+                <span class="px-1.5 py-0.5 rounded bg-amber-900/80 text-amber-300 font-extrabold uppercase">${obj.type}</span>
+                ${obj.strokeColor ? `<label class="flex items-center gap-1">線色:<input type="color" value="${obj.strokeColor}" oninput="updateSelectedObjectField('strokeColor', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer"></label>` : ''}
+                ${obj.strokeWidth ? `<label class="flex items-center gap-1">線幅:<input type="number" min="1" max="12" value="${obj.strokeWidth}" onchange="updateSelectedObjectField('strokeWidth', this.value)" class="w-11 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono text-white"></label>` : ''}
+                <label class="flex items-center gap-1">不透明度:<input type="number" min="10" max="100" value="${obj.opacity ?? 100}" onchange="updateSelectedObjectField('opacity', this.value)" class="w-12 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono text-white">%</label>
+                <span class="text-slate-600">|</span>
+                <span class="font-mono text-slate-300">X:${obj.x} Y:${obj.y}${obj.w ? ` W:${obj.w} H:${obj.h}` : ''}</span>
+            `;
+        }
+
+        function renderPropertiesPanel() {
+            const panel = document.getElementById('sec-props');
+            if (!panel) return;
+            const obj = artboardObjects.find(o => o.id === selectedObjId);
+
+            if (!obj) {
+                panel.innerHTML = `
+                    <div class="text-slate-400 text-[11px] leading-relaxed bg-[#1f1f22] p-2.5 rounded border border-[#3a3a3e]">
+                        アートボード上のテキスト・図形・スタンプを選択すると、アピアランスやPC版囲み10種・座標をここで精密編集できます。
+                    </div>
+                `;
+                return;
+            }
+
+            if (obj.type === 'text') {
+                const fillIsTrans = !obj.fillColor || obj.fillColor === 'transparent';
+                panel.innerHTML = `
+                    <div class="space-y-2.5 text-[11px]">
+                        <div>
+                            <label class="text-slate-400 font-bold block mb-1">テキスト内容（複数行改行対応）</label>
+                            <textarea id="prop-text-textarea" rows="2" oninput="updateSelectedObjectField('text', this.value)" class="w-full bg-[#18181a] border border-[#454549] focus:border-sky-500 rounded p-2 text-white font-bold outline-none resize-none">${obj.text || ''}</textarea>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 bg-[#1f1f22] p-2 rounded border border-[#3a3a3e]">
+                            <div>
+                                <div class="text-[10px] text-slate-400 font-bold mb-1">文字色</div>
+                                <div class="flex items-center gap-1">
+                                    <button onclick="updateSelectedObjectField('textColor', '#ef4444')" class="w-4 h-4 rounded-xs bg-red-500 border border-slate-500 cursor-pointer"></button>
+                                    <button onclick="updateSelectedObjectField('textColor', '#0f172a')" class="w-4 h-4 rounded-xs bg-slate-900 border border-slate-500 cursor-pointer"></button>
+                                    <button onclick="updateSelectedObjectField('textColor', '#2563eb')" class="w-4 h-4 rounded-xs bg-blue-600 border border-slate-500 cursor-pointer"></button>
+                                    <input type="color" value="${obj.textColor || '#ef4444'}" oninput="updateSelectedObjectField('textColor', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer">
+                                </div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] text-slate-400 font-bold mb-1">中の塗り（透明あり）</div>
+                                <div class="flex items-center gap-1">
+                                    <button onclick="updateSelectedObjectField('fillColor', 'transparent')" class="px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${fillIsTrans ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549] text-slate-300'}">透明</button>
+                                    <button onclick="updateSelectedObjectField('fillColor', '#ffffff')" class="w-4 h-4 rounded-xs bg-white border border-slate-400 cursor-pointer"></button>
+                                    <input type="color" value="${fillIsTrans ? '#ffffff' : obj.fillColor}" oninput="updateSelectedObjectField('fillColor', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-slate-400 font-bold">囲みの種類（PC版 10種類フル）</span>
+                                <span class="text-[9px] text-emerald-400">全端末表示互換</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-1 font-bold text-[10px]">
+                                ${TEXT_BOX_STYLES_10.map(s => `
+                                    <button onclick="updateSelectedObjectField('boxStyle', '${s.id}')"
+                                            class="px-2 py-1.5 rounded border text-left truncate cursor-pointer ${obj.boxStyle === s.id ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#3a3a3e] text-slate-300 hover:bg-[#2d2d30]'}">
+                                        ${s.label}
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between bg-[#1f1f22] p-2 rounded border border-[#3a3a3e]">
+                            <div class="flex items-center gap-1">
+                                <span class="text-slate-400">サイズ:</span>
+                                <input type="number" min="10" max="48" value="${obj.fontSize || 14}" onchange="updateSelectedObjectField('fontSize', this.value)" class="w-12 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 text-white font-mono">
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="updateSelectedObjectField('bold')" class="px-1.5 py-0.5 rounded border font-black cursor-pointer ${obj.bold ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549]'}">B</button>
+                                <button onclick="updateSelectedObjectField('italic')" class="px-1.5 py-0.5 rounded border italic font-bold cursor-pointer ${obj.italic ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549]'}">I</button>
+                                <button onclick="updateSelectedObjectField('underline')" class="px-1.5 py-0.5 rounded border underline font-bold cursor-pointer ${obj.underline ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549]'}">U</button>
+                                <button onclick="updateSelectedObjectField('doubleUnderline')" class="px-1.5 py-0.5 rounded border font-bold cursor-pointer ${obj.doubleUnderline ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549]'}" style="text-decoration:underline double;">U═</button>
+                                <button onclick="updateSelectedObjectField('outlineWhite')" class="px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer ${obj.outlineWhite ? 'bg-sky-600 border-sky-400 text-white' : 'bg-[#18181a] border-[#454549]'}">縁取</button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-1.5 pt-1">
+                            <button onclick="duplicateSelectedObj()" class="py-1.5 bg-[#333336] hover:bg-[#3f3f44] rounded font-bold cursor-pointer">📋 複製</button>
+                            <button onclick="deleteSelectedObj()" class="py-1.5 bg-rose-800 hover:bg-rose-700 text-white rounded font-bold cursor-pointer">🗑️ 削除</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            if (obj.type === 'stamp') {
+                panel.innerHTML = `
+                    <div class="space-y-2.5 text-[11px]">
+                        <div class="bg-[#1f1f22] p-2 rounded border border-[#3a3a3e]">
+                            <div class="text-slate-400 font-bold mb-1.5">現場スタンプアイコン切替</div>
+                            <div class="grid grid-cols-4 gap-1 text-base">
+                                ${['🚧', '🪢', '⚠️', '✅', '❌', '🔺', '📷', '🔨'].map(ic => `
+                                    <button onclick="updateSelectedObjectField('icon', '${ic}')" class="py-1.5 rounded border cursor-pointer ${obj.icon === ic ? 'bg-sky-600 border-sky-400' : 'bg-[#18181a] border-[#3a3a3e] hover:bg-[#2d2d30]'}">${ic}</button>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between bg-[#1f1f22] p-2 rounded border border-[#3a3a3e]">
+                            <span class="text-slate-400 font-bold">スタンプサイズ:</span>
+                            <input type="number" min="16" max="64" value="${obj.fontSize || 28}" onchange="updateSelectedObjectField('fontSize', this.value)" class="w-14 bg-[#18181a] border border-[#454549] rounded px-1.5 py-0.5 font-mono text-white">
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="duplicateSelectedObj()" class="py-1.5 bg-[#333336] hover:bg-[#3f3f44] rounded font-bold cursor-pointer">📋 複製</button>
+                            <button onclick="deleteSelectedObj()" class="py-1.5 bg-rose-800 hover:bg-rose-700 text-white rounded font-bold cursor-pointer">🗑️ 削除</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            if (obj.type === 'freetable') {
+                const rowsData = Array.isArray(obj.rows) ? obj.rows : freeTableRows;
+                panel.innerHTML = `
+                    <div class="space-y-2.5 text-[11px]">
+                        <div>
+                            <label class="text-slate-400 font-bold block mb-1">自由表タイトル</label>
+                            <input type="text" value="${String(obj.title || '自由表').replace(/"/g, '&quot;')}" oninput="updateSelectedObjectField('title', this.value)" class="w-full bg-[#18181a] border border-[#454549] rounded px-2 py-1 text-white font-bold outline-none">
+                        </div>
+                        <div class="grid grid-cols-4 gap-1 font-bold text-[10px]">
+                            <button onclick="modifyFreeTableStructure('addRow')" class="py-1.5 bg-[#18181a] hover:bg-[#333336] border border-[#454549] rounded cursor-pointer">＋行</button>
+                            <button onclick="modifyFreeTableStructure('delRow')" class="py-1.5 bg-[#18181a] hover:bg-[#333336] border border-[#454549] rounded cursor-pointer">－行</button>
+                            <button onclick="modifyFreeTableStructure('addCol')" class="py-1.5 bg-[#18181a] hover:bg-[#333336] border border-[#454549] rounded cursor-pointer">＋列</button>
+                            <button onclick="modifyFreeTableStructure('delCol')" class="py-1.5 bg-[#18181a] hover:bg-[#333336] border border-[#454549] rounded cursor-pointer">－列</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-1.5 bg-[#1f1f22] p-2 rounded border border-[#3a3a3e]">
+                            <label class="flex flex-col gap-0.5 text-[10px] text-slate-400">見出背景<input type="color" value="${obj.headerBg || '#f1f5f9'}" oninput="updateSelectedObjectField('headerBg', this.value)" class="w-full h-5 bg-transparent border-0 cursor-pointer"></label>
+                            <label class="flex flex-col gap-0.5 text-[10px] text-slate-400">枠線色<input type="color" value="${obj.borderColor || '#64748b'}" oninput="updateSelectedObjectField('borderColor', this.value)" class="w-full h-5 bg-transparent border-0 cursor-pointer"></label>
+                            <label class="flex flex-col gap-0.5 text-[10px] text-slate-400">文字px<input type="number" min="9" max="20" value="${obj.fontSize || 11}" onchange="updateSelectedObjectField('fontSize', this.value)" class="w-full bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono text-white"></label>
+                        </div>
+                        <div class="overflow-auto max-h-40 border border-[#3a3a3e] rounded bg-white text-slate-900">
+                            <table class="w-full border-collapse text-[10px]">
+                                ${rowsData.map((row, r) => `
+                                    <tr>
+                                        ${row.map((val, c) => `
+                                            <td class="border border-slate-300 p-0">
+                                                <input type="text" value="${String(val ?? '').replace(/"/g, '&quot;')}"
+                                                       oninput="updateFreeTableCell('${obj.id}', ${r}, ${c}, this.value); renderArtboardObjects();"
+                                                       class="w-full px-1.5 py-1 outline-none ${r === 0 ? 'bg-slate-100 font-bold text-center' : ''}">
+                                            </td>
+                                        `).join('')}
+                                    </tr>
+                                `).join('')}
+                            </table>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="duplicateSelectedObj()" class="py-1.5 bg-[#333336] hover:bg-[#3f3f44] rounded font-bold cursor-pointer">📋 複製</button>
+                            <button onclick="deleteSelectedObj()" class="py-1.5 bg-rose-800 hover:bg-rose-700 text-white rounded font-bold cursor-pointer">🗑️ 削除</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            if (obj.type === 'pintable') {
+                panel.innerHTML = `
+                    <div class="space-y-2.5 text-[11px]">
+                        <div>
+                            <label class="text-slate-400 font-bold block mb-1">ピン連動表タイトル</label>
+                            <input type="text" value="${String(obj.title || '管理ピン連動表').replace(/"/g, '&quot;')}" oninput="updateSelectedObjectField('title', this.value)" class="w-full bg-[#18181a] border border-[#454549] rounded px-2 py-1 text-white font-bold outline-none">
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="addNewPinAt(320, 240)" class="py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-bold cursor-pointer">＋ ピン行追加</button>
+                            <button onclick="updateSelectedObjectField('showLocation')" class="py-1.5 rounded border font-bold cursor-pointer ${obj.showLocation !== false ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-[#18181a] border-[#454549] text-slate-300'}">
+                                箇所列: ${obj.showLocation !== false ? '表示' : '非表示'}
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-1.5 bg-[#1f1f22] p-2 rounded border border-[#3a3a3e]">
+                            <label class="flex flex-col gap-0.5 text-[10px] text-slate-400">ヘッダ色<input type="color" value="${obj.headerBg || '#1e3a8a'}" oninput="updateSelectedObjectField('headerBg', this.value)" class="w-full h-5 bg-transparent border-0 cursor-pointer"></label>
+                            <label class="flex flex-col gap-0.5 text-[10px] text-slate-400">枠線色<input type="color" value="${obj.borderColor || '#475569'}" oninput="updateSelectedObjectField('borderColor', this.value)" class="w-full h-5 bg-transparent border-0 cursor-pointer"></label>
+                            <label class="flex flex-col gap-0.5 text-[10px] text-slate-400">文字px<input type="number" min="9" max="20" value="${obj.fontSize || 11}" onchange="updateSelectedObjectField('fontSize', this.value)" class="w-full bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono text-white"></label>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="duplicateSelectedObj()" class="py-1.5 bg-[#333336] hover:bg-[#3f3f44] rounded font-bold cursor-pointer">📋 複製</button>
+                            <button onclick="deleteSelectedObj()" class="py-1.5 bg-rose-800 hover:bg-rose-700 text-white rounded font-bold cursor-pointer">🗑️ 削除</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            panel.innerHTML = `
+                <div class="space-y-2.5 text-[11px]">
+                    <div class="grid grid-cols-2 gap-2 bg-[#1f1f22] p-2 rounded border border-[#3a3a3e]">
+                        <label class="flex items-center justify-between">X:<input type="number" value="${obj.x}" onchange="updateSelectedObjectField('x', this.value)" class="w-14 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono"></label>
+                        <label class="flex items-center justify-between">Y:<input type="number" value="${obj.y}" onchange="updateSelectedObjectField('y', this.value)" class="w-14 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono"></label>
+                        ${obj.w ? `<label class="flex items-center justify-between">W:<input type="number" value="${obj.w}" onchange="updateSelectedObjectField('w', this.value)" class="w-14 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono"></label>` : ''}
+                        ${obj.h ? `<label class="flex items-center justify-between">H:<input type="number" value="${obj.h}" onchange="updateSelectedObjectField('h', this.value)" class="w-14 bg-[#18181a] border border-[#454549] rounded px-1 py-0.5 font-mono"></label>` : ''}
+                    </div>
+                    <div class="flex items-center justify-between bg-[#1f1f22] p-2 rounded border border-[#3a3a3e]">
+                        <span class="text-slate-400 font-bold">線色・塗り</span>
+                        <div class="flex items-center gap-1.5">
+                            <input type="color" value="${obj.strokeColor || '#ef4444'}" oninput="updateSelectedObjectField('strokeColor', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer" title="線色">
+                            <button onclick="updateSelectedObjectField('fillColor', 'transparent')" class="px-1.5 py-0.5 rounded bg-[#18181a] border border-[#454549] text-[10px] cursor-pointer">塗り透明</button>
+                            <input type="color" value="${(!obj.fillColor || obj.fillColor === 'transparent') ? '#ffffff' : obj.fillColor}" oninput="updateSelectedObjectField('fillColor', this.value)" class="w-5 h-5 bg-transparent border-0 cursor-pointer" title="塗り色">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button onclick="duplicateSelectedObj()" class="py-1.5 bg-[#333336] hover:bg-[#3f3f44] rounded font-bold cursor-pointer">📋 複製</button>
+                        <button onclick="deleteSelectedObj()" class="py-1.5 bg-rose-800 hover:bg-rose-700 text-white rounded font-bold cursor-pointer">🗑️ 削除</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 6. レイヤー・ピン連動表・自由表・工事写真（ピン外自由入力含む）・モーダル
+        // ==========================================
+        function toggleLayerVis(layerName, btn) {
+            const items = document.querySelectorAll(`.layer-group[data-layer="${layerName}"]`);
+            const hide = !items[0]?.classList.contains('hidden');
+            items.forEach(el => el.classList.toggle('hidden', hide));
+            if (btn) btn.textContent = hide ? '🚫' : '👁️';
+        }
+
+        function toggleLayerLock(layerName, btn) {
+            if (!btn) return;
+            const locked = btn.textContent === '🔒';
+            btn.textContent = locked ? '🔓' : '🔒';
+            showAiToast(`${layerName} レイヤーを${locked ? 'ロック解除' : 'ロック'}しました`);
+        }
+
+        function setLayerOpacity(layerName, val) {
+            document.querySelectorAll(`.layer-group[data-layer="${layerName}"]`).forEach(el => {
+                el.style.opacity = String(Number(val) / 100);
+            });
+        }
+
+        function switchRightTableMode(mode) {
+            document.getElementById('rpanel-pin')?.classList.toggle('hidden', mode !== 'pin');
+            document.getElementById('rpanel-free')?.classList.toggle('hidden', mode !== 'free');
+            document.getElementById('rtab-pin')?.classList.toggle('bg-sky-600', mode === 'pin');
+            document.getElementById('rtab-pin')?.classList.toggle('text-white', mode === 'pin');
+            document.getElementById('rtab-free')?.classList.toggle('bg-sky-600', mode === 'free');
+            document.getElementById('rtab-free')?.classList.toggle('text-white', mode === 'free');
+            if (mode === 'free') renderFreeTablePreview();
+        }
+
+        function renderPinTable() {
+            const tbody = document.getElementById('ai-pin-table-body');
+            if (!tbody) return;
+            tbody.innerHTML = pinsList.map(pin => {
+                const st = statusMap[pin.status] || statusMap.unprocessed;
+                const isSel = pin.id === selectedPinId;
+                return `
+                    <tr onclick="selectPinItem(${pin.id})" class="cursor-pointer ${isSel ? 'bg-sky-950/70' : 'hover:bg-[#2a2a2e]'}">
+                        <td class="p-1.5 text-center font-black text-white">${pin.icon}${pin.num}</td>
+                        <td class="p-1.5 text-center" onclick="event.stopPropagation()">
+                            <button onclick="cyclePinStatus(${pin.id})" class="px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer ${st.badge}">${st.label}</button>
+                        </td>
+                        <td class="p-1 text-slate-200" onclick="event.stopPropagation()">
+                            <input type="text"
+                                   value="${String(pin.comment || '').replace(/"/g, '&quot;')}"
+                                   onfocus="selectPinItem(${pin.id})"
+                                   oninput="updatePinField(${pin.id}, 'comment', this.value, false)"
+                                   class="w-full bg-transparent px-1 py-0.5 rounded text-slate-100 outline-none focus:bg-[#18181a] focus:ring-1 focus:ring-sky-500 select-text" />
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function selectPinItem(id, event) {
+            if (event) event.stopPropagation();
+            selectedPinId = id;
+            renderArtboardPins();
+            renderPinTable();
+            renderPhotoLinkBox();
+        }
+
+        function cyclePinStatus(id) {
+            const pin = pinsList.find(p => p.id === id);
+            if (!pin) return;
+            const seq = ['unprocessed', 'in_progress', 'done'];
+            pin.status = seq[(seq.indexOf(pin.status) + 1) % seq.length];
+            renderArtboardObjects();
+            renderArtboardPins();
+            renderPinTable();
+        }
+
+        function addNewPinAt(x, y) {
+            const idx = pinsList.length + 1;
+            const num = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧'][idx - 1] || `(${idx})`;
+            const now = new Date();
+            const dStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const newPin = {
+                id: Date.now(),
+                num,
+                icon: '📍',
+                status: 'unprocessed',
+                workType: '現場確認',
+                date: dStr,
+                comment: '新規現場指示ポイント',
+                photoTitle: `現場確認写真 ${num}`,
+                imageDataUrl: null,
+                x,
+                y
+            };
+            pinsList.push(newPin);
+            selectedPinId = newPin.id;
+            renderArtboardObjects();
+            renderArtboardPins();
+            renderPinTable();
+            renderPhotoLinkBox();
+            showAiToast(`管理ピン ${num} を追加しました`);
+        }
+
+        function placeFreeTableOnArtboard(x = 440, y = 310) {
+            const newId = `obj_tbl_${Date.now()}`;
+            artboardObjects.push({
+                id: newId,
+                type: 'freetable',
+                layer: 'before',
+                title: '自由表',
+                rows: JSON.parse(JSON.stringify(freeTableRows)),
+                headerBg: '#f1f5f9',
+                borderColor: '#64748b',
+                fontSize: 11,
+                x,
+                y,
+                opacity: 100
+            });
+            selectedObjId = newId;
+            renderAllArtboard();
+            showAiToast('自由表をアートボードへ配置しました（セルをクリックして直接編集できます）');
+        }
+
+        function placePinTableOnArtboard(x = 340, y = 340) {
+            const newId = `obj_pintbl_${Date.now()}`;
+            artboardObjects.push({
+                id: newId,
+                type: 'pintable',
+                layer: 'before',
+                title: '管理ピン連動表',
+                headerBg: '#1e3a8a',
+                borderColor: '#475569',
+                fontSize: 11,
+                showLocation: true,
+                x,
+                y,
+                opacity: 100
+            });
+            selectedObjId = newId;
+            renderAllArtboard();
+            showAiToast('ピン連動表をアートボードへ配置しました（図面ピン・右パネルと双方向編集できます）');
+        }
+
+        // ==========================================
+        // 工事写真（ピン連動 ＋ ピン外・自由入力）機能群
+        // ==========================================
+        function getFormattedNowForPhoto() {
+            const now = new Date();
+            return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        }
+
+        function addStandalonePhotoEntry(customData = null) {
+            const newItem = {
+                id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                workType: customData?.workType || '一般記録',
+                date: customData?.date || getFormattedNowForPhoto(),
+                location: customData?.location || '撮影箇所を入力...',
+                comment: customData?.comment || '工事状況・確認内容を入力（ピン非連動）',
+                imageDataUrl: customData?.imageDataUrl || null
+            };
+            standalonePhotos.push(newItem);
+            renderPhotoLinkBox();
+            renderLedgerView();
+            showAiToast('ピン外の工事写真枠を追加しました（場所・工種・内容を直接入力できます）');
+        }
+
+        function handleStandalonePhotoFiles(event) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    addStandalonePhotoEntry({
+                        workType: '写真記録',
+                        location: file.name.replace(/\.[^.]+$/, ''),
+                        comment: '端末から取り込んだ工事写真（ピン外自由入力）',
+                        imageDataUrl: e.target.result
+                    });
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = '';
+        }
+
+        function updateStandalonePhotoField(photoId, field, value) {
+            const item = standalonePhotos.find(s => s.id === photoId);
+            if (!item) return;
+            item[field] = value;
+            renderPhotoLinkBox();
+        }
+
+        function removeStandalonePhoto(photoId) {
+            standalonePhotos = standalonePhotos.filter(s => s.id !== photoId);
+            renderPhotoLinkBox();
+            renderLedgerView();
+            showAiToast('ピン外の工事写真を削除しました');
+        }
+
+        function replaceLedgerPhotoImage(kind, targetId, event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                if (kind === 'pin') {
+                    const pin = pinsList.find(p => String(p.id) === String(targetId));
+                    if (pin) pin.imageDataUrl = e.target.result;
+                } else {
+                    const sp = standalonePhotos.find(s => String(s.id) === String(targetId));
+                    if (sp) sp.imageDataUrl = e.target.result;
+                }
+                renderPhotoLinkBox();
+                renderLedgerView();
+                showAiToast('写真を差し替えました');
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function jumpToPinFromLedger(pinId) {
+            switchWorkspace('artboard');
+            selectPinItem(pinId);
+            const pin = pinsList.find(p => p.id === pinId);
+            if (pin) {
+                showAiToast(`図面上の管理ピン ${pin.num}（${pin.photoTitle}）へ移動しました`);
+            }
+        }
+
+        function setLedgerFilter(filterMode) {
+            ledgerFilter = filterMode;
+            document.querySelectorAll('.lflt-btn').forEach(btn => {
+                const active = btn.id === `lflt-${filterMode}`;
+                btn.classList.toggle('bg-sky-600', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('text-slate-300', !active);
+            });
+            renderLedgerView();
+        }
+
+        function renderPhotoLinkBox() {
+            const box = document.getElementById('ai-photo-link-box');
+            if (!box) return;
+            const pin = pinsList.find(p => p.id === selectedPinId) || pinsList[0];
+            const pinThumbHtml = pin?.imageDataUrl
+                ? `<img src="${pin.imageDataUrl}" class="w-full h-24 object-cover rounded border border-slate-500" />`
+                : `<div class="bg-slate-800 rounded p-2.5 text-center text-white border border-slate-600">
+                       <div class="text-xl mb-0.5">📸</div>
+                       <div class="font-bold text-[11px]">${pin ? pin.photoTitle : ''}</div>
+                       <div class="text-[10px] text-slate-300 mt-0.5 truncate">${pin ? pin.comment : ''}</div>
+                   </div>`;
+
+            box.innerHTML = `
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between font-bold text-slate-200">
+                        <span>📍 選択ピン連動: ${pin ? `ピン ${pin.num}` : 'なし'}</span>
+                        <label class="text-[10px] text-sky-400 hover:underline cursor-pointer">
+                            📷 写真差替
+                            <input type="file" accept="image/*" onchange="replaceLedgerPhotoImage('pin', '${pin?.id}', event)" class="hidden" />
+                        </label>
+                    </div>
+                    ${pinThumbHtml}
+
+                    <div class="pt-2 border-t border-[#3a3a3e] space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-extrabold text-amber-300">📷 ピン外の自由入力写真（${standalonePhotos.length}件）</span>
+                            <button onclick="switchWorkspace('ledger')" class="text-[10px] text-sky-400 hover:underline font-bold cursor-pointer">台帳で全編集 →</button>
+                        </div>
+                        <button onclick="addStandalonePhotoEntry(); switchWorkspace('ledger');" class="w-full py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded font-bold cursor-pointer">
+                            ＋ ピン外の写真を追加して入力
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderLedgerView() {
+            const rows = document.getElementById('ai-ledger-rows');
+            const countBadge = document.getElementById('ai-ledger-count-badge');
+            if (!rows) return;
+
+            const combined = [];
+            if (ledgerFilter === 'all' || ledgerFilter === 'pin') {
+                pinsList.forEach(p => {
+                    combined.push({
+                        kind: 'pin',
+                        id: p.id,
+                        badgeText: `📍 ピン ${p.num} 連動`,
+                        badgeCls: 'bg-indigo-100 text-indigo-800 border-indigo-300',
+                        workType: p.workType || '是正・点検',
+                        date: p.date || '2026/11/22',
+                        location: p.photoTitle || '',
+                        comment: p.comment || '',
+                        imageDataUrl: p.imageDataUrl || null
+                    });
+                });
+            }
+            if (ledgerFilter === 'all' || ledgerFilter === 'standalone') {
+                standalonePhotos.forEach((s, idx) => {
+                    combined.push({
+                        kind: 'standalone',
+                        id: s.id,
+                        badgeText: `📷 ピン外・自由入力 #${idx + 1}`,
+                        badgeCls: 'bg-amber-100 text-amber-900 border-amber-300',
+                        workType: s.workType || '',
+                        date: s.date || '',
+                        location: s.location || '',
+                        comment: s.comment || '',
+                        imageDataUrl: s.imageDataUrl || null
+                    });
+                });
+            }
+
+            if (countBadge) {
+                countBadge.textContent = `表示: ${combined.length}件（ピン連動 ${pinsList.length}件 ／ ピン外自由 ${standalonePhotos.length}件）`;
+            }
+
+            if (combined.length === 0) {
+                rows.innerHTML = `<div class="p-8 text-center text-slate-400 border border-dashed border-slate-300 rounded">該当する工事写真がありません。「＋ ピン外の写真を自由追加」から追加できます。</div>`;
+                return;
+            }
+
+            rows.innerHTML = combined.map((item, idx) => {
+                const isPin = item.kind === 'pin';
+                const photoPreviewHtml = item.imageDataUrl
+                    ? `<img src="${item.imageDataUrl}" class="w-full h-44 object-cover rounded border border-slate-300 block" />`
+                    : `<div class="bg-slate-800 text-white aspect-video rounded flex flex-col items-center justify-center p-2">
+                           <span class="text-2xl">📷</span>
+                           <span class="text-xs font-bold mt-1">写真-00${idx + 1}（${item.badgeText}）</span>
+                           <span class="text-[10px] text-slate-300 mt-0.5">下のボタンから画像ファイルを選択可</span>
+                       </div>`;
+
+                return `
+                    <div class="grid grid-cols-12 border border-slate-400 rounded-xs overflow-hidden bg-white">
+                        <!-- 左：写真枠 ＋ 写真差し替え -->
+                        <div class="col-span-7 p-2.5 border-r border-slate-400 flex flex-col justify-between gap-1.5">
+                            ${photoPreviewHtml}
+                            <div class="no-print flex items-center justify-between text-[10px]">
+                                <label class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-bold text-slate-700 cursor-pointer">
+                                    📁 写真を選択・差替
+                                    <input type="file" accept="image/*" onchange="replaceLedgerPhotoImage('${item.kind}', '${item.id}', event)" class="hidden" />
+                                </label>
+                                ${isPin
+                                    ? `<button onclick="jumpToPinFromLedger(${item.id})" class="px-2 py-0.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-800 rounded font-bold cursor-pointer">🗺️ 図面ピン位置へ</button>`
+                                    : `<button onclick="removeStandalonePhoto('${item.id}')" class="px-2 py-0.5 bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 rounded font-bold cursor-pointer">🗑️ この枠を削除</button>`
+                                }
+                            </div>
+                        </div>
+
+                        <!-- 右：黒板情報・コメント直接入力欄 -->
+                        <div class="col-span-5 p-2.5 text-xs bg-slate-50 flex flex-col gap-1.5">
+                            <div class="flex items-center justify-between border-b border-slate-300 pb-1">
+                                <span class="px-1.5 py-0.5 rounded border text-[10px] font-extrabold ${item.badgeCls}">${item.badgeText}</span>
+                                <span class="text-[10px] text-slate-500 font-mono">No.${idx + 1}</span>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-1 text-[10px]">
+                                <label class="block">
+                                    <span class="text-slate-500 font-bold">工種・区分</span>
+                                    <input type="text"
+                                           value="${String(item.workType).replace(/"/g, '&quot;')}"
+                                           oninput="${isPin ? `updatePinField(${item.id}, 'workType', this.value, true)` : `updateStandalonePhotoField('${item.id}', 'workType', this.value)`}"
+                                           class="w-full bg-white border border-slate-300 rounded px-1.5 py-0.5 font-bold text-slate-800 outline-none focus:border-sky-500 select-text" />
+                                </label>
+                                <label class="block">
+                                    <span class="text-slate-500 font-bold">撮影日時</span>
+                                    <input type="text"
+                                           value="${String(item.date).replace(/"/g, '&quot;')}"
+                                           oninput="${isPin ? `updatePinField(${item.id}, 'date', this.value, true)` : `updateStandalonePhotoField('${item.id}', 'date', this.value)`}"
+                                           class="w-full bg-white border border-slate-300 rounded px-1.5 py-0.5 font-mono text-slate-700 outline-none focus:border-sky-500 select-text" />
+                                </label>
+                            </div>
+
+                            <label class="block text-[10px]">
+                                <span class="text-slate-500 font-bold">撮影箇所・測点</span>
+                                <input type="text"
+                                       value="${String(item.location).replace(/"/g, '&quot;')}"
+                                       oninput="${isPin ? `updatePinField(${item.id}, 'photoTitle', this.value, false)` : `updateStandalonePhotoField('${item.id}', 'location', this.value)`}"
+                                       class="w-full bg-white border border-slate-300 rounded px-1.5 py-0.5 font-bold text-slate-900 outline-none focus:border-sky-500 select-text" />
+                            </label>
+
+                            <label class="block text-[10px] flex-1 flex flex-col">
+                                <span class="text-slate-500 font-bold">撮影状況・コメント（自由入力）</span>
+                                <textarea rows="3"
+                                          oninput="${isPin ? `updatePinField(${item.id}, 'comment', this.value, false)` : `updateStandalonePhotoField('${item.id}', 'comment', this.value)`}"
+                                          class="w-full flex-1 bg-white border border-slate-300 rounded p-1.5 text-xs text-slate-900 leading-snug outline-none focus:border-sky-500 resize-none select-text">${item.comment}</textarea>
+                            </label>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAllArtboard() {
+            renderArtboardObjects();
+            renderArtboardPins();
+            renderControlBar();
+            renderPropertiesPanel();
+            renderPinTable();
+            renderPhotoLinkBox();
+        }
+
+        function openExportModal() { document.getElementById('ai-export-modal')?.classList.remove('hidden'); }
+        function closeExportModal() { document.getElementById('ai-export-modal')?.classList.add('hidden'); }
+        function openDiscordModal() { document.getElementById('ai-discord-modal')?.classList.remove('hidden'); }
+        function closeDiscordModal() { document.getElementById('ai-discord-modal')?.classList.add('hidden'); }
+
+        function exportArtboardPng() {
+            closeExportModal();
+            showAiToast('アートボード全体を2x高解像度PNGとして書き出しました');
+        }
+
+        function exportPinCsv() {
+            closeExportModal();
+            const csv = '\uFEFFピン番号,状態,指摘内容\n' + pinsList.map(p => `"${p.num}","${(statusMap[p.status]||statusMap.unprocessed).label}","${p.comment}"`).join('\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+            a.download = `pc_artboard_pins_${Date.now()}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showAiToast('CSVファイルを書き出しました');
+        }
+
+        function executeDiscordSend() {
+            closeDiscordModal();
+            showAiToast('選択したDiscordチャンネルへアートボードPNG＋ピン一覧を一括送信しました');
+        }
+
+        function showAiToast(msg) {
+            const t = document.getElementById('ai-toast');
+            if (!t) return;
+            t.textContent = msg;
+            t.classList.remove('hidden');
+            clearTimeout(window.__aiToastTimer);
+            window.__aiToastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
+        }
+
+        // キーボードショートカット（Illustrator準拠）
+        document.addEventListener('keydown', e => {
+            if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+            const k = e.key.toLowerCase();
+            if (k === 'v') selectTool('select');
+            else if (k === 'a') selectTool('direct');
+            else if (k === 't') selectTool('text');
+            else if (k === 'm') selectTool('rect');
+            else if (k === 'l') selectTool('circle');
+            else if (k === 'n') selectTool('freehand');
+            else if (k === '\\') selectTool('line');
+            else if (e.key === 'Delete' || e.key === 'Backspace') {
+                e.preventDefault();
+                deleteSelectedObj();
+            } else if ((e.ctrlKey || e.metaKey) && k === 'z') {
+                e.preventDefault();
+                undoLastAction();
+            } else if ((e.ctrlKey || e.metaKey) && k === 'd') {
+                e.preventDefault();
+                duplicateSelectedObj();
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            syncToolboxSwatches();
+            renderAllArtboard();
+            renderFreeTablePreview();
+
+            window.addEventListener('mousemove', e => {
+                if (isDragging || isResizing || isDrawingNew) {
+                    onBoardMouseMove(e);
+                }
+            });
+            window.addEventListener('mouseup', e => {
+                if (isDragging || isResizing || isDrawingNew) {
+                    onBoardMouseUp(e);
+                }
+            });
+        });
+    </script>
+</body>
+</html>

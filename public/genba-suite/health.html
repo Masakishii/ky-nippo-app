@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>健康確認メモ作成ツール</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        
+        /* Status Cell Custom Colors */
+        .status-ok { background-color: #ffffff; color: #10b981; border-color: #a7f3d0; }
+        .status-warn { background-color: #fffbef; color: #d97706; border-color: #fde68a; }
+        .status-danger { background-color: #fef2f2; color: #ef4444; border-color: #fca5a5; }
+        .status-off { background-color: #f8fafc; color: #94a3b8; border-color: #e2e8f0; }
+        .status-empty { background-color: #ffffff; color: #64748b; border-color: #e2e8f0; }
+        
+        .dragging { opacity: 0.4; border: 2px dashed #10b981 !important; }
+        .drag-over { border-color: #10b981 !important; background-color: #ecfdf5 !important; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-16">
+
+    <!-- Top Green Header Bar -->
+    <header class="bg-[#48a479] text-white shadow-md w-full px-3 sm:px-8 py-3 mb-6 flex flex-wrap justify-between items-center gap-2">
+        <div class="flex items-center space-x-2 font-bold text-base sm:text-xl min-w-0">
+            <i class="fa-solid fa-heart-pulse shrink-0"></i>
+            <span class="truncate">健康確認メモ</span>
+            <span id="headerSiteBadge" class="hidden text-[11px] font-bold bg-white/20 border border-white/30 px-2 py-0.5 rounded-full truncate max-w-[140px]"></span>
+            <select id="headerSiteSelect" class="hidden text-[11px] font-bold bg-emerald-900/60 border border-white/40 text-white px-2 py-0.5 rounded-full outline-none cursor-pointer max-w-[160px]"></select>
+        </div>
+        <div class="flex items-center space-x-1.5 sm:space-x-2">
+            <button type="button" id="openCsvExportBtn" class="bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-medium px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/30 flex items-center space-x-1 transition-all cursor-pointer">
+                <i class="fa-solid fa-file-csv"></i>
+                <span>CSV出力</span>
+            </button>
+            <button type="button" id="openHistoryBtn" class="bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-medium px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/30 flex items-center space-x-1 transition-all cursor-pointer">
+                <i class="fa-solid fa-cloud-arrow-down"></i>
+                <span>履歴</span>
+            </button>
+            <button type="button" id="openSettingsBtn" class="bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-medium px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/30 flex items-center space-x-1 transition-all cursor-pointer">
+                <i class="fa-solid fa-gear"></i>
+                <span>設定</span>
+            </button>
+            <button type="button" id="clearBtn" class="bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-medium px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/30 flex items-center space-x-1 transition-all cursor-pointer">
+                <i class="fa-solid fa-rotate-right"></i>
+                <span>クリア</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="max-w-xl mx-auto px-4">
+        <!-- Date & Legend Section Card -->
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 mb-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <label for="dateInput" class="text-xs font-semibold text-slate-500">日付</label>
+                <div class="flex items-center gap-1.5">
+                    <input type="date" id="dateInput" class="text-xs sm:text-sm p-1.5 px-3 rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 font-medium">
+                    <button type="button" id="loadDateBtn" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer" title="選択した日付の記録をクラウドから読み込み">
+                        <i class="fa-solid fa-cloud-arrow-down mr-1"></i>読込
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-1 border-t border-slate-100">
+                <span class="text-[11px] text-slate-500 font-medium">記号凡例（タップで順番切り替え）</span>
+                <div class="flex items-center space-x-1.5 text-xs">
+                    <span class="px-2 py-0.5 rounded-md border status-ok text-[11px] font-semibold text-emerald-600">◯ 良好</span>
+                    <span class="px-2 py-0.5 rounded-md border status-warn text-[11px] font-semibold text-amber-600">△ 注意</span>
+                    <span class="px-2 py-0.5 rounded-md border status-danger text-[11px] font-semibold text-rose-600">✕ 異常</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Table Card -->
+        <div class="bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-slate-200 mb-4">
+            <div class="overflow-x-auto">
+                <table class="w-full text-center border-collapse">
+                    <thead>
+                        <tr id="tableHeaderRow" class="text-xs font-bold text-slate-600 border-b border-slate-100"></tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Today's Work Content Card -->
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 mb-4">
+            <label for="workInput" class="block text-xs font-bold text-slate-600 mb-2 flex items-center">
+                <i class="fa-solid fa-helmet-safety text-emerald-600 mr-1.5 text-sm"></i>
+                <span>本日の作業内容（複数行入力可能）</span>
+            </label>
+            <textarea id="workInput" rows="3" placeholder="例：1F 躯体配筋検査・開口部養生確認 等" class="w-full text-xs sm:text-sm p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all resize-none bg-slate-50/50 text-slate-700 leading-relaxed"></textarea>
+        </div>
+
+        <!-- Comment Card -->
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 mb-4">
+            <label for="commentInput" class="block text-xs font-bold text-slate-600 mb-2 flex items-center">
+                <i class="fa-regular fa-comment-dots text-emerald-600 mr-1.5 text-sm"></i>
+                <span>コメント・特記事項（複数行入力可能）</span>
+            </label>
+            <textarea id="commentInput" rows="3" placeholder="坂元：足つる 等" class="w-full text-xs sm:text-sm p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all resize-none bg-slate-50/50 text-slate-700 leading-relaxed"></textarea>
+        </div>
+
+        <!-- Send Preview Card -->
+        <div class="bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-slate-200 mb-6">
+            <div class="flex justify-between items-center mb-2.5">
+                <div class="flex items-center space-x-1.5 text-indigo-600 font-bold text-xs">
+                    <i class="fa-brands fa-discord text-base"></i>
+                    <span>送信プレビュー</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="downloadSqlBtn" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[11px] font-bold transition-colors cursor-pointer" title="3テーブル分割INSERT文をSQLファイルとして保存">
+                        <i class="fa-solid fa-database mr-1 text-emerald-600"></i>SQL出力
+                    </button>
+                    <span class="text-[10px] text-slate-400">※自動反映</span>
+                </div>
+            </div>
+
+            <!-- Dark Preview Box -->
+            <div class="bg-slate-900 text-emerald-400 p-4 rounded-xl font-mono text-xs sm:text-sm whitespace-pre-wrap break-all leading-relaxed shadow-inner mb-3 select-all" id="textPreview"></div>
+
+            <div class="flex items-center justify-between mb-3 px-1">
+                <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 font-medium cursor-pointer">
+                    <input type="checkbox" id="chkDownloadSqlOnSend" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                    <span>送信時に3テーブル分割SQLファイルも自動ダウンロードする</span>
+                </label>
+            </div>
+
+            <!-- Send Button -->
+            <button type="button" id="sendBtn" class="w-full py-3 px-6 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all flex items-center justify-center space-x-2 text-sm sm:text-base active:scale-[0.99] cursor-pointer" style="background-color: #5865F2;">
+                <i class="fa-brands fa-discord text-lg"></i>
+                <span>送信（Discord ＆ クラウドD1保存）</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-800 text-base flex items-center">
+                    <i class="fa-solid fa-sliders text-emerald-600 mr-2"></i>設定
+                </h3>
+                <button type="button" id="closeSettingsBtn" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-5 text-xs">
+                <!-- Members Reorder -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">
+                        対象メンバー (ドラッグで並べ替え)
+                    </label>
+                    <div id="membersContainer" class="space-y-1.5 mb-2"></div>
+                    <div class="flex space-x-2">
+                        <input type="text" id="newMemberInput" placeholder="メンバー名を追加..." class="flex-1 p-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button type="button" id="addMemberBtn" class="px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-colors cursor-pointer">追加</button>
+                    </div>
+                </div>
+
+                <!-- Times Reorder -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">
+                        確認時間帯 (ドラッグで並べ替え)
+                    </label>
+                    <div id="timesContainer" class="space-y-1.5 mb-2"></div>
+                    <div class="flex space-x-2">
+                        <input type="text" id="newTimeInput" placeholder="例: 17:00" class="flex-1 p-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button type="button" id="addTimeBtn" class="px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-colors cursor-pointer">追加</button>
+                    </div>
+                </div>
+
+                <hr class="border-slate-100">
+
+                <!-- Cloudflare D1 Common Sync Config -->
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-1.5 font-bold text-slate-700">
+                            <i class="fa-solid fa-cloud text-emerald-600"></i>
+                            <span>CLOUDFLARE 共通同期設定（3テーブル分割保存）</span>
+                        </div>
+                    </div>
+
+                    <!-- 既存現場の選択・切替 -->
+                    <div>
+                        <div class="flex items-center justify-between mb-0.5">
+                            <label class="block text-[10px] font-bold text-slate-600">登録済みの既存現場から選択・切替</label>
+                            <button type="button" id="syncServerSitesBtn" class="text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer">🔄 サーバーから取得</button>
+                        </div>
+                        <div class="flex gap-1.5">
+                            <select id="modalSavedSitesSelect" class="flex-1 p-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-slate-700 cursor-pointer"></select>
+                            <button type="button" id="deleteSavedSiteBtn" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg font-bold text-[11px] cursor-pointer">削除</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">同期サーバーURL（初期空欄）</label>
+                        <input type="url" id="modalCloudflareUrl" placeholder="https://...（未設定時は空欄）" class="w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-slate-600">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-0.5">新規・編集 現場名</label>
+                            <input type="text" id="modalSiteName" placeholder="例: ○○新築工事" class="w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-slate-700">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-0.5">現場キー（工事ID）</label>
+                            <div class="flex gap-1">
+                                <input type="text" id="modalSiteKey" placeholder="site_xxxx" class="flex-1 min-w-0 p-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono font-bold text-slate-700">
+                                <button type="button" id="generateSiteKeyBtn" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-bold text-[10px] whitespace-nowrap cursor-pointer">🎲新規</button>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-400">※保存時にサーバーの現場マスタへ自動登録され、豆図スタジオ・野帳・写真台帳からも同じ現場を選択できます。</p>
+                </div>
+
+                <!-- Discord Webhook -->
+                <div>
+                    <label for="discordWebhookInput" class="block font-bold text-slate-700 mb-1">
+                        <i class="fa-brands fa-discord text-indigo-500 mr-1"></i>Discord Webhook URL（初期空欄）
+                    </label>
+                    <input type="url" id="discordWebhookInput" placeholder="https://discord.com/api/webhooks/..." class="w-full p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono">
+                </div>
+            </div>
+
+            <div class="mt-6 pt-3 border-t border-slate-100 flex justify-end">
+                <button type="button" id="saveSettingsBtn" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors shadow-md cursor-pointer">
+                    設定を保存
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- History Modal -->
+    <div id="historyModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 max-h-[85vh] flex flex-col shadow-2xl border border-slate-100">
+            <div class="flex justify-between items-center mb-3 border-b border-slate-100 pb-2.5 shrink-0">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center">
+                    <i class="fa-solid fa-clock-rotate-left text-emerald-600 mr-2"></i>クラウド保存履歴（日付選択で復元）
+                </h3>
+                <button type="button" id="closeHistoryBtn" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="historyListContainer" class="overflow-y-auto space-y-2 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- CSV Bulk Export Modal -->
+    <div id="csvExportModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100 text-xs">
+            <div class="flex justify-between items-center mb-3 border-b border-slate-100 pb-2.5">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center">
+                    <i class="fa-solid fa-file-csv text-emerald-600 mr-2 text-base"></i>期間指定 CSV 一括出力（健康確認・作業内容・コメント）
+                </h3>
+                <button type="button" id="closeCsvExportBtn" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <!-- 1. 期間選択（カレンダー） -->
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-700">1. 出力期間の指定（カレンダー選択）</span>
+                        <div class="flex gap-1">
+                            <button type="button" data-range="today" class="csv-range-btn px-2 py-0.5 bg-white hover:bg-emerald-50 border border-slate-200 rounded font-bold text-[10px] text-slate-600 cursor-pointer">今日</button>
+                            <button type="button" data-range="7days" class="csv-range-btn px-2 py-0.5 bg-white hover:bg-emerald-50 border border-slate-200 rounded font-bold text-[10px] text-slate-600 cursor-pointer">過去7日</button>
+                            <button type="button" data-range="thisMonth" class="csv-range-btn px-2 py-0.5 bg-white hover:bg-emerald-50 border border-slate-200 rounded font-bold text-[10px] text-slate-600 cursor-pointer">今月</button>
+                            <button type="button" data-range="lastMonth" class="csv-range-btn px-2 py-0.5 bg-white hover:bg-emerald-50 border border-slate-200 rounded font-bold text-[10px] text-slate-600 cursor-pointer">先月</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] text-slate-500 font-bold mb-0.5">開始日</label>
+                            <input type="date" id="csvStartDate" class="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-700">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-500 font-bold mb-0.5">終了日</label>
+                            <input type="date" id="csvEndDate" class="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-700">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. 対象範囲（現場単位 / 全現場まとめて） -->
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+                    <div class="font-bold text-slate-700">2. 出力対象の範囲</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-white cursor-pointer">
+                            <input type="radio" name="csvScope" value="site" checked class="accent-emerald-600">
+                            <div>
+                                <div class="font-bold text-slate-800">🏢 現在の現場のみ（現場単位）</div>
+                                <div id="csvScopeSiteLabel" class="text-[10px] text-slate-500 truncate max-w-[160px]">未選択</div>
+                            </div>
+                        </label>
+                        <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-white cursor-pointer">
+                            <input type="radio" name="csvScope" value="all" class="accent-emerald-600">
+                            <div>
+                                <div class="font-bold text-slate-800">🌐 全現場まとめて（全体）</div>
+                                <div class="text-[10px] text-slate-500">全現場のデータを横断集計</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <button type="button" id="fetchCsvPreviewBtn" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors cursor-pointer">
+                    🔍 指定期間の件数を確認する
+                </button>
+
+                <!-- 3. 件数確認 ＆ ダウンロードボタン -->
+                <div id="csvSummaryBox" class="hidden p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                        <div class="bg-white p-2 rounded-lg border border-emerald-100">
+                            <div class="text-[10px] text-slate-500 font-bold">健康確認</div>
+                            <div id="csvCountChecks" class="text-sm font-extrabold text-emerald-700">0 件</div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-emerald-100">
+                            <div class="text-[10px] text-slate-500 font-bold">本日の作業内容</div>
+                            <div id="csvCountWorks" class="text-sm font-extrabold text-emerald-700">0 件</div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-emerald-100">
+                            <div class="text-[10px] text-slate-500 font-bold">コメント</div>
+                            <div id="csvCountComments" class="text-sm font-extrabold text-emerald-700">0 件</div>
+                        </div>
+                    </div>
+
+                    <button type="button" id="downloadAllCsvBtn" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow cursor-pointer">
+                        📦 3種類のCSVをまとめて一括ダウンロード
+                    </button>
+
+                    <div class="grid grid-cols-3 gap-1.5 pt-1">
+                        <button type="button" id="downloadChecksCsvBtn" class="py-1.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg font-bold text-slate-700 cursor-pointer">健康確認CSV</button>
+                        <button type="button" id="downloadWorksCsvBtn" class="py-1.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg font-bold text-slate-700 cursor-pointer">作業内容CSV</button>
+                        <button type="button" id="downloadCommentsCsvBtn" class="py-1.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg font-bold text-slate-700 cursor-pointer">コメントCSV</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-xl shadow-2xl transition-all duration-300 opacity-0 pointer-events-none z-50 flex items-center space-x-2 max-w-sm text-center">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMsg">通知メッセージ</span>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        function getLocalTodayIso() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function safeJsonParse(raw, fallback) {
+            if (!raw) return fallback;
+            try {
+                const parsed = JSON.parse(raw);
+                return parsed ?? fallback;
+            } catch (_) {
+                return fallback;
+            }
+        }
+
+        let members = safeJsonParse(localStorage.getItem('health_check_members'), [
+            { id: 'm1', name: '椎名', isOff: false },
+            { id: 'm2', name: '渡邊', isOff: false },
+            { id: 'm3', name: '坂元', isOff: false }
+        ]);
+        let times = safeJsonParse(localStorage.getItem('health_check_times'), ['10:00', '12:00', '15:00', '終業']);
+        let checkState = safeJsonParse(localStorage.getItem('health_check_state'), {});
+        let discordWebhookUrl = localStorage.getItem('health_check_discord_webhook') || '';
+        let cloudflareUrl = localStorage.getItem('health_check_cf_url') || '';
+        let siteKey = localStorage.getItem('health_check_cf_site_key') || '';
+        let siteName = localStorage.getItem('health_check_cf_site_name') || '';
+        let savedSites = safeJsonParse(localStorage.getItem('health_check_cf_saved_sites'), []);
+        let workText = localStorage.getItem('health_check_work') || '';
+        let commentText = localStorage.getItem('health_check_comment') || '';
+
+        // 他の現場アプリ（豆図スタジオ・写真台帳・野帳）で保存済みの現場があれば候補として統合
+        ['mamezu_studio_cloud_cfg_v1', 'genba_cloud_sync_config_v1', 'genba_fieldnote_cloud_sync_v1'].forEach(k => {
+            const p = safeJsonParse(localStorage.getItem(k), null);
+            if (!p || typeof p !== 'object') return;
+            const u = p.apiUrl || p.activeUrl || '';
+            if (Array.isArray(p.savedSites)) {
+                p.savedSites.forEach(st => {
+                    if (st && st.siteKey && st.siteKey !== 'COMMON_SHARED_POOL' && !savedSites.some(x => x.siteKey === st.siteKey)) {
+                        savedSites.push({
+                            siteKey: st.siteKey,
+                            siteName: st.siteName || st.siteKey,
+                            url: st.url || u
+                        });
+                    }
+                });
+            }
+        });
+
+        // DOM Elements
+        const headerSiteBadge = document.getElementById('headerSiteBadge');
+        const headerSiteSelect = document.getElementById('headerSiteSelect');
+        const dateInput = document.getElementById('dateInput');
+        const loadDateBtn = document.getElementById('loadDateBtn');
+        const tableHeaderRow = document.getElementById('tableHeaderRow');
+        const tableBody = document.getElementById('tableBody');
+        const workInput = document.getElementById('workInput');
+        const commentInput = document.getElementById('commentInput');
+        const textPreview = document.getElementById('textPreview');
+        const downloadSqlBtn = document.getElementById('downloadSqlBtn');
+        const chkDownloadSqlOnSend = document.getElementById('chkDownloadSqlOnSend');
+        const sendBtn = document.getElementById('sendBtn');
+        const clearBtn = document.getElementById('clearBtn');
+
+        // Modals
+        const openSettingsBtn = document.getElementById('openSettingsBtn');
+        const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+        const settingsModal = document.getElementById('settingsModal');
+        const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+        const membersContainer = document.getElementById('membersContainer');
+        const timesContainer = document.getElementById('timesContainer');
+        const newMemberInput = document.getElementById('newMemberInput');
+        const addMemberBtn = document.getElementById('addMemberBtn');
+        const newTimeInput = document.getElementById('newTimeInput');
+        const addTimeBtn = document.getElementById('addTimeBtn');
+        const discordWebhookInput = document.getElementById('discordWebhookInput');
+        const modalCloudflareUrl = document.getElementById('modalCloudflareUrl');
+        const modalSiteKey = document.getElementById('modalSiteKey');
+        const modalSiteName = document.getElementById('modalSiteName');
+        const modalSavedSitesSelect = document.getElementById('modalSavedSitesSelect');
+        const syncServerSitesBtn = document.getElementById('syncServerSitesBtn');
+        const deleteSavedSiteBtn = document.getElementById('deleteSavedSiteBtn');
+        const generateSiteKeyBtn = document.getElementById('generateSiteKeyBtn');
+
+        const openHistoryBtn = document.getElementById('openHistoryBtn');
+        const closeHistoryBtn = document.getElementById('closeHistoryBtn');
+        const historyModal = document.getElementById('historyModal');
+        const historyListContainer = document.getElementById('historyListContainer');
+
+        const openCsvExportBtn = document.getElementById('openCsvExportBtn');
+        const closeCsvExportBtn = document.getElementById('closeCsvExportBtn');
+        const csvExportModal = document.getElementById('csvExportModal');
+        const csvStartDate = document.getElementById('csvStartDate');
+        const csvEndDate = document.getElementById('csvEndDate');
+        const csvScopeSiteLabel = document.getElementById('csvScopeSiteLabel');
+        const fetchCsvPreviewBtn = document.getElementById('fetchCsvPreviewBtn');
+        const csvSummaryBox = document.getElementById('csvSummaryBox');
+        const csvCountChecks = document.getElementById('csvCountChecks');
+        const csvCountWorks = document.getElementById('csvCountWorks');
+        const csvCountComments = document.getElementById('csvCountComments');
+        const downloadAllCsvBtn = document.getElementById('downloadAllCsvBtn');
+        const downloadChecksCsvBtn = document.getElementById('downloadChecksCsvBtn');
+        const downloadWorksCsvBtn = document.getElementById('downloadWorksCsvBtn');
+        const downloadCommentsCsvBtn = document.getElementById('downloadCommentsCsvBtn');
+
+        const toast = document.getElementById('toast');
+        const toastMsg = document.getElementById('toastMsg');
+        const toastIcon = document.getElementById('toastIcon');
+
+        let cachedExportData = null;
+
+        // Initial Values
+        const todayIso = getLocalTodayIso();
+        dateInput.value = todayIso;
+        workInput.value = workText;
+        commentInput.value = commentText;
+
+        function showToast(message, isError = false) {
+            toastMsg.textContent = message;
+            toastIcon.className = isError
+                ? 'fa-solid fa-circle-exclamation text-rose-400'
+                : 'fa-solid fa-circle-check text-emerald-400';
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            clearTimeout(window.__hcToastTimer);
+            window.__hcToastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 4000);
+        }
+
+        function saveAllState() {
+            localStorage.setItem('health_check_members', JSON.stringify(members));
+            localStorage.setItem('health_check_times', JSON.stringify(times));
+            localStorage.setItem('health_check_state', JSON.stringify(checkState));
+            localStorage.setItem('health_check_work', workInput.value);
+            localStorage.setItem('health_check_comment', commentInput.value);
+            localStorage.setItem('health_check_discord_webhook', discordWebhookUrl);
+            localStorage.setItem('health_check_cf_url', cloudflareUrl);
+            localStorage.setItem('health_check_cf_site_key', siteKey);
+            localStorage.setItem('health_check_cf_site_name', siteName);
+            localStorage.setItem('health_check_cf_saved_sites', JSON.stringify(savedSites));
+            renderSiteSelectors();
+        }
+
+        function renderSiteSelectors() {
+            if (savedSites.length >= 2) {
+                headerSiteBadge.classList.add('hidden');
+                headerSiteSelect.classList.remove('hidden');
+                headerSiteSelect.innerHTML = savedSites.map(s => {
+                    const selected = s.siteKey === siteKey ? 'selected' : '';
+                    return `<option value="${s.siteKey}" ${selected} class="bg-slate-900 text-white">${s.siteName || s.siteKey}</option>`;
+                }).join('');
+            } else {
+                headerSiteSelect.classList.add('hidden');
+                if (siteKey) {
+                    headerSiteBadge.textContent = siteName || siteKey;
+                    headerSiteBadge.classList.remove('hidden');
+                } else {
+                    headerSiteBadge.classList.add('hidden');
+                }
+            }
+
+            if (modalSavedSitesSelect) {
+                if (savedSites.length === 0) {
+                    modalSavedSitesSelect.innerHTML = '<option value="">（登録済み現場なし・下で新規登録）</option>';
+                } else {
+                    modalSavedSitesSelect.innerHTML = savedSites.map(s => {
+                        const selected = s.siteKey === siteKey ? 'selected' : '';
+                        return `<option value="${s.siteKey}" ${selected}>${s.siteName || s.siteKey} (${s.siteKey})</option>`;
+                    }).join('');
+                }
+            }
+        }
+
+        function renderTable() {
+            tableHeaderRow.innerHTML = '';
+            tableBody.innerHTML = '';
+
+            const thTime = document.createElement('th');
+            thTime.className = 'py-2 px-1 border-b border-slate-100 text-center font-semibold text-slate-500 w-16';
+            thTime.textContent = '時間';
+            tableHeaderRow.appendChild(thTime);
+
+            members.forEach((m, idx) => {
+                const th = document.createElement('th');
+                th.className = 'py-2 px-1 border-b border-slate-100 text-center';
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'flex flex-col items-center space-y-1';
+
+                const nameDiv = document.createElement('div');
+                nameDiv.className = 'font-bold text-slate-800 text-xs sm:text-sm';
+                nameDiv.textContent = m.name;
+
+                const offBtn = document.createElement('button');
+                offBtn.type = 'button';
+                offBtn.className = m.isOff
+                    ? 'px-1.5 py-0.5 rounded text-[10px] font-medium bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer'
+                    : 'px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center space-x-1 cursor-pointer';
+                offBtn.innerHTML = m.isOff
+                    ? '🔴 休み'
+                    : '<i class="fa-solid fa-briefcase text-[9px] text-emerald-600"></i><span>出勤</span>';
+
+                offBtn.addEventListener('click', () => {
+                    members[idx].isOff = !members[idx].isOff;
+                    saveAllState();
+                    renderTable();
+                    updatePreview();
+                });
+
+                wrapper.appendChild(nameDiv);
+                wrapper.appendChild(offBtn);
+                th.appendChild(wrapper);
+                tableHeaderRow.appendChild(th);
+            });
+
+            times.forEach(t => {
+                const tr = document.createElement('tr');
+
+                const tdTime = document.createElement('td');
+                tdTime.className = 'py-3 px-1 font-semibold text-slate-600 text-xs sm:text-sm border-b border-slate-50';
+                tdTime.textContent = t;
+                tr.appendChild(tdTime);
+
+                members.forEach(m => {
+                    const td = document.createElement('td');
+                    td.className = 'py-2 px-1 border-b border-slate-50';
+
+                    const cellKey = `${t}_${m.id}`;
+                    const val = checkState[cellKey] || '';
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'w-full h-12 rounded-lg font-bold border transition-all flex items-center justify-center p-1 cursor-pointer ';
+
+                    if (m.isOff) {
+                        btn.className += 'status-off cursor-not-allowed';
+                        btn.innerHTML = '<span class="text-xs font-semibold">[ 休 ]</span>';
+                        btn.disabled = true;
+                    } else {
+                        let symbolStr = '[   ]';
+                        let cls = 'status-empty shadow-xs';
+
+                        if (val === '◯') {
+                            symbolStr = '[ ◯ ]';
+                            cls = 'status-ok shadow-xs';
+                        } else if (val === '△') {
+                            symbolStr = '[ △ ]';
+                            cls = 'status-warn shadow-xs';
+                        } else if (val === '✕') {
+                            symbolStr = '[ ✕ ]';
+                            cls = 'status-danger shadow-xs';
+                        }
+
+                        btn.className += cls;
+                        btn.innerHTML = `<span class="text-xs sm:text-sm font-semibold">${symbolStr}</span>`;
+
+                        btn.addEventListener('click', () => {
+                            const nextMap = { '': '◯', '◯': '△', '△': '✕', '✕': '' };
+                            checkState[cellKey] = nextMap[val] !== undefined ? nextMap[val] : '◯';
+                            saveAllState();
+                            renderTable();
+                            updatePreview();
+                        });
+                    }
+
+                    td.appendChild(btn);
+                    tr.appendChild(td);
+                });
+
+                tableBody.appendChild(tr);
+            });
+        }
+
+        function getFormattedDateStr() {
+            const val = dateInput.value;
+            if (!val) return new Date().toLocaleDateString('ja-JP');
+            const parts = val.split('-');
+            return `${parts[0]}/${parts[1]}/${parts[2]}`;
+        }
+
+        function generateText() {
+            const dateStr = getFormattedDateStr();
+            const siteHeader = (siteName || siteKey) ? `【${siteName || siteKey}】` : '';
+            let text = `${siteHeader}【${dateStr}】\n`;
+            text += `■ 顔色・健康確認（〇:良好、△:注意、✕:異常、休:休み）\n`;
+
+            times.forEach(t => {
+                let row = `・${t.padEnd(5, ' ')} `;
+                members.forEach(m => {
+                    if (m.isOff) {
+                        row += `${m.name}[休]  `;
+                    } else {
+                        const val = checkState[`${t}_${m.id}`] || '';
+                        let displayVal = '   ';
+                        if (val === '◯') displayVal = '〇';
+                        else if (val === '△') displayVal = '△';
+                        else if (val === '✕') displayVal = '✕';
+                        row += `${m.name}[${displayVal}]  `;
+                    }
+                });
+                text += row.trimEnd() + '\n';
+            });
+
+            if (workInput.value.trim()) {
+                text += `\n■ 本日の作業内容\n${workInput.value.trim()}\n`;
+            }
+
+            if (commentInput.value.trim()) {
+                text += `\n■ コメント・特記事項\n${commentInput.value.trim()}\n`;
+            }
+
+            return text.trim();
+        }
+
+        function updatePreview() {
+            textPreview.textContent = generateText();
+        }
+
+        function generateSQL() {
+            const curDate = dateInput.value || todayIso;
+            const targetKey = (siteKey || 'default_site').replace(/'/g, "''");
+            const nowTs = Date.now();
+            let sql = `-- 健康確認・作業内容・コメント 3テーブル分割SQL (${getFormattedDateStr()})\n\n`;
+
+            // 1. health_checks テーブル
+            sql += `-- 1. 健康状態テーブル (health_checks)\n`;
+            sql += `INSERT INTO health_checks (id, site_key, check_date, check_time, member_name, status, updated_at) VALUES\n`;
+            const rows = [];
+            let idx = 0;
+            times.forEach(t => {
+                members.forEach(m => {
+                    const status = m.isOff ? '休' : (checkState[`${t}_${m.id}`] || '');
+                    const safeTime = t.replace(/'/g, "''");
+                    const safeName = m.name.replace(/'/g, "''");
+                    rows.push(`('hc_${curDate}_${idx}_${nowTs}', '${targetKey}', '${curDate}', '${safeTime}', '${safeName}', '${status}', ${nowTs})`);
+                    idx++;
+                });
+            });
+            sql += rows.join(',\n') + ';\n';
+
+            // 2. health_works テーブル
+            const workVal = workInput.value.trim();
+            if (workVal) {
+                const escapedWork = workVal.replace(/'/g, "''");
+                sql += `\n-- 2. 本日の作業内容テーブル (health_works)\n`;
+                sql += `INSERT INTO health_works (id, site_key, check_date, work_content, updated_at) VALUES ('hw_${curDate}_${nowTs}', '${targetKey}', '${curDate}', '${escapedWork}', ${nowTs});\n`;
+            }
+
+            // 3. health_comments テーブル
+            const commentVal = commentInput.value.trim();
+            if (commentVal) {
+                const escapedComment = commentVal.replace(/'/g, "''");
+                sql += `\n-- 3. コメント・特記事項テーブル (health_comments)\n`;
+                sql += `INSERT INTO health_comments (id, site_key, check_date, comment, updated_at) VALUES ('hcm_${curDate}_${nowTs}', '${targetKey}', '${curDate}', '${escapedComment}', ${nowTs});\n`;
+            }
+
+            return sql;
+        }
+
+        function downloadSQLFile() {
+            const sqlText = generateSQL();
+            const curDate = dateInput.value || todayIso;
+            const blob = new Blob([sqlText], { type: 'application/sql;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `health_check_3tables_${curDate}.sql`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+        }
+
+        async function registerSiteToCloudServer(baseUrl, targetKey, targetName) {
+            if (!baseUrl || !targetKey) return;
+            const res = await fetch(`${baseUrl}/api/sites/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    site_key: targetKey,
+                    site_name: targetName || targetKey,
+                    contractor: ''
+                })
+            });
+            if (!res.ok) {
+                const errText = await res.text().catch(() => '');
+                throw new Error(`現場登録エラー (${res.status}): ${errText}`);
+            }
+        }
+
+        async function saveToCloudflareD1() {
+            const baseUrl = cloudflareUrl.trim().replace(/\/+$/, '');
+            const targetKey = siteKey.trim();
+            if (!baseUrl || !targetKey) return false;
+
+            const curDate = dateInput.value || todayIso;
+            const records = [];
+            times.forEach(t => {
+                members.forEach(m => {
+                    const status = m.isOff ? '休' : (checkState[`${t}_${m.id}`] || '');
+                    records.push({
+                        check_time: t,
+                        member_name: m.name,
+                        status: status
+                    });
+                });
+            });
+
+            const payload = JSON.stringify({
+                check_date: curDate,
+                records: records,
+                work_content: workInput.value.trim(),
+                comment: commentInput.value.trim()
+            });
+
+            let res = await fetch(`${baseUrl}/api/health`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Site-Key': targetKey
+                },
+                body: payload
+            });
+
+            // 現場キーがサーバー未登録(403)の場合は自動登録してから再送信
+            if (res.status === 403) {
+                await registerSiteToCloudServer(baseUrl, targetKey, siteName || targetKey);
+                res = await fetch(`${baseUrl}/api/health`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Site-Key': targetKey
+                    },
+                    body: payload
+                });
+            }
+
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.ok === false) {
+                throw new Error(data.error || `HTTP ${res.status}`);
+            }
+            return true;
+        }
+
+        async function loadHealthFromCloud(targetDate) {
+            const baseUrl = cloudflareUrl.trim().replace(/\/+$/, '');
+            const targetKey = siteKey.trim();
+            if (!baseUrl || !targetKey) {
+                showToast('先に「設定」から同期サーバーURLと現場キーを保存してください', true);
+                return;
+            }
+
+            try {
+                let res = await fetch(`${baseUrl}/api/health?date=${encodeURIComponent(targetDate)}`, {
+                    headers: { 'X-Site-Key': targetKey }
+                });
+                if (res.status === 403) {
+                    await registerSiteToCloudServer(baseUrl, targetKey, siteName || targetKey);
+                    res = await fetch(`${baseUrl}/api/health?date=${encodeURIComponent(targetDate)}`, {
+                        headers: { 'X-Site-Key': targetKey }
+                    });
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.ok === false) {
+                    throw new Error(data.error || `HTTP ${res.status}`);
+                }
+
+                const recs = Array.isArray(data.records) ? data.records : [];
+                if (recs.length === 0 && !data.work_content && !data.comment) {
+                    showToast(`${targetDate} のクラウド保存データはありません`, true);
+                    return;
+                }
+
+                checkState = {};
+                members.forEach(m => { m.isOff = false; });
+
+                recs.forEach(r => {
+                    if (!times.includes(r.check_time)) times.push(r.check_time);
+                    let memberObj = members.find(m => m.name === r.member_name);
+                    if (!memberObj) {
+                        memberObj = { id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: r.member_name, isOff: false };
+                        members.push(memberObj);
+                    }
+                    if (r.status === '休') {
+                        memberObj.isOff = true;
+                    } else if (r.status) {
+                        checkState[`${r.check_time}_${memberObj.id}`] = r.status;
+                    }
+                });
+
+                workInput.value = data.work_content || '';
+                commentInput.value = data.comment || '';
+                dateInput.value = targetDate;
+
+                saveAllState();
+                renderTable();
+                updatePreview();
+                showToast(`☁️ ${targetDate} のデータを復元しました`);
+            } catch (err) {
+                console.error('クラウド読込エラー:', err);
+                showToast(`読込エラー: ${err.message}`, true);
+            }
+        }
+
+        async function handleSend() {
+            const hasDiscord = !!discordWebhookUrl.trim();
+            const hasCloud = !!(cloudflareUrl.trim() && siteKey.trim());
+
+            if (!hasDiscord && !hasCloud && !chkDownloadSqlOnSend?.checked) {
+                showToast('「設定」からDiscord Webhook URLまたは同期サーバーURL・現場キーを設定してください', true);
+                return;
+            }
+
+            sendBtn.disabled = true;
+            sendBtn.classList.add('opacity-75');
+
+            const messageText = generateText();
+            const completedActions = [];
+
+            try {
+                // 1. Discord Webhook 送信
+                if (hasDiscord) {
+                    const res = await fetch(discordWebhookUrl.trim(), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ content: messageText })
+                    });
+                    if (!res.ok) {
+                        throw new Error(`Discord送信失敗 (HTTP ${res.status})`);
+                    }
+                    completedActions.push('Discord送信');
+                }
+
+                // 2. Cloudflare D1（3テーブル分割保存）
+                if (hasCloud) {
+                    await saveToCloudflareD1();
+                    completedActions.push('クラウドD1保存');
+                }
+
+                // 3. 任意SQLダウンロード
+                if (chkDownloadSqlOnSend?.checked) {
+                    downloadSQLFile();
+                    completedActions.push('SQL出力');
+                }
+
+                showToast(`✅ ${completedActions.join(' ＆ ')} が完了しました！`);
+            } catch (err) {
+                console.error('送信エラー:', err);
+                showToast(`エラー: ${err.message}`, true);
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.classList.remove('opacity-75');
+            }
+        }
+
+        async function syncHealthSitesFromServer(silent = true) {
+            const inputUrl = (modalCloudflareUrl?.value || '').trim().replace(/\/+$/, '');
+            const targetUrl = inputUrl || cloudflareUrl.trim().replace(/\/+$/, '');
+            if (!targetUrl) {
+                if (!silent) showToast('先に同期サーバーURLを入力してください', true);
+                return;
+            }
+            try {
+                const res = await fetch(`${targetUrl}/api/sites`);
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.ok || !Array.isArray(data.sites)) {
+                    throw new Error(data.error || `HTTP ${res.status}`);
+                }
+                data.sites.forEach(s => {
+                    if (!s.site_key || s.site_key === 'COMMON_SHARED_POOL') return;
+                    const idx = savedSites.findIndex(x => x.siteKey === s.site_key);
+                    const entry = {
+                        siteKey: s.site_key,
+                        siteName: s.site_name || s.site_key,
+                        url: targetUrl
+                    };
+                    if (idx >= 0) savedSites[idx] = entry;
+                    else savedSites.push(entry);
+                });
+                saveAllState();
+                if (!silent) {
+                    showToast('🔄 サーバーから現場一覧を同期しました');
+                }
+            } catch (err) {
+                console.error('現場一覧取得エラー:', err);
+                if (!silent) showToast(`同期エラー: ${err.message}`, true);
+            }
+        }
+
+        // ==================== CSV 一括出力機能 ====================
+        function setCsvQuickRange(rangeType) {
+            const now = new Date();
+            const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (rangeType === 'today') {
+                const t = fmt(now);
+                csvStartDate.value = t;
+                csvEndDate.value = t;
+            } else if (rangeType === '7days') {
+                const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+                csvStartDate.value = fmt(start);
+                csvEndDate.value = fmt(now);
+            } else if (rangeType === 'thisMonth') {
+                const start = new Date(now.getFullYear(), now.getMonth(), 1);
+                const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+                csvStartDate.value = fmt(start);
+                csvEndDate.value = fmt(end);
+            } else if (rangeType === 'lastMonth') {
+                const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                const end = new Date(now.getFullYear(), now.getMonth(), 0);
+                csvStartDate.value = fmt(start);
+                csvEndDate.value = fmt(end);
+            }
+        }
+
+        function toCsvCell(val) {
+            const s = String(val ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+            return `"${s.replace(/"/g, '""')}"`;
+        }
+
+        function triggerCsvDownload(filename, headerRow, dataRows) {
+            const lines = [headerRow.map(toCsvCell).join(',')];
+            dataRows.forEach(r => lines.push(r.map(toCsvCell).join(',')));
+            const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+            const blob = new Blob([bom, lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+        }
+
+        function downloadExportedCsv(kind) {
+            if (!cachedExportData) {
+                showToast('先に「指定期間の件数を確認する」を押してください', true);
+                return;
+            }
+            const sDate = csvStartDate.value || 'start';
+            const eDate = csvEndDate.value || 'end';
+            const scopeTag = cachedExportData.scope === 'all' ? 'all_sites' : (siteKey || 'site');
+
+            if (kind === 'checks' || kind === 'all') {
+                const rows = (cachedExportData.checks || []).map(r => [
+                    r.site_name || r.site_key || '',
+                    r.site_key || '',
+                    r.check_date || '',
+                    r.check_time || '',
+                    r.member_name || '',
+                    r.status || ''
+                ]);
+                triggerCsvDownload(`health_checks_${scopeTag}_${sDate}_${eDate}.csv`, ['現場名', '現場キー', '日付', '時間帯', 'メンバー名', '健康状態'], rows);
+            }
+            if (kind === 'works' || kind === 'all') {
+                setTimeout(() => {
+                    const rows = (cachedExportData.works || []).map(r => [
+                        r.site_name || r.site_key || '',
+                        r.site_key || '',
+                        r.check_date || '',
+                        r.work_content || ''
+                    ]);
+                    triggerCsvDownload(`health_works_${scopeTag}_${sDate}_${eDate}.csv`, ['現場名', '現場キー', '日付', '本日の作業内容'], rows);
+                }, kind === 'all' ? 250 : 0);
+            }
+            if (kind === 'comments' || kind === 'all') {
+                setTimeout(() => {
+                    const rows = (cachedExportData.comments || []).map(r => [
+                        r.site_name || r.site_key || '',
+                        r.site_key || '',
+                        r.check_date || '',
+                        r.comment || ''
+                    ]);
+                    triggerCsvDownload(`health_comments_${scopeTag}_${sDate}_${eDate}.csv`, ['現場名', '現場キー', '日付', 'コメント・特記事項'], rows);
+                }, kind === 'all' ? 500 : 0);
+            }
+            showToast('📥 CSVファイルをダウンロードしました');
+        }
+
+        // ==================== Drag & Drop in Settings ====================
+        function attachDragAndDrop(container, itemsArray, onReorder) {
+            let draggedIndex = null;
+            Array.from(container.children).forEach((el, index) => {
+                el.draggable = true;
+                el.addEventListener('dragstart', e => {
+                    draggedIndex = index;
+                    el.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+                el.addEventListener('dragend', () => el.classList.remove('dragging'));
+                el.addEventListener('dragover', e => {
+                    e.preventDefault();
+                    el.classList.add('drag-over');
+                });
+                el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+                el.addEventListener('drop', e => {
+                    e.preventDefault();
+                    el.classList.remove('drag-over');
+                    if (draggedIndex !== null && draggedIndex !== index) {
+                        const moved = itemsArray.splice(draggedIndex, 1)[0];
+                        itemsArray.splice(index, 0, moved);
+                        onReorder();
+                    }
+                });
+            });
+        }
+
+        function renderSettingsItems() {
+            membersContainer.innerHTML = '';
+            members.forEach((m, idx) => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between p-2 rounded-lg border border-slate-200 bg-slate-50 cursor-grab active:cursor-grabbing text-xs';
+                item.innerHTML = `
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-grip-vertical text-slate-400"></i>
+                        <span class="font-bold text-slate-700">${m.name}</span>
+                    </div>
+                    <button type="button" class="delete-member-btn text-rose-500 hover:text-rose-700 p-1 cursor-pointer" data-idx="${idx}">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                `;
+                membersContainer.appendChild(item);
+            });
+
+            attachDragAndDrop(membersContainer, members, () => {
+                saveAllState();
+                renderSettingsItems();
+                renderTable();
+                updatePreview();
+            });
+
+            timesContainer.innerHTML = '';
+            times.forEach((t, idx) => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between p-2 rounded-lg border border-slate-200 bg-slate-50 cursor-grab active:cursor-grabbing text-xs';
+                item.innerHTML = `
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-grip-vertical text-slate-400"></i>
+                        <span class="font-bold text-slate-700">${t}</span>
+                    </div>
+                    <button type="button" class="delete-time-btn text-rose-500 hover:text-rose-700 p-1 cursor-pointer" data-idx="${idx}">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                `;
+                timesContainer.appendChild(item);
+            });
+
+            attachDragAndDrop(timesContainer, times, () => {
+                saveAllState();
+                renderSettingsItems();
+                renderTable();
+                updatePreview();
+            });
+
+            document.querySelectorAll('.delete-member-btn').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    const idx = parseInt(e.currentTarget.getAttribute('data-idx'), 10);
+                    if (members.length <= 1) {
+                        showToast('メンバーは最低1人必要です', true);
+                        return;
+                    }
+                    members.splice(idx, 1);
+                    saveAllState();
+                    renderSettingsItems();
+                    renderTable();
+                    updatePreview();
+                });
+            });
+
+            document.querySelectorAll('.delete-time-btn').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    const idx = parseInt(e.currentTarget.getAttribute('data-idx'), 10);
+                    if (times.length <= 1) {
+                        showToast('時間帯は最低1つ必要です', true);
+                        return;
+                    }
+                    times.splice(idx, 1);
+                    saveAllState();
+                    renderSettingsItems();
+                    renderTable();
+                    updatePreview();
+                });
+            });
+        }
+
+        // ==================== Event Listeners ====================
+        headerSiteSelect.addEventListener('change', () => {
+            const found = savedSites.find(s => s.siteKey === headerSiteSelect.value);
+            if (!found) return;
+            siteKey = found.siteKey;
+            siteName = found.siteName || found.siteKey;
+            if (found.url) cloudflareUrl = found.url;
+            saveAllState();
+            updatePreview();
+            showToast(`🏢 現場を「${siteName}」に切り替えました`);
+        });
+
+        dateInput.addEventListener('change', updatePreview);
+        loadDateBtn.addEventListener('click', () => loadHealthFromCloud(dateInput.value || todayIso));
+
+        workInput.addEventListener('input', () => {
+            saveAllState();
+            updatePreview();
+        });
+
+        commentInput.addEventListener('input', () => {
+            saveAllState();
+            updatePreview();
+        });
+
+        downloadSqlBtn.addEventListener('click', () => {
+            downloadSQLFile();
+            showToast('💾 3テーブル分割SQLファイルをダウンロードしました');
+        });
+
+        sendBtn.addEventListener('click', handleSend);
+
+        clearBtn.addEventListener('click', () => {
+            checkState = {};
+            workInput.value = '';
+            commentInput.value = '';
+            saveAllState();
+            renderTable();
+            updatePreview();
+            showToast('入力内容をクリアしました');
+        });
+
+        // Settings Modal Events
+        openSettingsBtn.addEventListener('click', () => {
+            discordWebhookInput.value = discordWebhookUrl;
+            modalCloudflareUrl.value = cloudflareUrl;
+            modalSiteKey.value = siteKey;
+            modalSiteName.value = siteName;
+            renderSiteSelectors();
+            renderSettingsItems();
+            settingsModal.classList.remove('hidden');
+            if (cloudflareUrl) {
+                syncHealthSitesFromServer(true);
+            }
+        });
+
+        closeSettingsBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+
+        modalSavedSitesSelect.addEventListener('change', () => {
+            const found = savedSites.find(s => s.siteKey === modalSavedSitesSelect.value);
+            if (!found) return;
+            modalSiteKey.value = found.siteKey;
+            modalSiteName.value = found.siteName || '';
+            if (found.url) modalCloudflareUrl.value = found.url;
+        });
+
+        deleteSavedSiteBtn.addEventListener('click', () => {
+            const targetKey = modalSavedSitesSelect.value;
+            if (!targetKey) return;
+            savedSites = savedSites.filter(s => s.siteKey !== targetKey);
+            if (siteKey === targetKey) {
+                const next = savedSites[0];
+                siteKey = next ? next.siteKey : '';
+                siteName = next ? next.siteName : '';
+                modalSiteKey.value = siteKey;
+                modalSiteName.value = siteName;
+            }
+            saveAllState();
+            updatePreview();
+            showToast('現場リストから削除しました');
+        });
+
+        generateSiteKeyBtn.addEventListener('click', () => {
+            const ymd = getLocalTodayIso().replace(/-/g, '');
+            const rand = Math.random().toString(36).slice(2, 6);
+            modalSiteKey.value = `site_${ymd}_${rand}`;
+        });
+
+        syncServerSitesBtn.addEventListener('click', () => syncHealthSitesFromServer(false));
+
+        addMemberBtn.addEventListener('click', () => {
+            const val = newMemberInput.value.trim();
+            if (val) {
+                members.push({ id: 'm_' + Date.now(), name: val, isOff: false });
+                newMemberInput.value = '';
+                saveAllState();
+                renderSettingsItems();
+                renderTable();
+                updatePreview();
+            }
+        });
+
+        addTimeBtn.addEventListener('click', () => {
+            const val = newTimeInput.value.trim();
+            if (val) {
+                times.push(val);
+                newTimeInput.value = '';
+                saveAllState();
+                renderSettingsItems();
+                renderTable();
+                updatePreview();
+            }
+        });
+
+        saveSettingsBtn.addEventListener('click', async () => {
+            discordWebhookUrl = discordWebhookInput.value.trim();
+            cloudflareUrl = modalCloudflareUrl.value.trim().replace(/\/+$/, '');
+            siteKey = modalSiteKey.value.trim();
+            siteName = modalSiteName.value.trim() || siteKey;
+
+            if (siteKey) {
+                const idx = savedSites.findIndex(s => s.siteKey === siteKey);
+                const entry = { siteKey, siteName, url: cloudflareUrl };
+                if (idx >= 0) savedSites[idx] = entry;
+                else savedSites.unshift(entry);
+            }
+
+            saveAllState();
+            updatePreview();
+            settingsModal.classList.add('hidden');
+
+            if (cloudflareUrl && siteKey) {
+                try {
+                    await registerSiteToCloudServer(cloudflareUrl, siteKey, siteName);
+                    showToast(`✅ 設定保存＆現場「${siteName}」をサーバーへ登録しました`);
+                } catch (err) {
+                    showToast(`設定は端末に保存済（サーバー登録エラー: ${err.message}）`, true);
+                }
+            } else {
+                showToast('設定を保存しました');
+            }
+        });
+
+        // History Modal Events
+        openHistoryBtn.addEventListener('click', async () => {
+            const baseUrl = cloudflareUrl.trim().replace(/\/+$/, '');
+            const targetKey = siteKey.trim();
+            if (!baseUrl || !targetKey) {
+                showToast('先に「設定」から同期サーバーURLと現場キーを保存してください', true);
+                return;
+            }
+            historyListContainer.innerHTML = '<div class="text-center text-slate-400 py-6">履歴を読み込み中...</div>';
+            historyModal.classList.remove('hidden');
+
+            try {
+                let res = await fetch(`${baseUrl}/api/health`, {
+                    headers: { 'X-Site-Key': targetKey }
+                });
+                if (res.status === 403) {
+                    await registerSiteToCloudServer(baseUrl, targetKey, siteName || targetKey);
+                    res = await fetch(`${baseUrl}/api/health`, {
+                        headers: { 'X-Site-Key': targetKey }
+                    });
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.ok === false) {
+                    throw new Error(data.error || `HTTP ${res.status}`);
+                }
+                const dates = Array.isArray(data.dates) ? data.dates : [];
+                if (dates.length === 0) {
+                    historyListContainer.innerHTML = '<div class="text-center text-slate-400 py-6">保存されている履歴はまだありません</div>';
+                    return;
+                }
+                historyListContainer.innerHTML = dates.map(d => {
+                    const updatedStr = d.last_updated ? new Date(d.last_updated).toLocaleString('ja-JP') : '';
+                    return `
+                        <button type="button" data-hist-date="${d.check_date}" class="w-full p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 flex items-center justify-between text-left transition-colors cursor-pointer">
+                            <div>
+                                <div class="font-bold text-slate-800">📅 ${d.check_date}</div>
+                                <div class="text-[10px] text-slate-400">最終更新: ${updatedStr}</div>
+                            </div>
+                            <span class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-bold text-[11px]">復元する</span>
+                        </button>
+                    `;
+                }).join('');
+
+                historyListContainer.querySelectorAll('[data-hist-date]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const dt = btn.getAttribute('data-hist-date');
+                        historyModal.classList.add('hidden');
+                        if (dt) loadHealthFromCloud(dt);
+                    });
+                });
+            } catch (err) {
+                historyListContainer.innerHTML = `<div class="text-center text-rose-500 py-6">取得エラー: ${err.message}</div>`;
+            }
+        });
+
+        closeHistoryBtn.addEventListener('click', () => historyModal.classList.add('hidden'));
+
+        // CSV Export Modal Events
+        openCsvExportBtn.addEventListener('click', () => {
+            setCsvQuickRange('thisMonth');
+            csvScopeSiteLabel.textContent = siteKey ? `${siteName || siteKey} (${siteKey})` : '未設定';
+            csvSummaryBox.classList.add('hidden');
+            cachedExportData = null;
+            csvExportModal.classList.remove('hidden');
+        });
+
+        closeCsvExportBtn.addEventListener('click', () => csvExportModal.classList.add('hidden'));
+
+        document.querySelectorAll('.csv-range-btn').forEach(btn => {
+            btn.addEventListener('click', () => setCsvQuickRange(btn.getAttribute('data-range')));
+        });
+
+        fetchCsvPreviewBtn.addEventListener('click', async () => {
+            const baseUrl = cloudflareUrl.trim().replace(/\/+$/, '');
+            if (!baseUrl) {
+                showToast('先に「設定」から同期サーバーURLを保存してください', true);
+                return;
+            }
+            const scope = document.querySelector('input[name="csvScope"]:checked')?.value || 'site';
+            const targetKey = siteKey.trim();
+            if (scope === 'site' && !targetKey) {
+                showToast('現場単位出力を行う場合は「設定」で現場キーを選択してください', true);
+                return;
+            }
+
+            const sDate = csvStartDate.value || '0000-01-01';
+            const eDate = csvEndDate.value || '9999-12-31';
+
+            fetchCsvPreviewBtn.disabled = true;
+            fetchCsvPreviewBtn.textContent = '⏳ 集計中...';
+
+            try {
+                const headers = {};
+                if (targetKey) headers['X-Site-Key'] = targetKey;
+                const url = `${baseUrl}/api/health/export?scope=${encodeURIComponent(scope)}&start_date=${encodeURIComponent(sDate)}&end_date=${encodeURIComponent(eDate)}`;
+                const res = await fetch(url, { headers });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.ok === false) {
+                    throw new Error(data.error || `HTTP ${res.status}`);
+                }
+
+                cachedExportData = data;
+                csvCountChecks.textContent = `${(data.checks || []).length} 件`;
+                csvCountWorks.textContent = `${(data.works || []).length} 件`;
+                csvCountComments.textContent = `${(data.comments || []).length} 件`;
+                csvSummaryBox.classList.remove('hidden');
+            } catch (err) {
+                console.error('CSV集計エラー:', err);
+                showToast(`集計エラー: ${err.message}`, true);
+            } finally {
+                fetchCsvPreviewBtn.disabled = false;
+                fetchCsvPreviewBtn.textContent = '🔍 指定期間の件数を確認する';
+            }
+        });
+
+        downloadAllCsvBtn.addEventListener('click', () => downloadExportedCsv('all'));
+        downloadChecksCsvBtn.addEventListener('click', () => downloadExportedCsv('checks'));
+        downloadWorksCsvBtn.addEventListener('click', () => downloadExportedCsv('works'));
+        downloadCommentsCsvBtn.addEventListener('click', () => downloadExportedCsv('comments'));
+
+        // Initialize App View
+        renderSiteSelectors();
+        renderTable();
+        updatePreview();
+        if (cloudflareUrl) {
+            syncHealthSitesFromServer(true);
+        }
+    });
+    </script>
+  <script src="/genba-suite/ky_health_bridge.js"></script>
+</body>
+</html>
