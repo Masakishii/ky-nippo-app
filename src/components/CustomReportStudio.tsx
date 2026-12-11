@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import HiyariHattoStudioEmbed from "@/components/HiyariHattoStudioEmbed";
 import StudioCustomFormModule, { StudioFormSubmission } from "@/components/StudioCustomFormModule";
 
 export type StudioColumnKey =
@@ -106,7 +107,7 @@ export default function CustomReportStudio({
   branches?: any[];
 }) {
   // 画面構成：左右2ペイン・スプリットモード & アーカイブ検索ビュー切替
-  const [workspaceView, setWorkspaceView] = useState<"designer" | "custom_forms" | "archives">("designer");
+  const [workspaceView, setWorkspaceView] = useState<"designer" | "custom_forms" | "hiyari_studio" | "archives">("designer");
   const [attachedFormSub, setAttachedFormSub] = useState<StudioFormSubmission | null>(null);
   const [attachedFormMode, setAttachedFormMode] = useState<"standalone" | "append_to_report">("standalone");
   const [splitPaneMode, setSplitPaneMode] = useState<boolean>(true);
@@ -1111,6 +1112,15 @@ export default function CustomReportStudio({
             </button>
             <button
               type="button"
+              onClick={() => setWorkspaceView("hiyari_studio")}
+              className={`px-3 py-1 rounded-md font-bold ${
+                workspaceView === "hiyari_studio" ? "bg-rose-600 text-white" : "text-rose-300 hover:text-white"
+              }`}
+            >
+              ⚠️ ヒヤリハット・豆図Pro
+            </button>
+            <button
+              type="button"
               onClick={() => setWorkspaceView("archives")}
               className={`px-3 py-1 rounded-md font-bold ${
                 workspaceView === "archives" ? "bg-indigo-600 text-white" : "text-slate-300"
@@ -1203,6 +1213,8 @@ export default function CustomReportStudio({
           }}
         />
       )}
+
+      {workspaceView === "hiyari_studio" && <HiyariHattoStudioEmbed />}
 
       {workspaceView === "archives" && (
         <div className="print:hidden bg-white rounded-xl border border-slate-300 p-5 shadow-sm space-y-4 text-slate-900">
