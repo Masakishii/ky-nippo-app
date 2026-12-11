@@ -5295,9 +5295,16 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <BranchAndVehicleManager
                   organizationId={orgInfo?.id}
                   onChanged={() => {
-                    try {
-                      if (typeof fetchOrgData === "function") void fetchOrgData();
-                    } catch {}
+                    void (async () => {
+                      try {
+                        const q = orgInfo?.id ? `?organizationId=${encodeURIComponent(orgInfo.id)}` : "";
+                        const res = await fetch(`/api/org/branches${q}`, { cache: "no-store" });
+                        if (res.ok) {
+                          const list = await res.json();
+                          if (Array.isArray(list)) setOrgBranches(list);
+                        }
+                      } catch {}
+                    })();
                   }}
                 />
               </div>
