@@ -1,0 +1,3488 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ヒヤリ・ハット報告書（文字個別装飾・Discord送信対応版）</title>
+  <!-- Tailwind CSS の読み込み -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- A4縦 PDF直接出力用ライブラリ -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+
+    :root {
+      --paper-width: 210mm;
+      --paper-height: 297mm;
+      --border-main: #111111;
+      --input-bg: rgba(235, 245, 255, 0.55);
+      --input-hover: rgba(219, 234, 254, 0.85);
+    }
+
+    body {
+      font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+      background-color: #e5e7eb;
+      color: #111111;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* A4用紙コンテナ */
+    .a4-sheet {
+      width: var(--paper-width);
+      min-height: var(--paper-height);
+      background: #ffffff;
+      margin: 14px auto 40px auto;
+      padding: 9mm 11mm 7mm 11mm;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+      box-sizing: border-box;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* リッチテキスト入力フィールド共通スタイル */
+    .rich-input,
+    .rich-textarea {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background-color: var(--input-bg);
+      font-family: inherit;
+      font-size: 9.5pt;
+      color: #000000;
+      padding: 2px 5px;
+      box-sizing: border-box;
+      outline: none;
+      transition: background-color 0.15s;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    .rich-input {
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+    .rich-input.text-right {
+      justify-content: flex-end;
+      text-align: right;
+    }
+    .rich-input.text-center {
+      justify-content: center;
+      text-align: center;
+    }
+
+    .rich-textarea {
+      display: block;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+
+    .rich-input:hover,
+    .rich-textarea:hover,
+    .rich-input:focus,
+    .rich-textarea:focus {
+      background-color: var(--input-hover);
+    }
+
+    /* 空のときのプレースホルダー表示 */
+    .rich-input:empty::before,
+    .rich-textarea:empty::before {
+      content: attr(data-placeholder);
+      color: #9ca3af;
+      font-size: 8pt;
+      font-weight: 400;
+      pointer-events: none;
+    }
+
+    /* 線の間隔をゆったり広げた罫線付きテキストエリア */
+    .lined-situation {
+      background-image: linear-gradient(to bottom, transparent calc(25px - 1px), #777777 calc(25px - 1px), #777777 25px);
+      background-size: 100% 25px;
+      line-height: 25px !important;
+      padding-top: 1px;
+      background-attachment: local;
+    }
+
+    .lined-factor {
+      background-image: linear-gradient(to bottom, transparent calc(21px - 1px), #777777 calc(21px - 1px), #777777 21px);
+      background-size: 100% 21px;
+      line-height: 21px !important;
+      padding-top: 1px;
+      background-attachment: local;
+    }
+
+    /* 枠全体書式クラス */
+    .fmt-bold {
+      font-weight: 700 !important;
+    }
+    .fmt-underline {
+      text-decoration: underline !important;
+      text-underline-offset: 3px;
+    }
+
+    /* 帳票テーブルの基本スタイル */
+    .report-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .report-table th,
+    .report-table td {
+      border: 1.4px solid var(--border-main);
+      padding: 0;
+      vertical-align: middle;
+    }
+
+    .report-th {
+      background-color: #ffffff;
+      font-weight: 500;
+      font-size: 9.5pt;
+      text-align: center;
+      letter-spacing: 0.08em;
+    }
+
+    /* 午前・午後の丸囲み選択 */
+    .ampm-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 15px;
+      border-radius: 9999px;
+      cursor: pointer;
+      font-size: 8pt;
+      line-height: 1;
+      border: 1.4px solid transparent;
+      user-select: none;
+      transition: all 0.15s;
+    }
+    .ampm-btn:hover {
+      background-color: var(--input-hover);
+    }
+    .ampm-btn.selected {
+      border-color: #111111;
+      font-weight: 700;
+    }
+
+    /* 要因分析ボックス左下隅に密着するチェックボックス */
+    .factor-check-box {
+      width: 16px;
+      height: 16px;
+      border: 1.4px solid #111111;
+      background-color: #d9d9d9;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      box-sizing: border-box;
+      transition: background-color 0.15s;
+    }
+    .factor-check-box:hover {
+      background-color: #bfbfbf;
+    }
+
+    /* 心身分析のチェックボックス付き項目 */
+    .psycho-item {
+      display: flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 6px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 8.8pt;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background-color 0.15s;
+    }
+    .psycho-item:hover {
+      background-color: var(--input-hover);
+    }
+    .psycho-chk {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 13px;
+      height: 13px;
+      border: 1.3px solid #111111;
+      background-color: #e5e5e5;
+      margin-right: 6px;
+      box-sizing: border-box;
+      flex-shrink: 0;
+    }
+    .psycho-label {
+      display: inline-block;
+      line-height: 13px;
+    }
+    .psycho-item.selected .psycho-chk {
+      background-color: #d4d4d4;
+    }
+    .psycho-item.selected .psycho-label {
+      font-weight: 700;
+    }
+
+    /* 縦書きテキスト */
+    .vertical-text {
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      letter-spacing: 0.03em;
+    }
+
+    /* イラスト・写真キャンバスエリア */
+    .sketch-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background-image: linear-gradient(to bottom, transparent calc(25px - 1px), #d1d5db calc(25px - 1px), #d1d5db 25px);
+      background-size: 100% 25px;
+      overflow: hidden;
+    }
+    #sketchCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+      position: relative;
+      z-index: 2;
+    }
+    #uploadedPhoto {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* 印刷時スタイル (@media print) */
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body {
+        background: #ffffff;
+        margin: 0;
+        padding: 0;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .a4-sheet {
+        width: 210mm;
+        height: 296mm;
+        margin: 0;
+        padding: 8mm 10mm 6mm 10mm;
+        box-shadow: none;
+        page-break-after: avoid;
+        page-break-inside: avoid;
+        overflow: hidden;
+      }
+      .rich-input,
+      .rich-textarea {
+        background-color: transparent !important;
+      }
+      .rich-input:empty::before,
+      .rich-textarea:empty::before {
+        content: none !important;
+      }
+      .ampm-btn:hover,
+      .psycho-item:hover {
+        background-color: transparent !important;
+      }
+    }
+
+    /* スマホなど狭い画面での横スクロール対応 */
+    @media screen and (max-width: 820px) {
+      .sheet-wrapper {
+        overflow-x: auto;
+        padding: 0 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       履歴管理モーダル（保存・読込・削除・JSON出力）
+       ======================================================================== -->
+  <div id="historyModal" class="no-print hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 flex flex-col max-h-[85vh]">
+      <div class="bg-indigo-700 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">📁</span>
+          <h2 class="font-bold text-base">保存済み報告書 履歴一覧</h2>
+        </div>
+        <button type="button" id="btnCloseHistory" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-4 bg-slate-50 border-b border-slate-200 space-y-2 text-xs shrink-0">
+        <label class="block font-bold text-slate-700">現在の入力内容を履歴に新規保存</label>
+        <div class="flex gap-2">
+          <input type="text" id="historyTitleInput" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-indigo-500" placeholder="タイトルを入力">
+          <button type="button" id="btnSaveHistory" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold shadow shrink-0">
+            💾 履歴に保存
+          </button>
+        </div>
+      </div>
+
+      <div id="historyListContainer" class="flex-1 overflow-y-auto divide-y divide-slate-200"></div>
+
+      <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0">
+        <span class="text-slate-500 text-[11px]">ファイルでのバックアップ・復元：</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btnExportJsonModal" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-bold">
+            📤 JSON出力
+          </button>
+          <label class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">
+            📥 JSON読込
+            <input type="file" id="inputImportJsonModal" accept=".json" class="hidden">
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       Discord Webhook 送信モーダル（PDF ＆ JSON 同時添付）
+       ======================================================================== -->
+  <header class="no-print sticky top-0 z-40 bg-slate-900 text-white shadow-md border-b border-slate-700">
+    <div class="max-w-6xl mx-auto px-3 py-2 flex flex-col gap-2">
+      
+      <!-- 1段目：タイトル & 表示モード切替 -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-amber-400 text-base">⚠️</span>
+          <span class="font-bold text-xs sm:text-sm tracking-wide">ヒヤリ・ハット報告書</span>
+          <span id="saveStatus" class="text-[11px] bg-slate-800 text-emerald-300 px-2 py-0.5 rounded-full border border-slate-700">
+            自動保存済み
+          </span>
+        </div>
+
+        <!-- A4帳票 / スマホ簡易入力 切替タブ -->
+        <div class="flex items-center bg-slate-800 p-0.5 rounded-xl border border-slate-600 text-xs">
+          <button type="button" id="btnModeSheet" class="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-bold transition">
+            📄 A4帳票（直接入力・印刷）
+          </button>
+          <button type="button" id="btnModeMobile" class="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white font-bold transition">
+            📱 スマホ簡易入力
+          </button>
+        </div>
+      </div>
+
+      <!-- 2段目：文字個別書式ツールバー & アクションボタン -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- 文字個別書式コントロール（mousedownで選択解除を防止） -->
+        <div class="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-600 text-xs" title="文字をドラッグ選択して押すと選択部分のみ変更、未選択なら枠全体を変更します">
+          <span class="text-slate-300 text-[11px] hidden md:inline">文字装飾(選択可):</span>
+          <select id="fmtFontSize" class="bg-slate-700 text-white text-[11px] rounded px-1.5 py-0.5 border border-slate-500 outline-none cursor-pointer" title="文字サイズ">
+            <option value="8pt">小 8pt</option>
+            <option value="9.5pt" selected>標準 9.5pt</option>
+            <option value="11pt">大 11pt</option>
+            <option value="13pt">特大 13pt</option>
+          </select>
+
+          <button type="button" data-fmtcolor="#111111" class="fmt-color-btn w-4 h-4 rounded-full bg-[#111111] border-2 border-amber-300" title="黒"></button>
+          <button type="button" data-fmtcolor="#dc2626" class="fmt-color-btn w-4 h-4 rounded-full bg-red-600 border border-white/70" title="赤"></button>
+          <button type="button" data-fmtcolor="#2563eb" class="fmt-color-btn w-4 h-4 rounded-full bg-blue-600 border border-white/70" title="青"></button>
+          <button type="button" data-fmtcolor="#059669" class="fmt-color-btn w-4 h-4 rounded-full bg-emerald-600 border border-white/70" title="緑"></button>
+
+          <div class="h-3.5 w-px bg-slate-600 mx-0.5"></div>
+          <button type="button" id="btnFmtBold" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 font-bold text-white" title="太字（B）">B</button>
+          <button type="button" id="btnFmtUnderline" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 underline text-white" title="下線（U）">U</button>
+          <button type="button" id="btnFmtClear" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-[10px] text-slate-300" title="選択または枠の書式をリセット">解除</button>
+        </div>
+
+        <!-- 右側ボタン群 -->
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <!-- 日付補助ピッカー -->
+          <label class="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded-lg border border-slate-600 cursor-pointer transition" title="カレンダーから日付を自動入力">
+            <span>📅</span>
+            <input type="date" id="dateHelper" class="bg-transparent text-white text-[11px] w-24 focus:outline-none cursor-pointer">
+          </label>
+
+          <!-- 履歴 -->
+          <button type="button" id="btnOpenHistory" class="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 rounded-lg font-bold transition">
+            <span>📁 履歴</span>
+            <span id="historyCountBadge" class="bg-indigo-900 text-[10px] px-1.5 rounded-full">0</span>
+          </button>
+
+          <!-- JSON出力・読み込み -->
+          <button type="button" id="btnExportJsonTop" class="flex items-center gap-1 bg-sky-700 hover:bg-sky-600 px-2 py-1 rounded-lg font-bold transition" title="入力データをJSONファイルとして保存">
+            <span>📤 JSON</span>
+          </button>
+          <label class="flex items-center gap-1 bg-sky-700 hover:bg-sky-600 px-2 py-1 rounded-lg font-bold cursor-pointer transition" title="保存したJSONファイルから復元">
+            <span>📥 読込</span>
+            <input type="file" id="inputImportJsonTop" accept=".json" class="hidden">
+          </label>
+
+          <!-- クリア -->
+          <div class="relative inline-block">
+            <button type="button" id="btnClearMenu" class="flex items-center gap-1 bg-slate-700 hover:bg-slate-600 px-2 py-1 rounded-lg font-bold transition">
+              <span>🗑️ クリア▾</span>
+            </button>
+            <div id="clearDropdown" class="hidden absolute right-0 mt-1 w-60 bg-white text-slate-800 rounded-xl shadow-xl border border-slate-200 py-1.5 z-50">
+              <button type="button" id="btnClearKeepBasic" class="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-100 flex flex-col">
+                <span class="font-bold text-slate-800">基本情報を残してクリア</span>
+                <span class="text-slate-500 text-[10px]">現場名・所属会社・職種・氏名は残します</span>
+              </button>
+              <div class="border-t border-slate-100 my-1"></div>
+              <button type="button" id="btnClearAll" class="w-full text-left px-3.5 py-2 text-xs hover:bg-rose-50 text-rose-600 font-bold">
+                すべてクリア（白紙に戻す）
+              </button>
+            </div>
+          </div>
+
+          <!-- Discord送信 -->
+          <button type="button" id="btnOpenDiscord" class="flex items-center gap-1 bg-[#5865F2] hover:bg-[#4752C4] px-2.5 py-1 rounded-lg font-bold transition shadow" title="Discord WebhookへPDFとJSONを直接送信">
+            <span>💬 Discord送信</span>
+          </button>
+
+          <!-- 印刷 / PDF出力 / 画像出力 -->
+          <button type="button" id="btnPrint" class="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 rounded-lg font-bold transition shadow">
+            <span>🖨️ 印刷</span>
+          </button>
+          <button type="button" id="btnDownloadPdf" class="flex items-center gap-1 bg-rose-600 hover:bg-rose-500 px-2.5 py-1 rounded-lg font-bold transition shadow" title="A4縦のPDFファイルを直接ダウンロード">
+            <span>📄 PDF</span>
+          </button>
+          <button type="button" id="btnDownloadImg" class="flex items-center gap-1 bg-amber-600 hover:bg-amber-500 px-2.5 py-1 rounded-lg font-bold transition shadow" title="A4縦比率の高画質PNG画像を直接ダウンロード">
+            <span>🖼️ 画像</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       スマホ簡易入力ビュー
+       ======================================================================== -->
+  <section id="mobileEasyView" class="no-print hidden max-w-lg mx-auto px-3 py-4 space-y-4">
+    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-900">
+      📱 スマホ画面向けに縦並びで入力できます。入力内容は自動的に「A4帳票」に反映され、そのまま印刷・PDF出力・Discord送信ができます。
+    </div>
+
+    <div class="bg-white rounded-2xl shadow p-4 space-y-3 border border-slate-200">
+      <h2 class="font-bold text-sm text-slate-800 border-b pb-1.5">1. 基本情報・発生日時</h2>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">現場名</label>
+        <input type="text" data-sync="siteName" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="〇〇新築工事現場">
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">所属会社</label>
+          <input type="text" data-sync="company" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="(株)〇〇建設">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">職種</label>
+          <input type="text" data-sync="jobType" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="土工">
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">氏名</label>
+        <input type="text" data-sync="workerName" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="北海 太郎">
+      </div>
+      <div class="grid grid-cols-4 gap-1.5">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">年</label>
+          <input type="text" data-sync="year" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm text-center" placeholder="2026">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">月</label>
+          <input type="text" data-sync="month" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm text-center" placeholder="12">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">日</label>
+          <input type="text" data-sync="day" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm text-center" placeholder="4">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">曜日</label>
+          <input type="text" data-sync="weekday" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm text-center" placeholder="金">
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" data-mobile-ampm="am" class="mobile-ampm-btn flex-1 py-2 rounded-lg border border-slate-300 text-xs font-bold">午前</button>
+        <button type="button" data-mobile-ampm="pm" class="mobile-ampm-btn flex-1 py-2 rounded-lg border border-slate-300 text-xs font-bold">午後</button>
+        <input type="text" data-sync="hour" class="w-16 border border-slate-300 rounded-lg px-2 py-2 text-sm text-center" placeholder="10">
+        <span class="text-xs">時</span>
+        <input type="text" data-sync="minute" class="w-16 border border-slate-300 rounded-lg px-2 py-2 text-sm text-center" placeholder="30">
+        <span class="text-xs">分頃</span>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow p-4 space-y-3 border border-slate-200">
+      <h2 class="font-bold text-sm text-slate-800 border-b pb-1.5">2. 発生場所・状況・イラスト写真</h2>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">どこで</label>
+        <input type="text" data-sync="where" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="第2管理区域 足場東面">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">どうしていた時</label>
+        <input type="text" data-sync="doingWhat" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="足場板を階段で持ち上げているとき">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">（発生状況）なにが どうして どうなって</label>
+        <textarea data-sync="situation" rows="4" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="発生状況を詳しく入力"></textarea>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" id="btnMobileOpenMamezu" class="flex-1 bg-sky-600 text-white font-bold py-2.5 rounded-xl text-xs shadow">
+          📐 豆図(シンプル)
+        </button>
+        <button type="button" id="btnMobileOpenMamezuPro" class="flex-1 bg-indigo-600 text-white font-bold py-2.5 rounded-xl text-xs shadow">
+          🚀 豆図Pro(高機能)
+        </button>
+        <label class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs text-center cursor-pointer shadow">
+          📷 写真
+          <input type="file" id="inputMobilePhoto" accept="image/*" class="hidden">
+        </label>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow p-4 space-y-3 border border-slate-200">
+      <h2 class="font-bold text-sm text-slate-800 border-b pb-1.5">3. どのような問題があったか（該当にチェック）</h2>
+      <div class="space-y-2.5">
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <label class="flex items-center gap-2 font-bold text-xs mb-1.5 cursor-pointer">
+            <input type="checkbox" data-mobile-check="chkEnv" class="w-4 h-4">
+            <span>作業環境に問題が</span>
+          </label>
+          <textarea data-sync="factorEnv" rows="2" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"></textarea>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <label class="flex items-center gap-2 font-bold text-xs mb-1.5 cursor-pointer">
+            <input type="checkbox" data-mobile-check="chkMachine" class="w-4 h-4">
+            <span>機械、設備に問題が</span>
+          </label>
+          <textarea data-sync="factorMachine" rows="2" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"></textarea>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <label class="flex items-center gap-2 font-bold text-xs mb-1.5 cursor-pointer">
+            <input type="checkbox" data-mobile-check="chkMethod" class="w-4 h-4">
+            <span>作業方法に問題が</span>
+          </label>
+          <textarea data-sync="factorMethod" rows="2" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"></textarea>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <label class="flex items-center gap-2 font-bold text-xs mb-1.5 cursor-pointer">
+            <input type="checkbox" data-mobile-check="chkSelf" class="w-4 h-4">
+            <span>自分自身に問題が</span>
+          </label>
+          <textarea data-sync="factorSelf" rows="2" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow p-4 space-y-3 border border-slate-200">
+      <h2 class="font-bold text-sm text-slate-800 border-b pb-1.5">4. 自分の心身分析（該当にチェック）</h2>
+      <div id="mobilePsychoContainer" class="grid grid-cols-1 gap-1.5 text-xs"></div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow p-4 space-y-3 border border-slate-200">
+      <h2 class="font-bold text-sm text-slate-800 border-b pb-1.5">5. 原因・防止対策・改善策</h2>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">直接原因（行為）</label>
+        <input type="text" data-sync="directAction" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">直接原因（状況）</label>
+        <input type="text" data-sync="directCondition" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">間接原因</label>
+        <textarea data-sync="indirectCause" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">防止対策・要望（報告者が記入）</label>
+        <textarea data-sync="prevention" rows="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">改善策など（管理者が記入）</label>
+        <textarea data-sync="improvement" rows="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+      </div>
+      <button type="button" id="btnMobileToSheet" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-xl text-sm shadow">
+        📄 A4帳票プレビューを確認・印刷する
+      </button>
+      <button type="button" id="btnMobileDiscord" class="w-full bg-[#5865F2] text-white font-bold py-3 rounded-xl text-sm shadow">
+        💬 Discordへ送信（PDF ＆ JSON）
+      </button>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnMobilePdf" class="bg-rose-600 text-white font-bold py-2.5 rounded-xl text-xs shadow">
+          📄 A4縦 PDF出力
+        </button>
+        <button type="button" id="btnMobileImg" class="bg-amber-600 text-white font-bold py-2.5 rounded-xl text-xs shadow">
+          🖼️ A4縦 画像出力
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       A4 帳票本体（contenteditable による文字個別装飾対応）
+       ======================================================================== -->
+  <div class="sheet-wrapper" id="sheetWrapperView">
+    <main class="a4-sheet" id="reportSheet">
+      
+      <!-- 1. ヘッダー部 -->
+      <div>
+        <div class="mb-1">
+          <h1 class="text-[13pt] font-bold tracking-[0.08em] leading-tight mb-1">
+            ヒヤリ・ハット報告書
+          </h1>
+          <div class="flex items-center text-[10pt]">
+            <span class="font-medium whitespace-nowrap mr-1">現場名：</span>
+            <div contenteditable="true" data-field="siteName" class="rich-input !h-6" data-placeholder="〇〇新築工事現場"></div>
+          </div>
+        </div>
+
+        <!-- 2. 基本情報 & 発生状況・イラストテーブル -->
+        <table class="report-table">
+          <colgroup>
+            <col style="width: 13%;">
+            <col style="width: 28%;">
+            <col style="width: 9%;">
+            <col style="width: 14%;">
+            <col style="width: 9%;">
+            <col style="width: 27%;">
+          </colgroup>
+          <tbody>
+            <!-- 1行目：所属会社 / 職種 / 氏名 -->
+            <tr class="h-[26px]">
+              <th class="report-th">所属会社</th>
+              <td><div contenteditable="true" data-field="company" class="rich-input" data-placeholder="(株)〇〇建設"></div></td>
+              <th class="report-th">職種</th>
+              <td><div contenteditable="true" data-field="jobType" class="rich-input" data-placeholder="土工"></div></td>
+              <th class="report-th">氏名</th>
+              <td><div contenteditable="true" data-field="workerName" class="rich-input" data-placeholder="北海 太郎"></div></td>
+            </tr>
+
+            <!-- 2行目：いつ -->
+            <tr class="h-[30px]">
+              <th class="report-th">い　つ</th>
+              <td colspan="5" class="px-1.5">
+                <div class="flex items-center justify-between text-[9pt] whitespace-nowrap">
+                  <div class="flex items-center whitespace-nowrap">
+                    <div contenteditable="true" data-field="year" class="rich-input !w-[44px] !px-0.5 text-right" data-placeholder="2026"></div>
+                    <span class="mx-0.5">年</span>
+                    <div contenteditable="true" data-field="month" class="rich-input !w-[26px] !px-0.5 text-right" data-placeholder="12"></div>
+                    <span class="mx-0.5">月</span>
+                    <div contenteditable="true" data-field="day" class="rich-input !w-[26px] !px-0.5 text-right" data-placeholder="4"></div>
+                    <span class="ml-0.5">日（</span>
+                    <div contenteditable="true" data-field="weekday" class="rich-input !w-[22px] !px-0 text-center" data-placeholder="金"></div>
+                    <span>曜日）</span>
+                  </div>
+
+                  <div class="flex items-center whitespace-nowrap">
+                    <div class="flex flex-col justify-center leading-none text-[8pt] mr-1">
+                      <span class="ampm-btn" data-ampm="am">午前</span>
+                      <span class="ampm-btn" data-ampm="pm">午後</span>
+                    </div>
+                    <div contenteditable="true" data-field="hour" class="rich-input !w-[26px] !px-0.5 text-right" data-placeholder="10"></div>
+                    <span class="mx-0.5">時</span>
+                    <div contenteditable="true" data-field="minute" class="rich-input !w-[26px] !px-0.5 text-right" data-placeholder="30"></div>
+                    <span class="ml-0.5">分頃</span>
+                  </div>
+                </div>
+              </td>
+            </tr>
+
+            <!-- 3行目：どこで / どうしていた時 -->
+            <tr class="h-[27px]">
+              <th class="report-th">ど こ で</th>
+              <td colspan="2"><div contenteditable="true" data-field="where" class="rich-input" data-placeholder="第2管理区域 足場東面"></div></td>
+              <th class="report-th !tracking-normal text-[9pt]">どうしていた時</th>
+              <td colspan="2"><div contenteditable="true" data-field="doingWhat" class="rich-input" data-placeholder="足場板を階段で持ち上げているとき"></div></td>
+            </tr>
+
+            <!-- 4行目見出し -->
+            <tr class="h-[22px]">
+              <th colspan="4" class="report-th !tracking-normal text-[8.8pt]">
+                （発生状況）なにが　どうして　どうなって
+              </th>
+              <th colspan="2" class="report-th !tracking-normal text-[8.8pt] relative">
+                <span>イラスト・写真</span>
+                <div class="no-print absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+                  <button type="button" id="btnOpenMamezu" class="bg-sky-600 hover:bg-sky-500 text-white font-bold text-[9px] px-1.5 py-0.5 rounded shadow-xs" title="軽量シンプル豆図エディタ（20種スタンプ）を開く">📐簡易</button>
+                  <button type="button" id="btnOpenMamezuPro" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[9px] px-1.5 py-0.5 rounded shadow-xs" title="高機能CAD「豆図スタジオ Pro（1000種スタンプ・略図160種・切り抜き）」を開く">🚀Pro</button>
+                  <label class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[9px] px-1.5 py-0.5 rounded cursor-pointer shadow-xs" title="写真を挿入">
+                    📷写真
+                    <input type="file" id="inputSketchPhoto" accept="image/*" class="hidden">
+                  </label>
+                  <button type="button" id="btnClearSketch" class="bg-rose-100 text-rose-700 text-[9px] px-1 py-0.5 rounded hover:bg-rose-200" title="図と写真をクリア">消</button>
+                </div>
+              </th>
+            </tr>
+
+            <!-- 5行目本体 -->
+            <tr class="h-[126px]">
+              <td colspan="4" class="p-0 align-top">
+                <div contenteditable="true" data-field="situation" class="rich-textarea lined-situation !h-[126px]" data-placeholder="（例）開口養生の為、足場材を持って階段を昇降しているとき、他の作業している人にあたりそうになり体をよけようとしたら体がよろけて倒れそうになった。"></div>
+              </td>
+              <td colspan="2" class="p-0 align-top">
+                <div class="sketch-container !h-[126px]" id="sketchWrapper">
+                  <img id="uploadedPhoto" class="hidden" alt="添付写真">
+                  <canvas id="sketchCanvas"></canvas>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 3. 要因分析 -->
+      <div class="relative my-0">
+        <div class="relative">
+          <svg class="w-full h-[36px] block" viewBox="0 0 1000 36" preserveAspectRatio="none">
+            <line x1="115" y1="0" x2="115" y2="36" stroke="#111111" stroke-width="1.5"/>
+            <line x1="372" y1="0" x2="372" y2="36" stroke="#111111" stroke-width="1.5"/>
+            <line x1="628" y1="0" x2="628" y2="36" stroke="#111111" stroke-width="1.5"/>
+            <line x1="885" y1="0" x2="885" y2="36" stroke="#111111" stroke-width="1.5"/>
+          </svg>
+
+          <div class="mx-[6%] border-[1.4px] border-[#111111] text-center text-[9pt] font-medium py-0.5 bg-white">
+            どのような問題があったか
+          </div>
+
+          <svg class="w-full h-[10px] block" viewBox="0 0 1000 10" preserveAspectRatio="none">
+            <line x1="115" y1="0" x2="115" y2="10" stroke="#111111" stroke-width="1.5"/>
+            <line x1="372" y1="0" x2="372" y2="10" stroke="#111111" stroke-width="1.5"/>
+            <line x1="628" y1="0" x2="628" y2="10" stroke="#111111" stroke-width="1.5"/>
+            <line x1="885" y1="0" x2="885" y2="10" stroke="#111111" stroke-width="1.5"/>
+          </svg>
+        </div>
+
+        <div class="grid grid-cols-4 gap-[14px]">
+          <div class="border-[1.4px] border-[#111111] h-[108px] flex flex-col">
+            <div class="text-center text-[9pt] font-medium pt-0.5 pb-0.5 border-b border-slate-300">作業環境に問題が</div>
+            <div contenteditable="true" data-field="factorEnv" class="rich-textarea lined-factor flex-1 text-[8.8pt]"></div>
+          </div>
+
+          <div class="border-[1.4px] border-[#111111] h-[108px] flex flex-col">
+            <div class="text-center text-[9pt] font-medium pt-0.5 pb-0.5 border-b border-slate-300">機械、設備に問題が</div>
+            <div contenteditable="true" data-field="factorMachine" class="rich-textarea lined-factor flex-1 text-[8.8pt]"></div>
+          </div>
+
+          <div class="border-[1.4px] border-[#111111] h-[108px] flex flex-col">
+            <div class="text-center text-[9pt] font-medium pt-0.5 pb-0.5 border-b border-slate-300">作業方法に問題が</div>
+            <div contenteditable="true" data-field="factorMethod" class="rich-textarea lined-factor flex-1 text-[8.8pt]"></div>
+          </div>
+
+          <div class="border-[1.4px] border-[#111111] h-[108px] flex flex-col">
+            <div class="text-center text-[9pt] font-medium pt-0.5 pb-0.5 border-b border-slate-300">自分自身に問題が</div>
+            <div contenteditable="true" data-field="factorSelf" class="rich-textarea lined-factor flex-1 text-[8.8pt]" data-placeholder="前をよく見ないで運ぼうとした。人がいるかの確認を忘れていた。"></div>
+          </div>
+        </div>
+
+        <div class="relative h-[58px]">
+          <div class="grid grid-cols-4 gap-[14px] pt-[5px] relative z-10">
+            <div class="flex items-start justify-start">
+              <div class="factor-check-box" data-check="chkEnv" title="クリックでチェック切替"></div>
+            </div>
+            <div class="flex items-start justify-start">
+              <div class="factor-check-box" data-check="chkMachine" title="クリックでチェック切替"></div>
+            </div>
+            <div class="flex items-start justify-start">
+              <div class="factor-check-box" data-check="chkMethod" title="クリックでチェック切替"></div>
+            </div>
+            <div class="flex items-start justify-start">
+              <div class="factor-check-box" data-check="chkSelf" title="クリックでチェック切替"></div>
+            </div>
+          </div>
+
+          <svg class="w-full h-[82px] absolute top-0 left-0 pointer-events-none z-20" viewBox="0 0 1000 82" preserveAspectRatio="none">
+            <polyline points="115,0 115,27 628,27 628,0" fill="none" stroke="#111111" stroke-width="1.5"/>
+            <line x1="372" y1="0" x2="372" y2="27" stroke="#111111" stroke-width="1.5"/>
+            <line x1="372" y1="27" x2="372" y2="54" stroke="#111111" stroke-width="1.5"/>
+            <polygon points="366,48 378,48 372,58" fill="#111111"/>
+
+            <polyline points="885,0 885,27 982,27 982,77" fill="none" stroke="#111111" stroke-width="1.5"/>
+            <polygon points="976,71 988,71 982,81" fill="#111111"/>
+          </svg>
+
+          <div class="absolute bottom-1 left-0 flex items-center gap-1 text-[8.8pt]">
+            <span>該当する項目に</span>
+            <span class="inline-flex items-center justify-center w-[15px] h-[14px] border border-[#111111] bg-[#d9d9d9]">
+              <svg width="11" height="11" viewBox="0 0 12 12"><polyline points="2,6 5,9.5 10,2.5" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span>を記入する</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 下部メインエリア -->
+      <div class="flex gap-3 items-stretch relative">
+        
+        <!-- 左カラム（55%幅） -->
+        <div class="w-[55%] flex flex-col justify-between">
+          
+          <!-- 1) 直接原因 -->
+          <table class="report-table">
+            <colgroup>
+              <col style="width: 11%;">
+              <col style="width: 10%;">
+              <col style="width: 79%;">
+            </colgroup>
+            <tbody>
+              <tr class="h-[42px]">
+                <th rowspan="2" class="report-th !tracking-normal text-[8.5pt] leading-tight">
+                  <span class="vertical-text inline-block py-1">直接原因</span>
+                </th>
+                <th class="report-th !tracking-normal text-[8.5pt]">行為</th>
+                <td class="p-0 align-top"><div contenteditable="true" data-field="directAction" class="rich-textarea h-[42px] text-[8.8pt] leading-[1.35]"></div></td>
+              </tr>
+              <tr class="h-[42px]">
+                <th class="report-th !tracking-normal text-[8.5pt]">状況</th>
+                <td class="p-0 align-top"><div contenteditable="true" data-field="directCondition" class="rich-textarea h-[42px] text-[8.8pt] leading-[1.35]"></div></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 下向き太矢印 1 -->
+          <div class="flex justify-center my-0.5 shrink-0">
+            <svg width="32" height="20" viewBox="0 0 32 20">
+              <polygon points="10,0 22,0 22,10 29,10 16,20 3,10 10,10" fill="#111111"/>
+            </svg>
+          </div>
+
+          <!-- 2) 間接原因 -->
+          <table class="report-table">
+            <colgroup>
+              <col style="width: 11%;">
+              <col style="width: 89%;">
+            </colgroup>
+            <tbody>
+              <tr class="h-[64px]">
+                <th class="report-th !tracking-normal text-[8.5pt] leading-tight">
+                  <span class="vertical-text inline-block py-1">間接原因</span>
+                </th>
+                <td class="p-0 align-top">
+                  <div contenteditable="true" data-field="indirectCause" class="rich-textarea h-[64px] text-[9pt]"></div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="h-1.5 shrink-0"></div>
+
+          <!-- 3) 防止対策・要望 -->
+          <table class="report-table">
+            <colgroup>
+              <col style="width: 11%;">
+              <col style="width: 89%;">
+            </colgroup>
+            <tbody>
+              <tr class="h-[78px]">
+                <th class="report-th !tracking-normal text-[8.5pt] leading-tight">
+                  <span class="vertical-text inline-block py-1">防止対策・要望</span>
+                </th>
+                <td class="p-0 align-top">
+                  <div class="text-[8pt] px-1.5 pt-0.5 leading-none">（報告者が記入）</div>
+                  <div contenteditable="true" data-field="prevention" class="rich-textarea h-[62px] text-[9pt]" data-placeholder="作業中前後等、周囲の確認をする。前方がよく見える様、持ち方を変える。"></div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 下向き太矢印 -->
+          <div class="flex justify-center my-0.5 shrink-0">
+            <svg width="32" height="20" viewBox="0 0 32 20">
+              <polygon points="10,0 22,0 22,10 29,10 16,20 3,10 10,10" fill="#111111"/>
+            </svg>
+          </div>
+
+          <!-- 4) 改善策など -->
+          <table class="report-table">
+            <colgroup>
+              <col style="width: 11%;">
+              <col style="width: 89%;">
+            </colgroup>
+            <tbody>
+              <tr class="h-[76px]">
+                <th class="report-th !tracking-normal text-[8.5pt] leading-tight">
+                  <span class="vertical-text inline-block py-1">改善策など</span>
+                </th>
+                <td class="p-0 align-top">
+                  <div class="text-[8pt] px-1.5 pt-0.5 leading-none">（管理者が記入）</div>
+                  <div contenteditable="true" data-field="improvement" class="rich-textarea h-[60px] text-[9pt]" data-placeholder="（管理者記入欄）"></div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 右カラム（45%幅） -->
+        <div class="w-[45%] flex flex-col justify-between pl-3 relative">
+          <div class="text-center font-bold text-[10pt] mb-0.5 pr-8">
+            （自分の心身分析）
+          </div>
+
+          <div class="flex-1 flex items-stretch relative">
+            <svg class="absolute left-[-24px] top-0 w-[24px] h-full pointer-events-none" viewBox="0 0 24 400" preserveAspectRatio="none">
+              <line x1="0" y1="266" x2="10" y2="266" stroke="#111111" stroke-width="1.3"/>
+              <line x1="10" y1="45" x2="10" y2="355" stroke="#111111" stroke-width="1.3"/>
+              <line x1="10" y1="45" x2="24" y2="45" stroke="#111111" stroke-width="1.3"/>
+              <line x1="10" y1="148" x2="24" y2="148" stroke="#111111" stroke-width="1.3"/>
+              <line x1="10" y1="252" x2="24" y2="252" stroke="#111111" stroke-width="1.3"/>
+              <line x1="10" y1="355" x2="24" y2="355" stroke="#111111" stroke-width="1.3"/>
+            </svg>
+
+            <div class="flex-1 flex flex-col justify-between">
+              <div class="border-[1.3px] border-[#111111] py-0.5 bg-white">
+                <div class="psycho-item" data-psycho="1">
+                  <span class="psycho-chk"></span><span class="psycho-label">1　よく見え(聞)なかった</span>
+                </div>
+                <div class="psycho-item" data-psycho="2">
+                  <span class="psycho-chk"></span><span class="psycho-label">2　気がつかなかった</span>
+                </div>
+                <div class="psycho-item" data-psycho="3">
+                  <span class="psycho-chk"></span><span class="psycho-label">3　忘れていた</span>
+                </div>
+              </div>
+
+              <div class="border-[1.3px] border-[#111111] py-0.5 bg-white">
+                <div class="psycho-item" data-psycho="4">
+                  <span class="psycho-chk"></span><span class="psycho-label">4　知らなかった</span>
+                </div>
+                <div class="psycho-item" data-psycho="5">
+                  <span class="psycho-chk"></span><span class="psycho-label">5　深く考えなかった</span>
+                </div>
+                <div class="psycho-item" data-psycho="6">
+                  <span class="psycho-chk"></span><span class="psycho-label">6　大丈夫だと思った</span>
+                </div>
+              </div>
+
+              <div class="border-[1.3px] border-[#111111] py-0.5 bg-white">
+                <div class="psycho-item" data-psycho="7">
+                  <span class="psycho-chk"></span><span class="psycho-label">7　あわてていた</span>
+                </div>
+                <div class="psycho-item" data-psycho="8">
+                  <span class="psycho-chk"></span><span class="psycho-label">8　不愉快なことがあった</span>
+                </div>
+                <div class="psycho-item" data-psycho="9">
+                  <span class="psycho-chk"></span><span class="psycho-label">9　疲れていた</span>
+                </div>
+              </div>
+
+              <div class="border-[1.3px] border-[#111111] py-0.5 bg-white">
+                <div class="psycho-item" data-psycho="10">
+                  <span class="psycho-chk"></span><span class="psycho-label">10 無意識に手が動いた</span>
+                </div>
+                <div class="psycho-item" data-psycho="11">
+                  <span class="psycho-chk"></span><span class="psycho-label">11 やりにくかった</span>
+                </div>
+                <div class="psycho-item" data-psycho="12">
+                  <span class="psycho-chk"></span><span class="psycho-label">12 体のバランスを崩した</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-stretch">
+              <svg class="w-[18px] h-full block" viewBox="0 0 18 400" preserveAspectRatio="none">
+                <line x1="0" y1="45" x2="18" y2="45" stroke="#111111" stroke-width="1.4"/>
+                <line x1="0" y1="148" x2="18" y2="148" stroke="#111111" stroke-width="1.4"/>
+                <line x1="0" y1="252" x2="18" y2="252" stroke="#111111" stroke-width="1.4"/>
+                <line x1="0" y1="355" x2="18" y2="355" stroke="#111111" stroke-width="1.4"/>
+              </svg>
+
+              <div class="w-[28px] border-[1.3px] border-[#111111] bg-[#cccccc] flex items-center justify-center py-1 overflow-hidden">
+                <span class="vertical-text text-[7.5pt] font-medium leading-none tracking-[0.01em] whitespace-nowrap">
+                  該当する項目があったら数字に☑をつけて下さい
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ========================================================================
+       Discord Webhook 送信モーダル（PDF & JSON 同時添付）
+       ======================================================================== -->
+  <div id="discordModal" class="no-print hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+      <div class="bg-[#5865F2] text-white px-5 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">💬</span>
+          <h2 class="font-bold text-base">Discord Webhook 送信（PDF ＆ JSON）</h2>
+        </div>
+        <button type="button" id="btnCloseDiscord" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs">
+        <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-indigo-950 leading-relaxed">
+          現在の報告書から <strong>A4縦PDFファイル</strong> と <strong>復元用JSONファイル</strong> を自動生成し、報告サマリー付きで指定したDiscordチャンネルへ直接投稿します。
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Discord Webhook URL <span class="text-rose-600">*</span></label>
+          <input type="url" id="discordWebhookUrl" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#5865F2]" placeholder="https://discord.com/api/webhooks/...">
+          <p class="text-[11px] text-slate-500 mt-1">※入力したURLはこのブラウザに自動保存されます。</p>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">投稿コメント（任意）</label>
+          <textarea id="discordComment" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#5865F2]" placeholder="例：本日の朝礼で共有するヒヤリ・ハット報告書を提出します。"></textarea>
+        </div>
+
+        <div class="flex items-center gap-4 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+          <label class="flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+            <input type="checkbox" id="chkDiscordAttachPdf" checked class="w-4 h-4 accent-[#5865F2]">
+            <span>📄 A4縦 PDFを添付</span>
+          </label>
+          <label class="flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+            <input type="checkbox" id="chkDiscordAttachJson" checked class="w-4 h-4 accent-[#5865F2]">
+            <span>📦 JSONデータを添付</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" id="btnCancelDiscord" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">
+            キャンセル
+          </button>
+          <button type="button" id="btnSendDiscord" class="px-5 py-2 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold shadow transition flex items-center gap-1.5">
+            <span>🚀 Discordへ投稿する</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       ミニ豆図作成モーダル（20種スタンプ・矢印・引出線・回転機能）
+       ======================================================================== -->
+  <div id="mamezuModal" class="no-print hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-[#1b1b1e] text-white rounded-2xl shadow-2xl border border-[#3a3a3e] w-full max-w-3xl max-h-[94vh] flex flex-col overflow-hidden text-xs">
+      <div class="px-4 py-2.5 bg-[#141416] border-b border-[#2e2e32] flex items-center justify-between gap-2 shrink-0">
+        <span class="font-extrabold text-sm text-sky-400">📐 状況図・ミニ豆図エディタ</span>
+        <button type="button" id="btnCloseMamezu" class="w-8 h-8 rounded-lg bg-[#262629] hover:bg-[#343438] text-slate-300 hover:text-white text-lg flex items-center justify-center">&times;</button>
+      </div>
+
+      <div class="px-3 py-2 bg-[#222226] border-b border-[#2e2e32] flex flex-wrap items-center gap-1.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-1" id="mzToolBtns">
+          <button type="button" data-mztool="select" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-sky-600 text-white font-bold">👆選択</button>
+          <button type="button" data-mztool="pen" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-[#2c2c32] hover:bg-[#383840] font-bold">✏️ペン</button>
+          <button type="button" data-mztool="line" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-[#2c2c32] hover:bg-[#383840] font-bold">📏直線</button>
+          <button type="button" data-mztool="arrow" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-[#2c2c32] hover:bg-[#383840] font-bold">➡️矢印</button>
+          <button type="button" data-mztool="leader" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-[#2c2c32] hover:bg-[#383840] font-bold">🏷️引出線</button>
+          <button type="button" data-mztool="rect" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-[#2c2c32] hover:bg-[#383840] font-bold">⬜四角</button>
+          <button type="button" data-mztool="circle" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-[#2c2c32] hover:bg-[#383840] font-bold">⭕円</button>
+          <button type="button" data-mztool="hatch" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-[#2c2c32] hover:bg-[#383840] font-bold">▨斜線枠</button>
+          <button type="button" data-mztool="text" class="mz-tool-btn px-2 py-1.5 rounded-lg bg-[#2c2c32] hover:bg-[#383840] font-bold">T文字</button>
+        </div>
+
+        <div class="h-5 w-px bg-slate-600 mx-0.5"></div>
+
+        <div class="flex items-center gap-1 bg-[#141416] px-2 py-1 rounded-lg border border-[#3a3a3e]">
+          <button type="button" data-mzcolor="#111111" class="mz-color-btn w-4 h-4 rounded-full bg-[#111111] border-2 border-amber-300" title="黒"></button>
+          <button type="button" data-mzcolor="#dc2626" class="mz-color-btn w-4 h-4 rounded-full bg-red-600 border border-white/60" title="赤"></button>
+          <button type="button" data-mzcolor="#2563eb" class="mz-color-btn w-4 h-4 rounded-full bg-blue-600 border border-white/60" title="青"></button>
+          <button type="button" data-mzcolor="#059669" class="mz-color-btn w-4 h-4 rounded-full bg-emerald-600 border border-white/60" title="緑"></button>
+        </div>
+
+        <input type="text" id="mzLabelInput" placeholder="引出線・文字の内容（例：開口部、足場材）" class="flex-1 min-w-[140px] bg-[#141416] border border-[#3a3a3e] rounded-lg px-2.5 py-1 text-white font-bold focus:outline-none focus:border-sky-400">
+      </div>
+
+      <div class="px-3 py-1.5 bg-[#18181b] border-b border-[#2e2e32] flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+        <select id="mzStampSelect" class="bg-[#262629] border border-amber-500/70 rounded-lg px-2 py-1 text-amber-200 font-bold outline-none cursor-pointer">
+          <option value="">🏗️ 現場・安全スタンプ20種から追加...</option>
+          <option value="stairs">01. 🪜 階段・段差</option>
+          <option value="scaffold">02. 🏗️ 枠組足場</option>
+          <option value="handrail">03. 🚧 手すり・親綱</option>
+          <option value="opening">04. 🕳️ 床開口部（×印）</option>
+          <option value="worker">05. 🚶 作業員（直立）</option>
+          <option value="worker_fall">06. 🤸 よろけ・転倒作業員</option>
+          <option value="carry_pipe">07. 🪵 長尺物・足場板運搬</option>
+          <option value="ladder">08. 🪜 脚立・はしご</option>
+          <option value="crane">09. 🏗️ クレーン・吊り荷</option>
+          <option value="excavator">10. 🚜 重機・バックホウ</option>
+          <option value="forklift">11. 🚜 フォークリフト</option>
+          <option value="truck">12. 🚚 トラック・工事車両</option>
+          <option value="barricade">13. 🚧 単管バリケード</option>
+          <option value="cone">14. 🔺 カラーコーン</option>
+          <option value="reel">15. 🔌 電工ドラム・コード</option>
+          <option value="falling_obj">16. ⬇️ 落下物・飛来物</option>
+          <option value="slip">17. 💧 水たまり・スリップ面</option>
+          <option value="spark">18. 🔥 溶接火花・火気</option>
+          <option value="electric">19. ⚡ 感電注意・分電盤</option>
+          <option value="hazard">20. 💥 ヒヤリ・接触ポイント</option>
+        </select>
+
+        <div class="flex items-center gap-1 bg-[#222226] px-2 py-0.5 rounded-lg border border-emerald-700/60">
+          <span class="text-[11px] font-bold text-emerald-300">🔄回転:</span>
+          <button type="button" data-mzrot="-15" class="px-1.5 py-0.5 rounded bg-[#2c2c32] hover:bg-emerald-800 font-bold">-15°</button>
+          <button type="button" data-mzrot="15" class="px-1.5 py-0.5 rounded bg-[#2c2c32] hover:bg-emerald-800 font-bold">+15°</button>
+          <button type="button" data-mzrot="45" class="px-1.5 py-0.5 rounded bg-[#2c2c32] hover:bg-emerald-800 font-bold">+45°</button>
+          <button type="button" id="btnMzRotReset" class="px-1.5 py-0.5 rounded bg-[#2c2c32] hover:bg-slate-600 text-[10px]">0°</button>
+          <span id="lblMzAngle" class="font-mono text-[10px] text-amber-300 w-8 text-right">0°</span>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button type="button" id="btnMzUndo" class="px-2 py-1 rounded bg-[#262629] hover:bg-[#343438] border border-[#3a3a3e] font-bold">↩️戻す</button>
+          <button type="button" id="btnMzDelete" class="px-2 py-1 rounded bg-[#262629] hover:bg-rose-900 border border-[#3a3a3e] text-rose-300 font-bold">🗑️削除</button>
+          <button type="button" id="btnMzClear" class="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 border border-rose-800 text-rose-200 font-bold">全消</button>
+        </div>
+      </div>
+
+      <div class="flex-1 bg-[#2a2a2e] p-3 flex flex-col items-center justify-center overflow-auto">
+        <div class="bg-white rounded shadow-xl border-2 border-slate-500 p-1">
+          <canvas id="mamezuEditorCanvas" width="520" height="252" class="block bg-white cursor-crosshair touch-none max-w-full h-auto" style="background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 16px 16px;"></canvas>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2">
+          💡 選択枠の上に出る<span class="text-emerald-400 font-bold">緑色の丸ハンドル</span>をドラッグするか、「🔄回転」ボタンで角度を変えられます。
+        </p>
+      </div>
+
+      <div class="px-4 py-2.5 bg-[#141416] border-t border-[#2e2e32] flex items-center justify-end gap-2 shrink-0">
+        <button type="button" id="btnCancelMamezu" class="px-4 py-1.5 rounded-xl bg-[#262629] hover:bg-[#343438] border border-[#3a3a3e] font-bold">キャンセル</button>
+        <button type="button" id="btnApplyMamezu" class="px-5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow">✅ 報告書のイラスト欄に反映する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       豆図スタジオ Pro 連携モーダル（高機能CAD・1000種スタンプ・略図160種）
+       ======================================================================== -->
+  <div id="mamezuProModal" class="no-print hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-1 sm:p-3">
+    <div class="bg-[#141419] text-white rounded-2xl shadow-2xl border border-indigo-500/60 w-full max-w-[96vw] h-[94vh] flex flex-col overflow-hidden text-xs">
+      <div class="px-4 py-2 bg-[#191922] border-b border-[#2e2e38] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-sm text-indigo-300">🚀 豆図スタジオ Pro（高機能CAD・1,000種スタンプ・略図160種）</span>
+          <span class="hidden md:inline text-[11px] text-slate-400">作図後に「🚀 台帳・野帳へ送る」または右下の「✅ 報告書に反映する」を押すと取り込めます</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-600 text-white font-bold cursor-pointer" title="別名で保存した豆図スタジオProのHTMLファイル（例: mamezu_studio (1).html）を指定して開きます">
+            📂 Proファイル指定
+            <input type="file" id="inputSelectMamezuProHtml" accept=".html,.htm" class="hidden">
+          </label>
+          <button type="button" id="btnSwitchToSimpleMamezu" class="px-2.5 py-1 rounded-lg bg-sky-800 hover:bg-sky-700 text-white font-bold">📐 シンプル豆図へ切替</button>
+          <button type="button" id="btnOpenMamezuProNewTab" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold">↗️ 別タブで開く</button>
+          <button type="button" id="btnCloseMamezuPro" class="w-8 h-8 rounded-lg bg-[#262630] hover:bg-rose-800 text-slate-300 hover:text-white text-lg flex items-center justify-center">&times;</button>
+        </div>
+      </div>
+
+      <div class="flex-1 min-h-0 bg-[#101014] relative">
+        <iframe id="mamezuProFrame" src="about:blank" class="w-full h-full border-0"></iframe>
+        <!-- ファイルが見つからない場合の案内オーバーレイ -->
+        <div id="mamezuProNotFoundHint" class="hidden absolute inset-0 bg-[#141419]/95 flex flex-col items-center justify-center p-6 text-center space-y-3">
+          <div class="text-4xl">📂</div>
+          <div class="text-base font-extrabold text-amber-300">同じフォルダに「mamezu_studio.html」が見つかりませんでした</div>
+          <p class="text-xs text-slate-300 max-w-md leading-relaxed">
+            ダウンロードフォルダ等でファイル名が変更されている場合（例：<code>mamezu_studio (1).html</code> など）は、下のボタンから<strong>豆図スタジオ Pro のHTMLファイル</strong>を1回選択してください。
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <label class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold cursor-pointer shadow">
+              📂 豆図スタジオ Pro のHTMLを選択して開く
+              <input type="file" id="inputSelectMamezuProHtmlCenter" accept=".html,.htm" class="hidden">
+            </label>
+            <button type="button" id="btnHintToSimple" class="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold">
+              📐 シンプル豆図（内蔵）を使う
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400">※すでに別タブで「豆図スタジオ Pro」を開いている場合は、Pro側で「🚀 台帳・野帳へ送る」を押すだけで自動連携できます。</p>
+        </div>
+      </div>
+
+      <div class="px-4 py-2 bg-[#191922] border-t border-[#2e2e38] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <span class="text-[11px] text-amber-200">💡 Pro側で「🚀 台帳・野帳へ送る」を押すと自動反映されます。手動で取り込む場合は右のボタンを押してください。</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btnCancelMamezuPro" class="px-4 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold">閉じる</button>
+          <button type="button" id="btnPullFromMamezuPro" class="px-5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow">✅ Proで作図した豆図を報告書に反映する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toastMessage" class="no-print fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+  </div>
+
+  <!-- ========================================================================
+       JavaScript ロジック
+       ======================================================================== -->
+  <script>
+    (function () {
+      const STORAGE_KEY_CURRENT = 'hiyari_hatto_current_v4';
+      const STORAGE_KEY_HISTORY = 'hiyari_hatto_history_v4';
+      const STORAGE_KEY_DISCORD = 'hiyari_hatto_discord_webhook_v1';
+
+      const SVG_CHECK_ICON = '<svg width="11" height="11" viewBox="0 0 12 12" style="display:block;margin:auto;"><polyline points="2,6 5,9.5 10,2.5" fill="none" stroke="#111111" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+      const PSYCHO_LABELS = [
+        '1　よく見え(聞)なかった',
+        '2　気がつかなかった',
+        '3　忘れていた',
+        '4　知らなかった',
+        '5　深く考えなかった',
+        '6　大丈夫だと思った',
+        '7　あわてていた',
+        '8　不愉快なことがあった',
+        '9　疲れていた',
+        '10 無意識に手が動いた',
+        '11 やりにくかった',
+        '12 体のバランスを崩した'
+      ];
+
+      let formState = {
+        fields: {},
+        fieldHtml: {},
+        fieldStyles: {},
+        ampm: '',
+        checks: {},
+        psycho: [],
+        sketchDataUrl: '',
+        photoDataUrl: '',
+        mamezuObjects: []
+      };
+
+      let activeFieldKey = 'situation';
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toastMessage');
+        el.textContent = msg;
+        el.classList.remove('opacity-0');
+        el.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('opacity-100');
+          el.classList.add('opacity-0');
+        }, 2800);
+      }
+
+      // ======================================================================
+      // リッチテキスト解析（文字個別の色・サイズ・太字・下線をCanvas描画用データに変換）
+      // ======================================================================
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function normalizeColorHex(col) {
+        if (!col) return '#111111';
+        const c = col.trim().toLowerCase();
+        if (c.startsWith('#')) return c;
+        const m = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (m) {
+          const hex = [m[1], m[2], m[3]].map(n => Number(n).toString(16).padStart(2, '0')).join('');
+          return `#${hex}`;
+        }
+        return c;
+      }
+
+      function fontSizeToPx(sz, defPx) {
+        if (!sz) return defPx;
+        const s = String(sz).trim().toLowerCase();
+        if (s === '8pt' || s === '1') return 21;
+        if (s === '9.5pt' || s === '2' || s === '3') return 25;
+        if (s === '11pt' || s === '4') return 29;
+        if (s === '13pt' || s === '5' || s === '6' || s === '7') return 33;
+        if (s.endsWith('pt')) {
+          const v = parseFloat(s);
+          if (!isNaN(v)) return Math.round(v * 2.63);
+        }
+        if (s.endsWith('px')) {
+          const v = parseFloat(s);
+          if (!isNaN(v)) return Math.round(v * 1.98);
+        }
+        return defPx;
+      }
+
+      // HTMLから段落ごとの文字スタイル配列（StyledRuns）を抽出
+      function extractStyledParagraphs(key, defPx) {
+        const el = document.querySelector(`[data-field="${key}"]`);
+        const baseSt = (formState.fieldStyles && formState.fieldStyles[key]) || {};
+        const baseColor = baseSt.color || '#111111';
+        const baseBold = Boolean(baseSt.bold);
+        const baseUnderline = Boolean(baseSt.underline);
+        const basePx = fontSizeToPx(baseSt.fontSize, defPx);
+
+        if (!el) {
+          const txt = String((formState.fields && formState.fields[key]) || '');
+          return txt.split(/\r?\n/).map(line =>
+            line ? [{ text: line, color: baseColor, bold: baseBold, underline: baseUnderline, px: basePx }] : []
+          );
+        }
+
+        const paragraphs = [[]];
+        const pushChar = (ch, style) => {
+          if (ch === '\r') return;
+          if (ch === '\n') {
+            paragraphs.push([]);
+            return;
+          }
+          const curLine = paragraphs[paragraphs.length - 1];
+          const last = curLine[curLine.length - 1];
+          if (
+            last &&
+            last.color === style.color &&
+            last.bold === style.bold &&
+            last.underline === style.underline &&
+            last.px === style.px
+          ) {
+            last.text += ch;
+          } else {
+            curLine.push({ text: ch, ...style });
+          }
+        };
+
+        const walk = (node, curStyle) => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            for (const ch of node.nodeValue) {
+              pushChar(ch, curStyle);
+            }
+            return;
+          }
+          if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+          const tag = node.tagName.toUpperCase();
+          if (tag === 'BR') {
+            paragraphs.push([]);
+            return;
+          }
+
+          const isBlock = ['DIV', 'P', 'LI'].includes(tag);
+          if (isBlock && paragraphs[paragraphs.length - 1].length > 0) {
+            paragraphs.push([]);
+          }
+
+          const nextStyle = { ...curStyle };
+          if (tag === 'B' || tag === 'STRONG') nextStyle.bold = true;
+          if (tag === 'U') nextStyle.underline = true;
+
+          if (tag === 'FONT') {
+            if (node.getAttribute('color')) nextStyle.color = normalizeColorHex(node.getAttribute('color'));
+            if (node.getAttribute('size')) nextStyle.px = fontSizeToPx(node.getAttribute('size'), curStyle.px);
+          }
+
+          if (node.style) {
+            if (node.style.color) nextStyle.color = normalizeColorHex(node.style.color);
+            if (node.style.fontWeight === 'bold' || Number(node.style.fontWeight) >= 600) nextStyle.bold = true;
+            if (node.style.fontWeight === 'normal' || Number(node.style.fontWeight) === 400) nextStyle.bold = false;
+            if (node.style.textDecoration && node.style.textDecoration.includes('underline')) nextStyle.underline = true;
+            if (node.style.textDecorationLine && node.style.textDecorationLine.includes('underline')) nextStyle.underline = true;
+            if (node.style.fontSize) nextStyle.px = fontSizeToPx(node.style.fontSize, curStyle.px);
+          }
+
+          node.childNodes.forEach(child => walk(child, nextStyle));
+
+          if (isBlock && node.nextSibling) {
+            paragraphs.push([]);
+          }
+        };
+
+        el.childNodes.forEach(child =>
+          walk(child, { color: baseColor, bold: baseBold, underline: baseUnderline, px: basePx })
+        );
+
+        return paragraphs;
+      }
+
+      // 文字個別スタイル付きテキストを指定幅で自動折り返し
+      function wrapStyledLines(g, key, maxW, defPx, fontFamily) {
+        const paragraphs = extractStyledParagraphs(key, defPx);
+        const resultLines = [];
+
+        paragraphs.forEach(runs => {
+          if (!runs || runs.length === 0) {
+            resultLines.push([]);
+            return;
+          }
+          let curLine = [];
+          let curW = 0;
+
+          runs.forEach(run => {
+            g.font = `${run.bold ? '700' : '400'} ${run.px}px ${fontFamily}`;
+            for (const ch of run.text) {
+              const cw = g.measureText(ch).width;
+              if (curW + cw > maxW && curLine.length > 0) {
+                resultLines.push(curLine);
+                curLine = [];
+                curW = 0;
+              }
+              const last = curLine[curLine.length - 1];
+              if (
+                last &&
+                last.color === run.color &&
+                last.bold === run.bold &&
+                last.underline === run.underline &&
+                last.px === run.px
+              ) {
+                last.text += ch;
+              } else {
+                curLine.push({ ...run, text: ch });
+              }
+              curW += cw;
+            }
+          });
+
+          if (curLine.length > 0) {
+            resultLines.push(curLine);
+          }
+        });
+
+        return resultLines;
+      }
+
+      // ======================================================================
+      // ネイティブHTML5 Canvas 直接描画エンジン（A4縦 1588×2246px・文字個別書式対応）
+      // ======================================================================
+      function loadImageAsync(src) {
+        return new Promise((resolve) => {
+          if (!src) return resolve(null);
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = src;
+        });
+      }
+
+      async function renderA4DirectCanvas() {
+        const W = 1588;
+        const H = 2246;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const g = c.getContext('2d');
+
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, W, H);
+
+        const chk = formState.checks || {};
+        const psy = formState.psycho || [];
+        const fontFamily = '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif';
+
+        const strokeBox = (x, y, w, h, lw = 2.6, fill = null) => {
+          if (fill) {
+            g.fillStyle = fill;
+            g.fillRect(x, y, w, h);
+          }
+          g.strokeStyle = '#111111';
+          g.lineWidth = lw;
+          g.strokeRect(x, y, w, h);
+        };
+
+        const drawLine = (x1, y1, x2, y2, lw = 2.6, col = '#111111') => {
+          g.strokeStyle = col;
+          g.lineWidth = lw;
+          g.beginPath();
+          g.moveTo(x1, y1);
+          g.lineTo(x2, y2);
+          g.stroke();
+        };
+
+        const drawArrowHead = (x, y, dir = 'down') => {
+          g.fillStyle = '#111111';
+          g.beginPath();
+          if (dir === 'down') {
+            g.moveTo(x - 10, y - 18);
+            g.lineTo(x + 10, y - 18);
+            g.lineTo(x, y);
+          }
+          g.closePath();
+          g.fill();
+        };
+
+        const drawCheck = (x, y, size, checked, bg = '#d9d9d9') => {
+          strokeBox(x, y, size, size, 2.4, bg);
+          if (checked) {
+            g.strokeStyle = '#111111';
+            g.lineWidth = 3.8;
+            g.lineCap = 'round';
+            g.lineJoin = 'round';
+            g.beginPath();
+            g.moveTo(x + size * 0.2, y + size * 0.52);
+            g.lineTo(x + size * 0.44, y + size * 0.78);
+            g.lineTo(x + size * 0.82, y + size * 0.24);
+            g.stroke();
+          }
+        };
+
+        // 1行分のスタイル付きラン配列を描画（色・サイズ・太字・下線の混在に対応）
+        const drawStyledRunsLine = (runs, x, y, maxW, align = 'left', baseline = 'middle') => {
+          if (!runs || runs.length === 0) return;
+          g.save();
+          let totalW = 0;
+          const widths = runs.map(r => {
+            g.font = `${r.bold ? '700' : '400'} ${r.px}px ${fontFamily}`;
+            const w = g.measureText(r.text).width;
+            totalW += w;
+            return w;
+          });
+
+          const scaleX = totalW > maxW && totalW > 0 ? maxW / totalW : 1;
+          const renderW = totalW * scaleX;
+
+          let curX = x;
+          if (align === 'center') curX = x - renderW / 2;
+          else if (align === 'right') curX = x - renderW;
+
+          g.textAlign = 'left';
+          g.textBaseline = baseline;
+
+          runs.forEach((r, idx) => {
+            const rw = widths[idx] * scaleX;
+            g.font = `${r.bold ? '700' : '400'} ${r.px}px ${fontFamily}`;
+            g.fillStyle = r.color || '#111111';
+            g.fillText(r.text, curX, y, rw + 1);
+
+            if (r.underline && rw > 0) {
+              const uy = baseline === 'middle' ? y + r.px * 0.55 : y + r.px * 1.05;
+              drawLine(curX, uy, curX + rw, uy, 2.2, r.color || '#111111');
+            }
+            curX += rw;
+          });
+          g.restore();
+        };
+
+        // 単一行フィールド描画（文字個別装飾対応）
+        const drawStyledSingleField = (key, x, y, maxW, align = 'left', baseline = 'middle', defPx = 25) => {
+          const paras = extractStyledParagraphs(key, defPx);
+          const flatRuns = [];
+          paras.forEach(p => p.forEach(r => flatRuns.push(r)));
+          drawStyledRunsLine(flatRuns, x, y, maxW, align, baseline);
+        };
+
+        const drawLabel = (text, x, y, px = 25, weight = '500', align = 'center', baseline = 'middle', col = '#111111') => {
+          g.save();
+          g.font = `${weight} ${px}px ${fontFamily}`;
+          g.fillStyle = col;
+          g.textAlign = align;
+          g.textBaseline = baseline;
+          g.fillText(text, x, y);
+          g.restore();
+        };
+
+        const drawVerticalText = (text, cx, yTop, yBottom, px = 22, weight = '500') => {
+          const chars = Array.from(text);
+          const totalH = yBottom - yTop;
+          const step = totalH / chars.length;
+          g.save();
+          g.font = `${weight} ${px}px ${fontFamily}`;
+          g.fillStyle = '#111111';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          chars.forEach((ch, idx) => {
+            const cy = yTop + step * (idx + 0.5);
+            if (ch === '☑') {
+              drawCheck(cx - px * 0.45, cy - px * 0.45, px * 0.9, true, '#ffffff');
+            } else {
+              g.fillText(ch, cx, cy);
+            }
+          });
+          g.restore();
+        };
+
+        // --------------------------------------------------------------------
+        // レイアウト座標
+        // --------------------------------------------------------------------
+        const L = 80;
+        const R = 1508;
+        const TW = R - L;
+
+        // 1. タイトル & 現場名
+        drawLabel('ヒヤリ・ハット報告書', L, 82, 36, '700', 'left', 'middle');
+        drawLabel('現場名：', L, 134, 26, '500', 'left', 'middle');
+        drawStyledSingleField('siteName', L + 108, 134, TW - 110, 'left', 'middle', 26);
+
+        // 2. 上部基本情報テーブル
+        const tTop = 162;
+        const c1 = L;
+        const c2 = L + 186;
+        const c3 = L + 586;
+        const c4 = L + 714;
+        const c5 = L + 914;
+        const c6 = L + 1042;
+        const c7 = R;
+
+        // 1行目：所属会社・職種・氏名
+        const r1Y = tTop, r1H = 54;
+        strokeBox(c1, r1Y, c2 - c1, r1H);
+        strokeBox(c2, r1Y, c3 - c2, r1H);
+        strokeBox(c3, r1Y, c4 - c3, r1H);
+        strokeBox(c4, r1Y, c5 - c4, r1H);
+        strokeBox(c5, r1Y, c6 - c5, r1H);
+        strokeBox(c6, r1Y, c7 - c6, r1H);
+
+        drawLabel('所属会社', (c1 + c2) / 2, r1Y + r1H / 2, 24);
+        drawStyledSingleField('company', c2 + 12, r1Y + r1H / 2, c3 - c2 - 24, 'left', 'middle', 25);
+        drawLabel('職種', (c3 + c4) / 2, r1Y + r1H / 2, 24);
+        drawStyledSingleField('jobType', c4 + 12, r1Y + r1H / 2, c5 - c4 - 24, 'left', 'middle', 25);
+        drawLabel('氏名', (c5 + c6) / 2, r1Y + r1H / 2, 24);
+        drawStyledSingleField('workerName', c6 + 12, r1Y + r1H / 2, c7 - c6 - 24, 'left', 'middle', 25);
+
+        // 2行目：いつ
+        const r2Y = r1Y + r1H, r2H = 68;
+        strokeBox(c1, r2Y, c2 - c1, r2H);
+        strokeBox(c2, r2Y, c7 - c2, r2H);
+        drawLabel('い　つ', (c1 + c2) / 2, r2Y + r2H / 2, 24);
+
+        const midY2 = r2Y + r2H / 2;
+        drawStyledSingleField('year', c2 + 95, midY2, 85, 'right', 'middle', 25);
+        drawLabel('年', c2 + 115, midY2, 25);
+        drawStyledSingleField('month', c2 + 185, midY2, 55, 'right', 'middle', 25);
+        drawLabel('月', c2 + 205, midY2, 25);
+        drawStyledSingleField('day', c2 + 275, midY2, 55, 'right', 'middle', 25);
+        drawLabel('日（', c2 + 312, midY2, 25);
+        drawStyledSingleField('weekday', c2 + 362, midY2, 46, 'center', 'middle', 25);
+        drawLabel('曜日）', c2 + 426, midY2, 25);
+
+        const ampmX = c6 - 10;
+        drawLabel('午前', ampmX, r2Y + 20, 21, formState.ampm === 'am' ? '700' : '400');
+        drawLabel('午後', ampmX, r2Y + 48, 21, formState.ampm === 'pm' ? '700' : '400');
+        if (formState.ampm === 'am' || formState.ampm === 'pm') {
+          const ovalY = formState.ampm === 'am' ? r2Y + 20 : r2Y + 48;
+          g.strokeStyle = '#111111';
+          g.lineWidth = 2.6;
+          g.beginPath();
+          g.ellipse(ampmX, ovalY, 32, 14, 0, 0, Math.PI * 2);
+          g.stroke();
+        }
+
+        drawStyledSingleField('hour', c6 + 92, midY2, 55, 'right', 'middle', 25);
+        drawLabel('時', c6 + 114, midY2, 25);
+        drawStyledSingleField('minute', c6 + 188, midY2, 55, 'right', 'middle', 25);
+        drawLabel('分頃', c6 + 232, midY2, 25);
+
+        // 3行目：どこで・どうしていた時
+        const r3Y = r2Y + r2H, r3H = 54;
+        strokeBox(c1, r3Y, c2 - c1, r3H);
+        strokeBox(c2, r3Y, c4 - c2, r3H);
+        strokeBox(c4, r3Y, c6 - c4, r3H);
+        strokeBox(c6, r3Y, c7 - c6, r3H);
+
+        drawLabel('ど こ で', (c1 + c2) / 2, r3Y + r3H / 2, 24);
+        drawStyledSingleField('where', c2 + 12, r3Y + r3H / 2, c4 - c2 - 24, 'left', 'middle', 25);
+        drawLabel('どうしていた時', (c4 + c6) / 2, r3Y + r3H / 2, 23);
+        drawStyledSingleField('doingWhat', c6 + 12, r3Y + r3H / 2, c7 - c6 - 24, 'left', 'middle', 25);
+
+        // 4行目：発生状況・イラスト写真見出し
+        const r4Y = r3Y + r3H, r4H = 44;
+        strokeBox(c1, r4Y, c5 - c1, r4H);
+        strokeBox(c5, r4Y, c7 - c5, r4H);
+        drawLabel('（発生状況）なにが　どうして　どうなって', (c1 + c5) / 2, r4Y + r4H / 2, 23);
+        drawLabel('イラスト・写真', (c5 + c7) / 2, r4Y + r4H / 2, 23);
+
+        // 5行目：発生状況（5行） & イラスト・写真
+        const r5Y = r4Y + r4H, r5H = 260;
+        strokeBox(c1, r5Y, c5 - c1, r5H);
+        strokeBox(c5, r5Y, c7 - c5, r5H);
+
+        const sitRowH = r5H / 5;
+        for (let i = 1; i < 5; i++) {
+          drawLine(c1, r5Y + sitRowH * i, c5, r5Y + sitRowH * i, 1.6, '#777777');
+          drawLine(c5, r5Y + sitRowH * i, c7, r5Y + sitRowH * i, 1.4, '#d1d5db');
+        }
+        const sitLines = wrapStyledLines(g, 'situation', c5 - c1 - 28, 25, fontFamily);
+        for (let i = 0; i < Math.min(5, sitLines.length); i++) {
+          drawStyledRunsLine(sitLines[i], c1 + 14, r5Y + sitRowH * (i + 0.5), c5 - c1 - 28, 'left', 'middle');
+        }
+
+        // イラスト・写真画像の合成描画
+        const photoImg = await loadImageAsync(formState.photoDataUrl);
+        const sketchImg = await loadImageAsync(formState.sketchDataUrl);
+        const boxW = c7 - c5 - 4;
+        const boxH = r5H - 4;
+        if (photoImg) {
+          const scale = Math.min(boxW / photoImg.width, boxH / photoImg.height);
+          const dw = photoImg.width * scale;
+          const dh = photoImg.height * scale;
+          g.drawImage(photoImg, c5 + 2 + (boxW - dw) / 2, r5Y + 2 + (boxH - dh) / 2, dw, dh);
+        }
+        if (sketchImg) {
+          g.drawImage(sketchImg, c5 + 2, r5Y + 2, boxW, boxH);
+        }
+
+        // 3. 要因分析エリア
+        const fColW = 336;
+        const fGap = 28;
+        const fCenters = [0, 1, 2, 3].map(i => L + i * (fColW + fGap) + fColW / 2);
+
+        const bandTop = 710;
+        const bandH = 46;
+        fCenters.forEach(cx => drawLine(cx, r5Y + r5H, cx, bandTop, 2.6));
+
+        strokeBox(L + 84, bandTop, TW - 168, bandH);
+        drawLabel('どのような問題があったか', L + TW / 2, bandTop + bandH / 2, 24);
+
+        const boxTop = bandTop + bandH + 24;
+        fCenters.forEach(cx => drawLine(cx, bandTop + bandH, cx, boxTop, 2.6));
+
+        const boxTitles = [
+          { title: '作業環境に問題が', key: 'factorEnv', chk: 'chkEnv' },
+          { title: '機械、設備に問題が', key: 'factorMachine', chk: 'chkMachine' },
+          { title: '作業方法に問題が', key: 'factorMethod', chk: 'chkMethod' },
+          { title: '自分自身に問題が', key: 'factorSelf', chk: 'chkSelf' }
+        ];
+        const boxH2 = 224;
+        const fHeadH = 48;
+        const fRowH = (boxH2 - fHeadH) / 4;
+
+        boxTitles.forEach((b, idx) => {
+          const bx = L + idx * (fColW + fGap);
+          strokeBox(bx, boxTop, fColW, boxH2);
+          drawLine(bx, boxTop + fHeadH, bx + fColW, boxTop + fHeadH, 1.6, '#cbd5e1');
+          drawLabel(b.title, bx + fColW / 2, boxTop + fHeadH / 2, 23);
+
+          for (let r = 1; r < 4; r++) {
+            drawLine(bx, boxTop + fHeadH + fRowH * r, bx + fColW, boxTop + fHeadH + fRowH * r, 1.6, '#777777');
+          }
+          const fLines = wrapStyledLines(g, b.key, fColW - 22, 22, fontFamily);
+          for (let r = 0; r < Math.min(4, fLines.length); r++) {
+            drawStyledRunsLine(fLines[r], bx + 11, boxTop + fHeadH + fRowH * (r + 0.5), fColW - 22, 'left', 'middle');
+          }
+
+          drawCheck(bx, boxTop + boxH2 + 10, 32, Boolean(chk[b.chk]));
+        });
+
+        const bBottom = boxTop + boxH2;
+        const mergeY = bBottom + 58;
+        const lowerTop = 1126;
+
+        drawLine(fCenters[0], bBottom, fCenters[0], mergeY, 2.6);
+        drawLine(fCenters[2], bBottom, fCenters[2], mergeY, 2.6);
+        drawLine(fCenters[0], mergeY, fCenters[2], mergeY, 2.6);
+        drawLine(fCenters[1], bBottom, fCenters[1], lowerTop, 2.6);
+        drawArrowHead(fCenters[1], lowerTop, 'down');
+
+        const rightGuideCenterX = R - 28;
+        const psychoTop = lowerTop + 44;
+        drawLine(fCenters[3], bBottom, fCenters[3], mergeY, 2.6);
+        drawLine(fCenters[3], mergeY, rightGuideCenterX, mergeY, 2.6);
+        drawLine(rightGuideCenterX, mergeY, rightGuideCenterX, psychoTop, 2.6);
+        drawArrowHead(rightGuideCenterX, psychoTop, 'down');
+
+        const legendY = bBottom + 94;
+        drawLabel('該当する項目に', L, legendY, 23, '400', 'left', 'middle');
+        drawCheck(L + 168, legendY - 14, 28, true);
+        drawLabel('を記入する', L + 204, legendY, 23, '400', 'left', 'middle');
+
+        // 4. 下部メインエリア
+        const bottomEnd = 2166;
+        const leftW = 784;
+        const lCol1 = L;
+        const lCol2 = L + 84;
+        const lCol3 = L + 164;
+        const lCol4 = L + leftW;
+
+        // 1) 直接原因
+        const dcY = lowerTop, dcRowH = 88;
+        strokeBox(lCol1, dcY, lCol2 - lCol1, dcRowH * 2);
+        strokeBox(lCol2, dcY, lCol3 - lCol2, dcRowH);
+        strokeBox(lCol3, dcY, lCol4 - lCol3, dcRowH);
+        strokeBox(lCol2, dcY + dcRowH, lCol3 - lCol2, dcRowH);
+        strokeBox(lCol3, dcY + dcRowH, lCol4 - lCol3, dcRowH);
+
+        drawVerticalText('直接原因', (lCol1 + lCol2) / 2, dcY + 14, dcY + dcRowH * 2 - 14, 23);
+        drawLabel('行為', (lCol2 + lCol3) / 2, dcY + dcRowH / 2, 23);
+        drawLabel('状況', (lCol2 + lCol3) / 2, dcY + dcRowH * 1.5, 23);
+
+        ['directAction', 'directCondition'].forEach((k, idx) => {
+          const baseY = dcY + idx * dcRowH;
+          const dLines = wrapStyledLines(g, k, lCol4 - lCol3 - 24, 23, fontFamily);
+          for (let r = 0; r < Math.min(2, dLines.length); r++) {
+            drawStyledRunsLine(dLines[r], lCol3 + 12, baseY + 26 + r * 34, lCol4 - lCol3 - 24, 'left', 'middle');
+          }
+        });
+
+        const drawFatArrow = (cx, yTop) => {
+          g.fillStyle = '#111111';
+          g.beginPath();
+          g.moveTo(cx - 12, yTop);
+          g.lineTo(cx + 12, yTop);
+          g.lineTo(cx + 12, yTop + 22);
+          g.lineTo(cx + 26, yTop + 22);
+          g.lineTo(cx, yTop + 42);
+          g.lineTo(cx - 26, yTop + 22);
+          g.lineTo(cx - 12, yTop + 22);
+          g.closePath();
+          g.fill();
+        };
+        drawFatArrow(L + leftW / 2, dcY + dcRowH * 2 + 12);
+
+        // 2) 間接原因
+        const icY = dcY + dcRowH * 2 + 66, icH = 180;
+        strokeBox(lCol1, icY, lCol2 - lCol1, icH);
+        strokeBox(lCol2, icY, lCol4 - lCol2, icH);
+        drawVerticalText('間接原因', (lCol1 + lCol2) / 2, icY + 18, icY + icH - 18, 23);
+        const icLines = wrapStyledLines(g, 'indirectCause', lCol4 - lCol2 - 24, 23, fontFamily);
+        for (let r = 0; r < Math.min(4, icLines.length); r++) {
+          drawStyledRunsLine(icLines[r], lCol2 + 12, icY + 28 + r * 36, lCol4 - lCol2 - 24, 'left', 'middle');
+        }
+
+        // 3) 防止対策・要望
+        const prY = icY + icH + 24, prH = 260;
+        strokeBox(lCol1, prY, lCol2 - lCol1, prH);
+        strokeBox(lCol2, prY, lCol4 - lCol2, prH);
+        drawVerticalText('防止対策・要望', (lCol1 + lCol2) / 2, prY + 14, prY + prH - 14, 22);
+        drawLabel('（報告者が記入）', lCol2 + 12, prY + 22, 20, '400', 'left', 'middle', '#333333');
+        const prLines = wrapStyledLines(g, 'prevention', lCol4 - lCol2 - 24, 23, fontFamily);
+        for (let r = 0; r < Math.min(5, prLines.length); r++) {
+          drawStyledRunsLine(prLines[r], lCol2 + 12, prY + 56 + r * 38, lCol4 - lCol2 - 24, 'left', 'middle');
+        }
+
+        drawFatArrow(L + leftW / 2, prY + prH + 12);
+
+        // 4) 改善策など
+        const imY = prY + prH + 66, imH = bottomEnd - imY;
+        strokeBox(lCol1, imY, lCol2 - lCol1, imH);
+        strokeBox(lCol2, imY, lCol4 - lCol2, imH);
+        drawVerticalText('改善策など', (lCol1 + lCol2) / 2, imY + 18, imY + imH - 18, 23);
+        drawLabel('（管理者が記入）', lCol2 + 12, imY + 22, 20, '400', 'left', 'middle', '#333333');
+        const imLines = wrapStyledLines(g, 'improvement', lCol4 - lCol2 - 24, 23, fontFamily);
+        for (let r = 0; r < Math.min(5, imLines.length); r++) {
+          drawStyledRunsLine(imLines[r], lCol2 + 12, imY + 56 + r * 38, lCol4 - lCol2 - 24, 'left', 'middle');
+        }
+
+        // 右カラム（自分の心身分析）
+        const pLeft = lCol4 + 54;
+        const pRight = R - 88;
+        const pW = pRight - pLeft;
+
+        drawLabel('（自分の心身分析）', (pLeft + pRight) / 2, lowerTop + 20, 26, '700');
+
+        const totalPsyH = bottomEnd - psychoTop;
+        const grpGap = 32;
+        const grpH = (totalPsyH - grpGap * 3) / 4;
+        const grpCentersY = [];
+
+        for (let grp = 0; grp < 4; grp++) {
+          const gy = psychoTop + grp * (grpH + grpGap);
+          strokeBox(pLeft, gy, pW, grpH, 2.6, '#ffffff');
+          grpCentersY.push(gy + grpH / 2);
+
+          const itemStep = (grpH - 16) / 3;
+          for (let offset = 0; offset < 3; offset++) {
+            const idx = grp * 3 + offset;
+            const num = String(idx + 1);
+            const isSel = psy.includes(num);
+            const iy = gy + 8 + itemStep * (offset + 0.5);
+
+            drawCheck(pLeft + 16, iy - 13, 26, isSel, '#e5e5e5');
+            drawLabel(PSYCHO_LABELS[idx], pLeft + 54, iy, 22, isSel ? '700' : '400', 'left', 'middle');
+          }
+        }
+
+        const branchX = lCol4 + 26;
+        const prMidY = prY + prH / 2;
+        drawLine(lCol4, prMidY, branchX, prMidY, 2.4);
+        drawLine(branchX, grpCentersY[0], branchX, grpCentersY[3], 2.4);
+        grpCentersY.forEach(cy => drawLine(branchX, cy, pLeft, cy, 2.4));
+
+        const guideX = R - 56;
+        const guideW = 56;
+        grpCentersY.forEach(cy => drawLine(pRight, cy, guideX, cy, 2.6));
+        strokeBox(guideX, psychoTop, guideW, totalPsyH, 2.6, '#cccccc');
+        drawVerticalText('該当する項目があったら数字に☑をつけて下さい', guideX + guideW / 2, psychoTop + 24, bottomEnd - 24, 21, '500');
+
+        return c;
+      }
+
+      // ======================================================================
+      // ファイル生成ヘルパー（ダウンロード & Discord添付共通）
+      // ======================================================================
+      function getExportBaseFileName() {
+        const m = (formState.fields.month || '').padStart(2, '0');
+        const d = (formState.fields.day || '').padStart(2, '0');
+        const dateTag = (m && d) ? `${formState.fields.year || '2026'}${m}${d}` : new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        const nameTag = formState.fields.workerName ? `_${formState.fields.workerName.replace(/\s+/g, '')}` : '';
+        return `ヒヤリハット報告書_${dateTag}${nameTag}`;
+      }
+
+      async function generatePdfBlob() {
+        const canvasImg = await renderA4DirectCanvas();
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({
+          orientation: 'portrait',
+          unit: 'mm',
+          format: 'a4'
+        });
+        const imgData = canvasImg.toDataURL('image/jpeg', 0.96);
+        pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+        return pdf.output('blob');
+      }
+
+      function generateJsonBlob() {
+        saveCurrentState();
+        return new Blob([JSON.stringify(formState, null, 2)], { type: 'application/json' });
+      }
+
+      async function exportSheetAsFile(format) {
+        saveCurrentState();
+        showToast(format === 'pdf' ? '📄 A4縦 PDFを作成中...' : '🖼️ A4縦 画像を作成中...');
+
+        try {
+          const baseFileName = getExportBaseFileName();
+
+          if (format === 'pdf') {
+            const pdfBlob = await generatePdfBlob();
+            const url = URL.createObjectURL(pdfBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${baseFileName}.pdf`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('📄 A4縦 PDFファイルを保存しました');
+          } else {
+            const canvasImg = await renderA4DirectCanvas();
+            const imgData = canvasImg.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = imgData;
+            a.download = `${baseFileName}.png`;
+            a.click();
+            showToast('🖼️ A4縦 高画質PNG画像を保存しました');
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('出力に失敗しました。A4印刷ボタンから「PDFに保存」をお試しください');
+        }
+      }
+
+      // ======================================================================
+      // Discord Webhook 投稿ロジック（PDF & JSON 同時送信）
+      // ======================================================================
+      const discordModal = document.getElementById('discordModal');
+      const webhookInput = document.getElementById('discordWebhookUrl');
+
+      function openDiscordModal() {
+        saveCurrentState();
+        const savedUrl = localStorage.getItem(STORAGE_KEY_DISCORD) || '';
+        webhookInput.value = savedUrl;
+        discordModal.classList.remove('hidden');
+      }
+
+      document.getElementById('btnOpenDiscord').addEventListener('click', openDiscordModal);
+      document.getElementById('btnMobileDiscord').addEventListener('click', openDiscordModal);
+      document.getElementById('btnCloseDiscord').addEventListener('click', () => discordModal.classList.add('hidden'));
+      document.getElementById('btnCancelDiscord').addEventListener('click', () => discordModal.classList.add('hidden'));
+
+      document.getElementById('btnSendDiscord').addEventListener('click', async () => {
+        const url = webhookInput.value.trim();
+        if (!url || !/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//.test(url)) {
+          showToast('⚠️ 有効な Discord Webhook URL を入力してください');
+          webhookInput.focus();
+          return;
+        }
+
+        const attachPdf = document.getElementById('chkDiscordAttachPdf').checked;
+        const attachJson = document.getElementById('chkDiscordAttachJson').checked;
+        if (!attachPdf && !attachJson) {
+          showToast('⚠️ PDF または JSON のいずれかを選択してください');
+          return;
+        }
+
+        localStorage.setItem(STORAGE_KEY_DISCORD, url);
+        saveCurrentState();
+
+        const btnSend = document.getElementById('btnSendDiscord');
+        btnSend.disabled = true;
+        btnSend.classList.add('opacity-60');
+        showToast('🚀 Discordへ送信中...');
+
+        try {
+          const f = formState.fields || {};
+          const dateStr = (f.year && f.month && f.day)
+            ? `${f.year}年${f.month}月${f.day}日(${f.weekday || '-'}) ${formState.ampm === 'am' ? '午前' : formState.ampm === 'pm' ? '午後' : ''}${f.hour || '--'}時${f.minute || '--'}分頃`
+            : '未入力';
+
+          const embedFields = [
+            { name: '🏗️ 現場名', value: f.siteName || '未入力', inline: true },
+            { name: '🏢 所属・職種', value: `${f.company || '未入力'} / ${f.jobType || '未入力'}`, inline: true },
+            { name: '👤 報告者', value: f.workerName || '未入力', inline: true },
+            { name: '🕒 発生日時', value: dateStr, inline: true },
+            { name: '📍 発生場所', value: f.where || '未入力', inline: true },
+            { name: '🔨 作業内容', value: f.doingWhat || '未入力', inline: true }
+          ];
+
+          if (f.situation) {
+            embedFields.push({ name: '⚠️ 発生状況', value: f.situation.slice(0, 950), inline: false });
+          }
+          if (f.prevention) {
+            embedFields.push({ name: '🛡️ 防止対策・要望', value: f.prevention.slice(0, 950), inline: false });
+          }
+
+          const comment = document.getElementById('discordComment').value.trim();
+          const payload = {
+            content: comment || '📋 **ヒヤリ・ハット報告書** が提出されました。',
+            embeds: [
+              {
+                title: '⚠️ ヒヤリ・ハット報告書',
+                color: 15844367,
+                fields: embedFields,
+                footer: { text: '添付のJSONファイルを読み込むとWeb画面で再編集できます' },
+                timestamp: new Date().toISOString()
+              }
+            ]
+          };
+
+          const formData = new FormData();
+          formData.append('payload_json', JSON.stringify(payload));
+
+          const baseFileName = getExportBaseFileName();
+          let fileIdx = 0;
+
+          if (attachPdf) {
+            const pdfBlob = await generatePdfBlob();
+            formData.append(`files[${fileIdx++}]`, pdfBlob, `${baseFileName}.pdf`);
+          }
+          if (attachJson) {
+            const jsonBlob = generateJsonBlob();
+            formData.append(`files[${fileIdx++}]`, jsonBlob, `${baseFileName}.json`);
+          }
+
+          const res = await fetch(url, {
+            method: 'POST',
+            body: formData
+          });
+
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+
+          discordModal.classList.add('hidden');
+          showToast('✅ DiscordへPDFとJSONを送信しました！');
+        } catch (err) {
+          console.error('Discord送信エラー:', err);
+          showToast('❌ Discordへの送信に失敗しました。Webhook URLやネットワークを確認してください');
+        } finally {
+          btnSend.disabled = false;
+          btnSend.classList.remove('opacity-60');
+        }
+      });
+
+      // ======================================================================
+      // 文字個別装飾ロジック（選択範囲があればその文字のみ、なければ枠全体）
+      // ======================================================================
+      function applyFieldStyle(key) {
+        const st = formState.fieldStyles[key] || {};
+        document.querySelectorAll(`[data-field="${key}"], [data-sync="${key}"]`).forEach(el => {
+          el.style.color = st.color || '#000000';
+          el.classList.toggle('fmt-bold', Boolean(st.bold));
+          el.classList.toggle('fmt-underline', Boolean(st.underline));
+          if (el.hasAttribute('data-field')) {
+            el.style.fontSize = st.fontSize || '';
+          }
+        });
+      }
+
+      function syncFormatToolbar() {
+        const st = formState.fieldStyles[activeFieldKey] || { color: '#111111', bold: false, underline: false, fontSize: '9.5pt' };
+        document.querySelectorAll('.fmt-color-btn').forEach(btn => {
+          const match = btn.dataset.fmtcolor === (st.color || '#111111');
+          btn.classList.toggle('border-amber-300', match);
+          btn.classList.toggle('border-2', match);
+        });
+        const btnB = document.getElementById('btnFmtBold');
+        const btnU = document.getElementById('btnFmtUnderline');
+        btnB.classList.toggle('bg-amber-500', Boolean(st.bold));
+        btnB.classList.toggle('text-slate-900', Boolean(st.bold));
+        btnB.classList.toggle('bg-slate-700', !st.bold);
+
+        btnU.classList.toggle('bg-amber-500', Boolean(st.underline));
+        btnU.classList.toggle('text-slate-900', Boolean(st.underline));
+        btnU.classList.toggle('bg-slate-700', !st.underline);
+
+        document.getElementById('fmtFontSize').value = st.fontSize || '9.5pt';
+      }
+
+      // アクティブなA4帳票フィールド内に文字選択範囲があるか判定し、あれば<span>でラップ
+      function applyStyleToSelectionOrField(styleProp, value) {
+        const sel = window.getSelection();
+        const activeEl = document.querySelector(`[data-field="${activeFieldKey}"]`);
+
+        if (
+          activeEl &&
+          sel &&
+          sel.rangeCount > 0 &&
+          !sel.isCollapsed &&
+          activeEl.contains(sel.anchorNode) &&
+          activeEl.contains(sel.focusNode)
+        ) {
+          const range = sel.getRangeAt(0);
+          const span = document.createElement('span');
+
+          if (styleProp === 'color') span.style.color = value;
+          else if (styleProp === 'fontSize') span.style.fontSize = value;
+          else if (styleProp === 'bold') {
+            const curBold = document.queryCommandState('bold');
+            span.style.fontWeight = curBold ? '400' : '700';
+          } else if (styleProp === 'underline') {
+            const curUnd = document.queryCommandState('underline');
+            span.style.textDecoration = curUnd ? 'none' : 'underline';
+          } else if (styleProp === 'reset') {
+            const plain = range.toString();
+            range.deleteContents();
+            range.insertNode(document.createTextNode(plain));
+            saveCurrentState();
+            showToast('選択部分の文字装飾を解除しました');
+            return;
+          }
+
+          const fragment = range.extractContents();
+          fragment.querySelectorAll('span').forEach(s => {
+            if (styleProp === 'color') s.style.color = '';
+            if (styleProp === 'fontSize') s.style.fontSize = '';
+            if (styleProp === 'bold') s.style.fontWeight = '';
+            if (styleProp === 'underline') s.style.textDecoration = '';
+          });
+          span.appendChild(fragment);
+          range.insertNode(span);
+
+          sel.removeAllRanges();
+          const newRange = document.createRange();
+          newRange.selectNodeContents(span);
+          sel.addRange(newRange);
+
+          saveCurrentState();
+          showToast('選択した文字の書式を変更しました');
+          return;
+        }
+
+        // 選択範囲がない場合は枠全体のスタイルとして適用
+        if (!formState.fieldStyles[activeFieldKey]) formState.fieldStyles[activeFieldKey] = {};
+        if (styleProp === 'color') {
+          formState.fieldStyles[activeFieldKey].color = value;
+        } else if (styleProp === 'fontSize') {
+          formState.fieldStyles[activeFieldKey].fontSize = value;
+        } else if (styleProp === 'bold') {
+          formState.fieldStyles[activeFieldKey].bold = !formState.fieldStyles[activeFieldKey].bold;
+        } else if (styleProp === 'underline') {
+          formState.fieldStyles[activeFieldKey].underline = !formState.fieldStyles[activeFieldKey].underline;
+        } else if (styleProp === 'reset') {
+          formState.fieldStyles[activeFieldKey] = {};
+          if (activeEl) {
+            activeEl.textContent = activeEl.innerText;
+          }
+        }
+        applyFieldStyle(activeFieldKey);
+        syncFormatToolbar();
+        saveCurrentState();
+      }
+
+      // ツールバーボタンクリック時にエディタの文字選択が解除されないよう mousedown を制御
+      document.querySelectorAll('.fmt-color-btn, #btnFmtBold, #btnFmtUnderline, #btnFmtClear').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+      });
+
+      // ======================================================================
+      // A4帳票 / スマホ簡易入力 モード切替
+      // ======================================================================
+      function setViewMode(mode) {
+        const isMobile = mode === 'mobile';
+        document.getElementById('mobileEasyView').classList.toggle('hidden', !isMobile);
+        document.getElementById('sheetWrapperView').classList.toggle('hidden', isMobile);
+
+        const btnS = document.getElementById('btnModeSheet');
+        const btnM = document.getElementById('btnModeMobile');
+        btnS.classList.toggle('bg-sky-600', !isMobile);
+        btnS.classList.toggle('text-white', !isMobile);
+        btnS.classList.toggle('text-slate-300', isMobile);
+
+        btnM.classList.toggle('bg-sky-600', isMobile);
+        btnM.classList.toggle('text-white', isMobile);
+        btnM.classList.toggle('text-slate-300', !isMobile);
+
+        if (!isMobile) {
+          resizeCanvas(true);
+        }
+      }
+
+      document.getElementById('btnModeSheet').addEventListener('click', () => setViewMode('sheet'));
+      document.getElementById('btnModeMobile').addEventListener('click', () => setViewMode('mobile'));
+      document.getElementById('btnMobileToSheet').addEventListener('click', () => {
+        setViewMode('sheet');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+
+      const mobilePsychoContainer = document.getElementById('mobilePsychoContainer');
+      PSYCHO_LABELS.forEach((label, i) => {
+        const num = String(i + 1);
+        const row = document.createElement('label');
+        row.className = 'flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer';
+        row.innerHTML = `<input type="checkbox" data-mobile-psycho="${num}" class="w-4 h-4"><span>${label}</span>`;
+        mobilePsychoContainer.appendChild(row);
+      });
+
+      // ======================================================================
+      // イラスト・写真キャンバス制御
+      // ======================================================================
+      const canvas = document.getElementById('sketchCanvas');
+      const ctx = canvas.getContext('2d');
+      const uploadedPhotoEl = document.getElementById('uploadedPhoto');
+
+      function resizeCanvas(restoreFromState = true) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.scale(dpr, dpr);
+        if (restoreFromState && formState.sketchDataUrl) {
+          drawDataUrlToCanvas(formState.sketchDataUrl);
+        }
+      }
+
+      function drawDataUrlToCanvas(dataUrl) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (!dataUrl) return;
+        const img = new Image();
+        img.onload = () => {
+          const rect = canvas.getBoundingClientRect();
+          ctx.drawImage(img, 0, 0, rect.width, rect.height);
+        };
+        img.src = dataUrl;
+      }
+
+      function handlePhotoUpload(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 700;
+            const scale = Math.min(1, maxW / img.width);
+            const tmpCanvas = document.createElement('canvas');
+            tmpCanvas.width = img.width * scale;
+            tmpCanvas.height = img.height * scale;
+            tmpCanvas.getContext('2d').drawImage(img, 0, 0, tmpCanvas.width, tmpCanvas.height);
+            formState.photoDataUrl = tmpCanvas.toDataURL('image/jpeg', 0.82);
+            uploadedPhotoEl.src = formState.photoDataUrl;
+            uploadedPhotoEl.classList.remove('hidden');
+            saveCurrentState();
+            showToast('📷 写真を「イラスト・写真」欄に貼り付けました');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      document.getElementById('inputSketchPhoto').addEventListener('change', (e) => {
+        handlePhotoUpload(e.target.files[0]);
+        e.target.value = '';
+      });
+      document.getElementById('inputMobilePhoto').addEventListener('change', (e) => {
+        handlePhotoUpload(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      document.getElementById('btnClearSketch').addEventListener('click', () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        formState.sketchDataUrl = '';
+        formState.photoDataUrl = '';
+        formState.mamezuObjects = [];
+        uploadedPhotoEl.src = '';
+        uploadedPhotoEl.classList.add('hidden');
+        saveCurrentState();
+        showToast('豆図・写真をクリアしました');
+      });
+
+      // ======================================================================
+      // ミニ豆図エディタ
+      // ======================================================================
+      const mzModal = document.getElementById('mamezuModal');
+      const mzCanvas = document.getElementById('mamezuEditorCanvas');
+      const mzCtx = mzCanvas.getContext('2d');
+      let mzObjects = [];
+      let mzUndoStack = [];
+      let mzTool = 'arrow';
+      let mzColor = '#111111';
+      let mzSelectedIdx = -1;
+      let mzDragging = false;
+      let mzDragMode = '';
+      let mzStartX = 0, mzStartY = 0, mzLastX = 0, mzLastY = 0;
+      let mzCurrentObj = null;
+
+      function updateMzAngleLabel() {
+        const lbl = document.getElementById('lblMzAngle');
+        if (!lbl) return;
+        const sel = mzObjects[mzSelectedIdx];
+        const deg = sel ? Math.round(((sel.rotation || 0) % 360 + 360) % 360) : 0;
+        lbl.textContent = `${deg}°`;
+      }
+
+      function setMzTool(t) {
+        mzTool = t;
+        document.querySelectorAll('.mz-tool-btn').forEach(btn => {
+          const active = btn.dataset.mztool === t;
+          btn.classList.toggle('bg-sky-600', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('bg-[#2c2c32]', !active);
+        });
+      }
+
+      function setMzColor(c) {
+        mzColor = c;
+        document.querySelectorAll('.mz-color-btn').forEach(btn => {
+          const active = btn.dataset.mzcolor === c;
+          btn.classList.toggle('border-amber-300', active);
+          btn.classList.toggle('border-2', active);
+        });
+        if (mzSelectedIdx >= 0 && mzObjects[mzSelectedIdx]) {
+          mzPushUndo();
+          mzObjects[mzSelectedIdx].color = c;
+          renderMamezuEditor();
+        }
+      }
+
+      function mzPushUndo() {
+        mzUndoStack.push(JSON.stringify(mzObjects));
+        if (mzUndoStack.length > 30) mzUndoStack.shift();
+      }
+
+      function drawMzArrowHead(c, x, y, ang, col, sw) {
+        const s = Math.max(10, sw * 3.2);
+        c.save();
+        c.translate(x, y);
+        c.rotate(ang);
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(-s, -s * 0.45);
+        c.lineTo(-s, s * 0.45);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+
+      function getMzBounds(o) {
+        if (o.type === 'pen' && o.points?.length) {
+          const xs = o.points.map(p => p.x), ys = o.points.map(p => p.y);
+          return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(16, Math.max(...xs) - Math.min(...xs)), h: Math.max(16, Math.max(...ys) - Math.min(...ys)) };
+        }
+        if (typeof o.x1 === 'number' && typeof o.x2 === 'number') {
+          return { x: Math.min(o.x1, o.x2), y: Math.min(o.y1, o.y2), w: Math.max(20, Math.abs(o.x2 - o.x1)), h: Math.max(20, Math.abs(o.y2 - o.y1)) };
+        }
+        if (o.type === 'text') {
+          return { x: o.x - 4, y: o.y - 16, w: Math.max(40, (o.text || '').length * 14), h: 22 };
+        }
+        return { x: o.x, y: o.y, w: o.w || 40, h: o.h || 40 };
+      }
+
+      function drawMzStamp(c, o) {
+        const x = o.x, y = o.y, w = o.w, h = o.h;
+        if (o.type === 'stamp_stairs') {
+          c.beginPath();
+          const steps = 4, swStep = w / steps, shStep = h / steps;
+          c.moveTo(x, y + h);
+          for (let s = 0; s < steps; s++) {
+            c.lineTo(x + s * swStep, y + h - (s + 1) * shStep);
+            c.lineTo(x + (s + 1) * swStep, y + h - (s + 1) * shStep);
+          }
+          c.lineTo(x + w, y + h);
+          c.closePath();
+          c.stroke();
+        } else if (o.type === 'stamp_scaffold') {
+          c.strokeRect(x, y, w, h);
+          c.beginPath();
+          c.moveTo(x, y + h * 0.5); c.lineTo(x + w, y + h * 0.5);
+          c.moveTo(x, y); c.lineTo(x + w, y + h * 0.5);
+          c.moveTo(x + w, y); c.lineTo(x, y + h * 0.5);
+          c.moveTo(x, y + h * 0.5); c.lineTo(x + w, y + h);
+          c.moveTo(x + w, y + h * 0.5); c.lineTo(x, y + h);
+          c.stroke();
+        } else if (o.type === 'stamp_handrail') {
+          c.beginPath();
+          c.moveTo(x, y + h); c.lineTo(x, y);
+          c.moveTo(x + w, y + h); c.lineTo(x + w, y);
+          c.moveTo(x, y + h * 0.15); c.lineTo(x + w, y + h * 0.15);
+          c.moveTo(x, y + h * 0.55); c.lineTo(x + w, y + h * 0.55);
+          c.stroke();
+        } else if (o.type === 'stamp_opening') {
+          c.strokeRect(x, y, w, h);
+          c.beginPath();
+          c.moveTo(x, y); c.lineTo(x + w, y + h);
+          c.moveTo(x + w, y); c.lineTo(x, y + h);
+          c.stroke();
+        } else if (o.type === 'stamp_worker') {
+          const cx = x + w / 2;
+          c.beginPath(); c.arc(cx, y + 8, 6, 0, Math.PI * 2); c.stroke();
+          c.beginPath();
+          c.moveTo(cx, y + 14); c.lineTo(cx, y + 32);
+          c.moveTo(cx - 10, y + 21); c.lineTo(cx + 10, y + 21);
+          c.moveTo(cx, y + 32); c.lineTo(cx - 8, y + 46);
+          c.moveTo(cx, y + 32); c.lineTo(cx + 8, y + 46);
+          c.stroke();
+        } else if (o.type === 'stamp_worker_fall') {
+          const cx = x + w * 0.55;
+          c.beginPath(); c.arc(cx + 6, y + 10, 6, 0, Math.PI * 2); c.stroke();
+          c.beginPath();
+          c.moveTo(cx + 3, y + 16); c.lineTo(cx - 4, y + 32);
+          c.moveTo(cx - 12, y + 18); c.lineTo(cx + 12, y + 24);
+          c.moveTo(cx - 4, y + 32); c.lineTo(cx - 14, y + 44);
+          c.moveTo(cx - 4, y + 32); c.lineTo(cx + 8, y + 42);
+          c.stroke();
+        } else if (o.type === 'stamp_carry_pipe') {
+          const cx = x + w * 0.35;
+          c.beginPath(); c.arc(cx, y + 14, 5, 0, Math.PI * 2); c.stroke();
+          c.beginPath();
+          c.moveTo(cx, y + 19); c.lineTo(cx, y + 35);
+          c.moveTo(cx, y + 35); c.lineTo(cx - 6, y + 48);
+          c.moveTo(cx, y + 35); c.lineTo(cx + 6, y + 48);
+          c.stroke();
+          c.lineWidth = 3.5;
+          c.beginPath(); c.moveTo(x, y + 22); c.lineTo(x + w, y + 8); c.stroke();
+        } else if (o.type === 'stamp_ladder') {
+          c.beginPath();
+          c.moveTo(x + 8, y); c.lineTo(x, y + h);
+          c.moveTo(x + w - 8, y); c.lineTo(x + w, y + h);
+          for (let i = 1; i <= 4; i++) {
+            const ry = y + (h / 5) * i;
+            c.moveTo(x + 4, ry); c.lineTo(x + w - 4, ry);
+          }
+          c.stroke();
+        } else if (o.type === 'stamp_crane') {
+          c.beginPath();
+          c.moveTo(x + w * 0.5, y); c.lineTo(x + w * 0.5, y + h * 0.45);
+          c.arc(x + w * 0.5, y + h * 0.55, 6, -Math.PI * 0.5, Math.PI * 1.1);
+          c.stroke();
+          c.strokeRect(x + 6, y + h * 0.65, w - 12, h * 0.35);
+        } else if (o.type === 'stamp_excavator') {
+          c.strokeRect(x + 4, y + h * 0.55, w * 0.5, h * 0.25);
+          c.strokeRect(x + 2, y + h * 0.8, w * 0.55, h * 0.2);
+          c.beginPath();
+          c.moveTo(x + w * 0.5, y + h * 0.6);
+          c.lineTo(x + w * 0.78, y + h * 0.15);
+          c.lineTo(x + w * 0.95, y + h * 0.55);
+          c.stroke();
+        } else if (o.type === 'stamp_forklift') {
+          c.strokeRect(x + 4, y + h * 0.45, w * 0.48, h * 0.38);
+          c.beginPath();
+          c.moveTo(x + w * 0.58, y + h * 0.1); c.lineTo(x + w * 0.58, y + h * 0.88);
+          c.lineTo(x + w, y + h * 0.88);
+          c.stroke();
+          c.beginPath();
+          c.arc(x + 12, y + h * 0.9, 6, 0, Math.PI * 2);
+          c.arc(x + w * 0.45, y + h * 0.9, 6, 0, Math.PI * 2);
+          c.stroke();
+        } else if (o.type === 'stamp_truck') {
+          c.strokeRect(x, y + h * 0.25, w * 0.62, h * 0.52);
+          c.strokeRect(x + w * 0.62, y + h * 0.4, w * 0.35, h * 0.37);
+          c.beginPath();
+          c.arc(x + w * 0.2, y + h * 0.86, 7, 0, Math.PI * 2);
+          c.arc(x + w * 0.78, y + h * 0.86, 7, 0, Math.PI * 2);
+          c.stroke();
+        } else if (o.type === 'stamp_barricade') {
+          c.beginPath();
+          c.moveTo(x + 8, y + h); c.lineTo(x + 14, y + 6);
+          c.moveTo(x + w - 8, y + h); c.lineTo(x + w - 14, y + 6);
+          c.stroke();
+          c.strokeRect(x, y + 10, w, 12);
+          c.strokeRect(x, y + 28, w, 12);
+        } else if (o.type === 'stamp_cone') {
+          c.beginPath();
+          c.moveTo(x + w * 0.5, y);
+          c.lineTo(x + w * 0.85, y + h * 0.88);
+          c.lineTo(x + w * 0.15, y + h * 0.88);
+          c.closePath();
+          c.stroke();
+          c.beginPath(); c.moveTo(x, y + h * 0.88); c.lineTo(x + w, y + h * 0.88); c.stroke();
+        } else if (o.type === 'stamp_reel') {
+          const r = Math.min(w, h) * 0.38;
+          c.beginPath(); c.arc(x + w * 0.45, y + h * 0.48, r, 0, Math.PI * 2); c.stroke();
+          c.beginPath();
+          c.moveTo(x + w * 0.2, y + h); c.lineTo(x + w * 0.7, y + h);
+          c.moveTo(x + w * 0.45 + r, y + h * 0.5); c.quadraticCurveTo(x + w, y + h * 0.2, x + w, y + h * 0.8);
+          c.stroke();
+        } else if (o.type === 'stamp_falling_obj') {
+          c.strokeRect(x + w * 0.25, y + 2, w * 0.5, h * 0.35);
+          c.beginPath();
+          c.moveTo(x + w * 0.5, y + h * 0.45); c.lineTo(x + w * 0.5, y + h);
+          c.moveTo(x + w * 0.3, y + h * 0.78); c.lineTo(x + w * 0.5, y + h); c.lineTo(x + w * 0.7, y + h * 0.78);
+          c.stroke();
+        } else if (o.type === 'stamp_slip') {
+          c.beginPath();
+          c.ellipse(x + w * 0.5, y + h * 0.5, w * 0.48, h * 0.35, 0, 0, Math.PI * 2);
+          c.stroke();
+          c.font = 'bold 11px sans-serif';
+          c.fillText('滑', x + w * 0.5 - 6, y + h * 0.5 + 4);
+        } else if (o.type === 'stamp_spark') {
+          const cx = x + w * 0.5, cy = y + h * 0.5;
+          c.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            c.moveTo(cx + Math.cos(a) * 5, cy + Math.sin(a) * 5);
+            c.lineTo(cx + Math.cos(a) * (w * 0.48), cy + Math.sin(a) * (h * 0.48));
+          }
+          c.stroke();
+        } else if (o.type === 'stamp_electric') {
+          c.strokeRect(x, y, w, h);
+          c.beginPath();
+          c.moveTo(x + w * 0.58, y + 6);
+          c.lineTo(x + w * 0.32, y + h * 0.52);
+          c.lineTo(x + w * 0.55, y + h * 0.52);
+          c.lineTo(x + w * 0.4, y + h - 6);
+          c.stroke();
+        } else if (o.type === 'stamp_hazard') {
+          const cx = x + w / 2, cy = y + h / 2, r1 = 18, r2 = 8;
+          c.strokeStyle = '#dc2626';
+          c.beginPath();
+          for (let i = 0; i < 16; i++) {
+            const r = i % 2 === 0 ? r1 : r2;
+            const a = (i * Math.PI) / 8;
+            const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+            i === 0 ? c.moveTo(px, py) : c.lineTo(px, py);
+          }
+          c.closePath();
+          c.stroke();
+        }
+      }
+
+      function renderMamezuEditor(forExport = false) {
+        const W = mzCanvas.width, H = mzCanvas.height;
+        mzCtx.clearRect(0, 0, W, H);
+        if (forExport) {
+          mzCtx.fillStyle = '#ffffff';
+          mzCtx.fillRect(0, 0, W, H);
+        }
+
+        const list = mzCurrentObj ? [...mzObjects, mzCurrentObj] : mzObjects;
+        list.forEach((o, idx) => {
+          const col = o.color || '#111111';
+          const sw = o.strokeWidth || 2.5;
+          const b = getMzBounds(o);
+          const cx = b.x + b.w / 2;
+          const cy = b.y + b.h / 2;
+          const rotRad = ((o.rotation || 0) * Math.PI) / 180;
+
+          mzCtx.save();
+          if (rotRad !== 0) {
+            mzCtx.translate(cx, cy);
+            mzCtx.rotate(rotRad);
+            mzCtx.translate(-cx, -cy);
+          }
+
+          mzCtx.strokeStyle = col;
+          mzCtx.fillStyle = col;
+          mzCtx.lineWidth = sw;
+          mzCtx.lineCap = 'round';
+          mzCtx.lineJoin = 'round';
+
+          if (o.type === 'pen' && o.points) {
+            mzCtx.beginPath();
+            o.points.forEach((p, i) => i === 0 ? mzCtx.moveTo(p.x, p.y) : mzCtx.lineTo(p.x, p.y));
+            mzCtx.stroke();
+          } else if (o.type === 'line') {
+            mzCtx.beginPath(); mzCtx.moveTo(o.x1, o.y1); mzCtx.lineTo(o.x2, o.y2); mzCtx.stroke();
+          } else if (o.type === 'arrow') {
+            const ang = Math.atan2(o.y2 - o.y1, o.x2 - o.x1);
+            mzCtx.beginPath(); mzCtx.moveTo(o.x1, o.y1); mzCtx.lineTo(o.x2, o.y2); mzCtx.stroke();
+            drawMzArrowHead(mzCtx, o.x2, o.y2, ang, col, sw);
+          } else if (o.type === 'leader') {
+            const dir = o.x2 >= o.x1 ? 1 : -1;
+            const txt = o.text || '確認箇所';
+            mzCtx.font = 'bold 14px sans-serif';
+            const shelfW = Math.max(54, mzCtx.measureText(txt).width + 12);
+            const x3 = o.x2 + dir * shelfW;
+            const ang = Math.atan2(o.y1 - o.y2, o.x1 - o.x2);
+            mzCtx.beginPath(); mzCtx.moveTo(o.x1, o.y1); mzCtx.lineTo(o.x2, o.y2); mzCtx.lineTo(x3, o.y2); mzCtx.stroke();
+            drawMzArrowHead(mzCtx, o.x1, o.y1, ang, col, sw);
+            mzCtx.fillStyle = 'rgba(255,255,255,0.9)';
+            mzCtx.fillRect(dir > 0 ? o.x2 + 2 : x3, o.y2 - 18, shelfW - 4, 16);
+            mzCtx.fillStyle = col;
+            mzCtx.textAlign = dir > 0 ? 'left' : 'right';
+            mzCtx.fillText(txt, o.x2 + dir * 5, o.y2 - 5);
+            mzCtx.textAlign = 'left';
+          } else if (o.type === 'rect') {
+            mzCtx.strokeRect(o.x, o.y, o.w, o.h);
+          } else if (o.type === 'circle') {
+            mzCtx.beginPath();
+            mzCtx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.abs(o.w) / 2, Math.abs(o.h) / 2, 0, 0, Math.PI * 2);
+            mzCtx.stroke();
+          } else if (o.type === 'hatch') {
+            mzCtx.save();
+            mzCtx.beginPath(); mzCtx.rect(o.x, o.y, o.w, o.h); mzCtx.clip();
+            mzCtx.lineWidth = 1.3;
+            for (let d = -o.h; d < o.w + o.h; d += 10) {
+              mzCtx.beginPath(); mzCtx.moveTo(o.x + d, o.y + o.h); mzCtx.lineTo(o.x + d + o.h, o.y); mzCtx.stroke();
+            }
+            mzCtx.restore();
+            mzCtx.strokeRect(o.x, o.y, o.w, o.h);
+          } else if (o.type === 'text') {
+            mzCtx.font = 'bold 15px sans-serif';
+            mzCtx.fillText(o.text || 'メモ', o.x, o.y);
+          } else if (o.type.startsWith('stamp_')) {
+            drawMzStamp(mzCtx, o);
+          }
+
+          if (!forExport && !mzCurrentObj && idx === mzSelectedIdx) {
+            mzCtx.strokeStyle = '#2563eb';
+            mzCtx.lineWidth = 1.5;
+            mzCtx.setLineDash([4, 3]);
+            mzCtx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+            mzCtx.setLineDash([]);
+
+            const rx = cx;
+            const ry = b.y - 22;
+            mzCtx.beginPath();
+            mzCtx.moveTo(cx, b.y - 4);
+            mzCtx.lineTo(rx, ry);
+            mzCtx.strokeStyle = '#10b981';
+            mzCtx.stroke();
+
+            mzCtx.fillStyle = '#10b981';
+            mzCtx.beginPath();
+            mzCtx.arc(rx, ry, 6.5, 0, Math.PI * 2);
+            mzCtx.fill();
+            mzCtx.strokeStyle = '#ffffff';
+            mzCtx.lineWidth = 1.5;
+            mzCtx.stroke();
+          }
+
+          mzCtx.restore();
+        });
+        updateMzAngleLabel();
+      }
+
+      function getMzPos(e) {
+        const rect = mzCanvas.getBoundingClientRect();
+        const src = e.touches ? e.touches[0] : e;
+        return {
+          x: Math.round(((src.clientX - rect.left) / rect.width) * mzCanvas.width),
+          y: Math.round(((src.clientY - rect.top) / rect.height) * mzCanvas.height)
+        };
+      }
+
+      mzCanvas.addEventListener('mousedown', onMzDown);
+      mzCanvas.addEventListener('mousemove', onMzMove);
+      window.addEventListener('mouseup', onMzUp);
+      mzCanvas.addEventListener('touchstart', onMzDown, { passive: false });
+      mzCanvas.addEventListener('touchmove', onMzMove, { passive: false });
+      window.addEventListener('touchend', onMzUp);
+
+      function onMzDown(e) {
+        e.preventDefault();
+        const pt = getMzPos(e);
+        mzStartX = mzLastX = pt.x;
+        mzStartY = mzLastY = pt.y;
+        mzDragging = true;
+
+        if (mzTool === 'select' && mzSelectedIdx >= 0 && mzObjects[mzSelectedIdx]) {
+          const sel = mzObjects[mzSelectedIdx];
+          const b = getMzBounds(sel);
+          const cx = b.x + b.w / 2;
+          const cy = b.y + b.h / 2;
+          const rad = ((sel.rotation || 0) * Math.PI) / 180;
+          const dx0 = 0, dy0 = (b.y - 22) - cy;
+          const hx = cx + dx0 * Math.cos(rad) - dy0 * Math.sin(rad);
+          const hy = cy + dx0 * Math.sin(rad) + dy0 * Math.cos(rad);
+          if (Math.hypot(pt.x - hx, pt.y - hy) <= 16) {
+            mzPushUndo();
+            mzDragMode = 'rotate';
+            return;
+          }
+        }
+
+        if (mzTool === 'select') {
+          let hit = -1;
+          for (let i = mzObjects.length - 1; i >= 0; i--) {
+            const b = getMzBounds(mzObjects[i]);
+            if (pt.x >= b.x - 10 && pt.x <= b.x + b.w + 10 && pt.y >= b.y - 10 && pt.y <= b.y + b.h + 10) {
+              hit = i; break;
+            }
+          }
+          mzSelectedIdx = hit;
+          if (hit >= 0) {
+            mzPushUndo();
+            mzDragMode = 'move';
+            const selObj = mzObjects[hit];
+            if (typeof selObj.text === 'string') {
+              document.getElementById('mzLabelInput').value = selObj.text;
+            }
+          } else {
+            mzDragMode = '';
+          }
+          renderMamezuEditor();
+          return;
+        }
+
+        const labelVal = document.getElementById('mzLabelInput').value.trim();
+        if (mzTool === 'text') {
+          mzDragging = false;
+          mzPushUndo();
+          mzObjects.push({ type: 'text', x: pt.x, y: pt.y, text: labelVal || '注意箇所', color: mzColor, rotation: 0 });
+          mzSelectedIdx = mzObjects.length - 1;
+          setMzTool('select');
+          renderMamezuEditor();
+          return;
+        }
+
+        mzDragMode = 'draw';
+        if (mzTool === 'pen') {
+          mzCurrentObj = { type: 'pen', points: [pt], color: mzColor, strokeWidth: 2.5, rotation: 0 };
+        } else if (['line', 'arrow', 'leader'].includes(mzTool)) {
+          mzCurrentObj = {
+            type: mzTool,
+            x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y,
+            text: labelVal || '開口部・段差',
+            color: mzColor,
+            strokeWidth: 2.5,
+            rotation: 0
+          };
+        } else {
+          mzCurrentObj = { type: mzTool, x: pt.x, y: pt.y, w: 1, h: 1, color: mzColor, strokeWidth: 2.5, rotation: 0 };
+        }
+        renderMamezuEditor();
+      }
+
+      function onMzMove(e) {
+        if (!mzDragging) return;
+        e.preventDefault();
+        const pt = getMzPos(e);
+        const dx = pt.x - mzLastX, dy = pt.y - mzLastY;
+        mzLastX = pt.x; mzLastY = pt.y;
+
+        if (mzDragMode === 'rotate' && mzSelectedIdx >= 0) {
+          const o = mzObjects[mzSelectedIdx];
+          const b = getMzBounds(o);
+          const cx = b.x + b.w / 2;
+          const cy = b.y + b.h / 2;
+          const deg = Math.round(((Math.atan2(pt.y - cy, pt.x - cx) * 180) / Math.PI) + 90);
+          o.rotation = (deg + 360) % 360;
+          renderMamezuEditor();
+          return;
+        }
+
+        if (mzDragMode === 'move' && mzSelectedIdx >= 0) {
+          const o = mzObjects[mzSelectedIdx];
+          if (o.type === 'pen' && o.points) o.points.forEach(p => { p.x += dx; p.y += dy; });
+          else if (typeof o.x1 === 'number') { o.x1 += dx; o.y1 += dy; o.x2 += dx; o.y2 += dy; }
+          else { o.x += dx; o.y += dy; }
+          renderMamezuEditor();
+          return;
+        }
+
+        if (mzDragMode === 'draw' && mzCurrentObj) {
+          if (mzCurrentObj.type === 'pen') mzCurrentObj.points.push(pt);
+          else if (typeof mzCurrentObj.x1 === 'number') { mzCurrentObj.x2 = pt.x; mzCurrentObj.y2 = pt.y; }
+          else { mzCurrentObj.w = pt.x - mzStartX; mzCurrentObj.h = pt.y - mzStartY; }
+          renderMamezuEditor();
+        }
+      }
+
+      function onMzUp() {
+        if (!mzDragging) return;
+        mzDragging = false;
+        if (mzDragMode === 'draw' && mzCurrentObj) {
+          const o = mzCurrentObj;
+          if (['rect', 'circle', 'hatch'].includes(o.type)) {
+            if (o.w < 0) { o.x += o.w; o.w = Math.abs(o.w); }
+            if (o.h < 0) { o.y += o.h; o.h = Math.abs(o.h); }
+          }
+          mzPushUndo();
+          mzObjects.push(o);
+          mzCurrentObj = null;
+          mzSelectedIdx = mzObjects.length - 1;
+          if (o.type !== 'pen') setMzTool('select');
+          renderMamezuEditor();
+        }
+        mzDragMode = '';
+      }
+
+      document.querySelectorAll('.mz-tool-btn').forEach(b => b.addEventListener('click', () => setMzTool(b.dataset.mztool)));
+      document.querySelectorAll('.mz-color-btn').forEach(b => b.addEventListener('click', () => setMzColor(b.dataset.mzcolor)));
+
+      document.querySelectorAll('[data-mzrot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (mzSelectedIdx < 0 || !mzObjects[mzSelectedIdx]) {
+            showToast('回転する図形やスタンプを先に選択してください');
+            return;
+          }
+          mzPushUndo();
+          const delta = Number(btn.dataset.mzrot) || 0;
+          mzObjects[mzSelectedIdx].rotation = (((mzObjects[mzSelectedIdx].rotation || 0) + delta) % 360 + 360) % 360;
+          renderMamezuEditor();
+        });
+      });
+
+      document.getElementById('btnMzRotReset').addEventListener('click', () => {
+        if (mzSelectedIdx < 0 || !mzObjects[mzSelectedIdx]) return;
+        mzPushUndo();
+        mzObjects[mzSelectedIdx].rotation = 0;
+        renderMamezuEditor();
+      });
+
+      document.getElementById('mzLabelInput').addEventListener('input', (e) => {
+        if (mzSelectedIdx >= 0 && mzObjects[mzSelectedIdx] && typeof mzObjects[mzSelectedIdx].text === 'string') {
+          mzObjects[mzSelectedIdx].text = e.target.value;
+          renderMamezuEditor();
+        }
+      });
+
+      document.getElementById('mzStampSelect').addEventListener('change', (e) => {
+        const st = e.target.value;
+        if (!st) return;
+        mzPushUndo();
+        const cx = 210 + Math.round(Math.random() * 40 - 20);
+        const cy = 90 + Math.round(Math.random() * 30 - 15);
+        const dims = {
+          stairs: { w: 110, h: 80 },
+          scaffold: { w: 64, h: 120 },
+          handrail: { w: 90, h: 48 },
+          opening: { w: 72, h: 52 },
+          worker: { w: 28, h: 48 },
+          worker_fall: { w: 36, h: 48 },
+          carry_pipe: { w: 72, h: 50 },
+          ladder: { w: 32, h: 86 },
+          crane: { w: 68, h: 86 },
+          excavator: { w: 92, h: 64 },
+          forklift: { w: 76, h: 60 },
+          truck: { w: 96, h: 56 },
+          barricade: { w: 78, h: 48 },
+          cone: { w: 32, h: 44 },
+          reel: { w: 46, h: 46 },
+          falling_obj: { w: 40, h: 64 },
+          slip: { w: 72, h: 34 },
+          spark: { w: 40, h: 40 },
+          electric: { w: 38, h: 48 },
+          hazard: { w: 36, h: 36 }
+        }[st] || { w: 60, h: 60 };
+        mzObjects.push({ type: `stamp_${st}`, x: cx, y: cy, w: dims.w, h: dims.h, color: mzColor, strokeWidth: 2.4, rotation: 0 });
+        mzSelectedIdx = mzObjects.length - 1;
+        setMzTool('select');
+        renderMamezuEditor();
+        e.target.value = '';
+      });
+
+      document.getElementById('btnMzUndo').addEventListener('click', () => {
+        if (mzUndoStack.length === 0) return;
+        mzObjects = JSON.parse(mzUndoStack.pop());
+        mzSelectedIdx = -1;
+        renderMamezuEditor();
+      });
+
+      document.getElementById('btnMzDelete').addEventListener('click', () => {
+        if (mzSelectedIdx < 0) return;
+        mzPushUndo();
+        mzObjects.splice(mzSelectedIdx, 1);
+        mzSelectedIdx = -1;
+        renderMamezuEditor();
+      });
+
+      document.getElementById('btnMzClear').addEventListener('click', () => {
+        mzPushUndo();
+        mzObjects = [];
+        mzSelectedIdx = -1;
+        renderMamezuEditor();
+      });
+
+      function openMamezuModal() {
+        mzObjects = JSON.parse(JSON.stringify(formState.mamezuObjects || []));
+        mzUndoStack = [];
+        mzSelectedIdx = -1;
+        setMzTool('arrow');
+        mzModal.classList.remove('hidden');
+        renderMamezuEditor();
+      }
+
+      document.getElementById('btnOpenMamezu').addEventListener('click', openMamezuModal);
+      document.getElementById('btnMobileOpenMamezu').addEventListener('click', openMamezuModal);
+      canvas.addEventListener('dblclick', openMamezuModal);
+
+      // ======================================================================
+      // 豆図スタジオ Pro 選択・シームレス連携ロジック
+      // ======================================================================
+      const mamezuProModal = document.getElementById('mamezuProModal');
+      const mamezuProFrame = document.getElementById('mamezuProFrame');
+      const mamezuProNotFoundHint = document.getElementById('mamezuProNotFoundHint');
+      const BRIDGE_STORAGE_KEY = 'genba_shared_mamezu_bridge_v1';
+      let customMamezuProBlobUrl = '';
+      let lastBridgeTimestamp = 0;
+
+      function loadMamezuProHtmlFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const htmlText = String(ev.target.result || '');
+          if (customMamezuProBlobUrl) URL.revokeObjectURL(customMamezuProBlobUrl);
+          customMamezuProBlobUrl = URL.createObjectURL(new Blob([htmlText], { type: 'text/html' }));
+          mamezuProNotFoundHint.classList.add('hidden');
+          mamezuProFrame.src = customMamezuProBlobUrl;
+          showToast(`🚀 「${file.name}」を読み込みました！`);
+        };
+        reader.readAsText(file);
+      }
+
+      async function openMamezuProModal() {
+        try {
+          const prev = JSON.parse(localStorage.getItem(BRIDGE_STORAGE_KEY) || 'null');
+          lastBridgeTimestamp = prev?.updatedAt || 0;
+        } catch (e) {
+          lastBridgeTimestamp = 0;
+        }
+        mamezuProModal.classList.remove('hidden');
+
+        if (customMamezuProBlobUrl) {
+          mamezuProNotFoundHint.classList.add('hidden');
+          if (mamezuProFrame.src !== customMamezuProBlobUrl) {
+            mamezuProFrame.src = customMamezuProBlobUrl;
+          }
+          return;
+        }
+
+        // 同一ディレクトリに mamezu_studio.html があるか確認し、無ければファイル選択ガイドを表示
+        try {
+          const res = await fetch('mamezu_studio.html', { method: 'HEAD' });
+          if (res.ok) {
+            mamezuProNotFoundHint.classList.add('hidden');
+            mamezuProFrame.src = 'mamezu_studio.html';
+          } else {
+            mamezuProNotFoundHint.classList.remove('hidden');
+          }
+        } catch (err) {
+          // file:// プロトコル等ではとりあえず読み込みを試みつつ、エラー時にガイドを表示
+          mamezuProNotFoundHint.classList.add('hidden');
+          mamezuProFrame.src = 'mamezu_studio.html';
+          setTimeout(() => {
+            try {
+              const doc = mamezuProFrame.contentDocument;
+              if (!doc || !doc.getElementById('studioCanvas')) {
+                mamezuProNotFoundHint.classList.remove('hidden');
+              }
+            } catch (e) {
+              // クロスオリジン等でない限り、未検出時は案内を出す
+              mamezuProNotFoundHint.classList.remove('hidden');
+            }
+          }, 450);
+        }
+      }
+
+      function applyMamezuProData(bridgeObj) {
+        if (!bridgeObj || !bridgeObj.pngDataUrl) return false;
+        formState.sketchDataUrl = bridgeObj.pngDataUrl;
+        if (Array.isArray(bridgeObj.objects)) {
+          formState.mamezuObjects = JSON.parse(JSON.stringify(bridgeObj.objects));
+        }
+        drawDataUrlToCanvas(bridgeObj.pngDataUrl);
+        saveCurrentState();
+        mamezuProModal.classList.add('hidden');
+        showToast(`🚀 豆図スタジオ Pro「${bridgeObj.title || '作成図'}」をイラスト欄に反映しました！`);
+        return true;
+      }
+
+      function pullFromMamezuProManual() {
+        try {
+          const bridge = JSON.parse(localStorage.getItem(BRIDGE_STORAGE_KEY) || 'null');
+          if (bridge && bridge.pngDataUrl) {
+            applyMamezuProData(bridge);
+            return;
+          }
+          // ブリッジ未送信の場合はPro側の自動保存シートまたはiframe内canvasから直接取得
+          const proWin = mamezuProFrame.contentWindow;
+          if (proWin && typeof proWin.document !== 'undefined') {
+            const proCanvas = proWin.document.getElementById('studioCanvas');
+            if (proCanvas) {
+              const url = proCanvas.toDataURL('image/png');
+              applyMamezuProData({ title: '豆図スタジオ Pro', pngDataUrl: url });
+              return;
+            }
+          }
+        } catch (e) {
+          console.error(e);
+        }
+        showToast('⚠️ 豆図Pro側で先に作図し、「🚀 台帳・野帳へ送る」を押してください');
+      }
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === BRIDGE_STORAGE_KEY && !mamezuProModal.classList.contains('hidden')) {
+          try {
+            const bridge = JSON.parse(e.newValue || 'null');
+            if (bridge && bridge.updatedAt && bridge.updatedAt > lastBridgeTimestamp) {
+              lastBridgeTimestamp = bridge.updatedAt;
+              applyMamezuProData(bridge);
+            }
+          } catch (err) {}
+        }
+      });
+
+      document.getElementById('inputSelectMamezuProHtml').addEventListener('change', (e) => {
+        loadMamezuProHtmlFile(e.target.files?.[0]);
+        e.target.value = '';
+      });
+      document.getElementById('inputSelectMamezuProHtmlCenter').addEventListener('change', (e) => {
+        loadMamezuProHtmlFile(e.target.files?.[0]);
+        e.target.value = '';
+      });
+      document.getElementById('btnOpenMamezuProNewTab').addEventListener('click', () => {
+        window.open(customMamezuProBlobUrl || 'mamezu_studio.html', '_blank', 'noopener');
+      });
+      document.getElementById('btnHintToSimple').addEventListener('click', () => {
+        mamezuProModal.classList.add('hidden');
+        openMamezuModal();
+      });
+
+      document.getElementById('btnOpenMamezuPro').addEventListener('click', openMamezuProModal);
+      document.getElementById('btnMobileOpenMamezuPro').addEventListener('click', openMamezuProModal);
+      document.getElementById('btnCloseMamezuPro').addEventListener('click', () => mamezuProModal.classList.add('hidden'));
+      document.getElementById('btnCancelMamezuPro').addEventListener('click', () => mamezuProModal.classList.add('hidden'));
+      document.getElementById('btnPullFromMamezuPro').addEventListener('click', pullFromMamezuProManual);
+      document.getElementById('btnSwitchToSimpleMamezu').addEventListener('click', () => {
+        mamezuProModal.classList.add('hidden');
+        openMamezuModal();
+      });
+
+      document.getElementById('btnCloseMamezu').addEventListener('click', () => mzModal.classList.add('hidden'));
+      document.getElementById('btnCancelMamezu').addEventListener('click', () => mzModal.classList.add('hidden'));
+
+      document.getElementById('btnApplyMamezu').addEventListener('click', () => {
+        mzSelectedIdx = -1;
+        renderMamezuEditor(true);
+        const exportedUrl = mzCanvas.toDataURL('image/png');
+        formState.mamezuObjects = JSON.parse(JSON.stringify(mzObjects));
+        formState.sketchDataUrl = exportedUrl;
+        drawDataUrlToCanvas(exportedUrl);
+        saveCurrentState();
+        mzModal.classList.add('hidden');
+        showToast('📐 作成した豆図を報告書のイラスト欄に反映しました');
+      });
+
+      // ======================================================================
+      // 状態保存 & DOM復元
+      // ======================================================================
+      function saveCurrentState() {
+        if (!formState.fieldHtml) formState.fieldHtml = {};
+        document.querySelectorAll('[data-field]').forEach(el => {
+          const key = el.dataset.field;
+          const plain = el.innerText.replace(/\r\n/g, '\n');
+          formState.fields[key] = plain === '\n' ? '' : plain;
+          formState.fieldHtml[key] = el.innerHTML;
+        });
+        try {
+          localStorage.setItem(STORAGE_KEY_CURRENT, JSON.stringify(formState));
+          document.getElementById('saveStatus').textContent = '自動保存済み';
+        } catch (e) {
+          console.error('保存エラー:', e);
+        }
+      }
+
+      function applyStateToDOM(state) {
+        formState = {
+          fields: state.fields || {},
+          fieldHtml: state.fieldHtml || {},
+          fieldStyles: state.fieldStyles || {},
+          ampm: state.ampm || '',
+          checks: state.checks || {},
+          psycho: Array.isArray(state.psycho) ? state.psycho : [],
+          sketchDataUrl: state.sketchDataUrl || '',
+          photoDataUrl: state.photoDataUrl || '',
+          mamezuObjects: Array.isArray(state.mamezuObjects) ? state.mamezuObjects : []
+        };
+
+        document.querySelectorAll('[data-field]').forEach(el => {
+          const key = el.dataset.field;
+          if (formState.fieldHtml[key] !== undefined && formState.fieldHtml[key] !== '') {
+            el.innerHTML = formState.fieldHtml[key];
+          } else {
+            el.textContent = formState.fields[key] !== undefined ? formState.fields[key] : '';
+          }
+          applyFieldStyle(key);
+        });
+        document.querySelectorAll('[data-sync]').forEach(el => {
+          const key = el.dataset.sync;
+          el.value = formState.fields[key] !== undefined ? formState.fields[key] : '';
+        });
+        syncFormatToolbar();
+
+        document.querySelectorAll('[data-ampm]').forEach(btn => {
+          btn.classList.toggle('selected', btn.dataset.ampm === formState.ampm);
+        });
+        document.querySelectorAll('[data-mobile-ampm]').forEach(btn => {
+          const active = btn.dataset.mobileAmpm === formState.ampm;
+          btn.classList.toggle('bg-sky-600', active);
+          btn.classList.toggle('text-white', active);
+        });
+
+        document.querySelectorAll('[data-check]').forEach(box => {
+          const isChecked = !!formState.checks[box.dataset.check];
+          box.innerHTML = isChecked ? SVG_CHECK_ICON : '';
+        });
+        document.querySelectorAll('[data-mobile-check]').forEach(chk => {
+          chk.checked = !!formState.checks[chk.dataset.mobileCheck];
+        });
+
+        document.querySelectorAll('[data-psycho]').forEach(item => {
+          const isSelected = formState.psycho.includes(item.dataset.psycho);
+          item.classList.toggle('selected', isSelected);
+          const chkEl = item.querySelector('.psycho-chk');
+          if (chkEl) chkEl.innerHTML = isSelected ? SVG_CHECK_ICON : '';
+        });
+        document.querySelectorAll('[data-mobile-psycho]').forEach(chk => {
+          chk.checked = formState.psycho.includes(chk.dataset.mobilePsycho);
+        });
+
+        if (formState.photoDataUrl) {
+          uploadedPhotoEl.src = formState.photoDataUrl;
+          uploadedPhotoEl.classList.remove('hidden');
+        } else {
+          uploadedPhotoEl.src = '';
+          uploadedPhotoEl.classList.add('hidden');
+        }
+        drawDataUrlToCanvas(formState.sketchDataUrl);
+      }
+
+      function loadInitialState() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY_CURRENT);
+          if (saved) {
+            applyStateToDOM(JSON.parse(saved));
+          }
+        } catch (e) {
+          console.error('読み込みエラー:', e);
+        }
+      }
+
+      // ======================================================================
+      // イベントリスナー登録
+      // ======================================================================
+      function initEvents() {
+        document.querySelectorAll('[data-field]').forEach(el => {
+          el.addEventListener('focus', () => {
+            activeFieldKey = el.dataset.field;
+            syncFormatToolbar();
+          });
+          // 単一行フィールドではEnterキーによる改行を防止
+          if (el.classList.contains('rich-input')) {
+            el.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') e.preventDefault();
+            });
+          }
+          // 外部からの貼り付けはプレーンテキストに正規化
+          el.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+            document.execCommand('insertText', false, text);
+          });
+          el.addEventListener('input', () => {
+            const key = el.dataset.field;
+            const syncEl = document.querySelector(`[data-sync="${key}"]`);
+            if (syncEl) syncEl.value = el.innerText;
+            document.getElementById('saveStatus').textContent = '保存中...';
+            saveCurrentState();
+          });
+        });
+
+        document.querySelectorAll('[data-sync]').forEach(el => {
+          el.addEventListener('focus', () => {
+            activeFieldKey = el.dataset.sync;
+            syncFormatToolbar();
+          });
+          el.addEventListener('input', () => {
+            const key = el.dataset.sync;
+            const targetEl = document.querySelector(`[data-field="${key}"]`);
+            if (targetEl) targetEl.textContent = el.value;
+            saveCurrentState();
+          });
+        });
+
+        // 文字個別書式ボタンイベント
+        document.querySelectorAll('.fmt-color-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            applyStyleToSelectionOrField('color', btn.dataset.fmtcolor);
+          });
+        });
+
+        document.getElementById('btnFmtBold').addEventListener('click', () => {
+          applyStyleToSelectionOrField('bold');
+        });
+
+        document.getElementById('btnFmtUnderline').addEventListener('click', () => {
+          applyStyleToSelectionOrField('underline');
+        });
+
+        document.getElementById('fmtFontSize').addEventListener('change', (e) => {
+          applyStyleToSelectionOrField('fontSize', e.target.value);
+        });
+
+        document.getElementById('btnFmtClear').addEventListener('click', () => {
+          applyStyleToSelectionOrField('reset');
+        });
+
+        document.querySelectorAll('[data-ampm]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const val = btn.dataset.ampm;
+            formState.ampm = (formState.ampm === val) ? '' : val;
+            applyStateToDOM(formState);
+            saveCurrentState();
+          });
+        });
+        document.querySelectorAll('[data-mobile-ampm]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const val = btn.dataset.mobileAmpm;
+            formState.ampm = (formState.ampm === val) ? '' : val;
+            applyStateToDOM(formState);
+            saveCurrentState();
+          });
+        });
+
+        document.querySelectorAll('[data-check]').forEach(box => {
+          box.addEventListener('click', () => {
+            const key = box.dataset.check;
+            formState.checks[key] = !formState.checks[key];
+            applyStateToDOM(formState);
+            saveCurrentState();
+          });
+        });
+        document.querySelectorAll('[data-mobile-check]').forEach(chk => {
+          chk.addEventListener('change', () => {
+            const key = chk.dataset.mobileCheck;
+            formState.checks[key] = chk.checked;
+            applyStateToDOM(formState);
+            saveCurrentState();
+          });
+        });
+
+        document.querySelectorAll('[data-psycho]').forEach(item => {
+          item.addEventListener('click', () => {
+            const num = item.dataset.psycho;
+            const idx = formState.psycho.indexOf(num);
+            if (idx >= 0) formState.psycho.splice(idx, 1);
+            else formState.psycho.push(num);
+            applyStateToDOM(formState);
+            saveCurrentState();
+          });
+        });
+        document.querySelectorAll('[data-mobile-psycho]').forEach(chk => {
+          chk.addEventListener('change', () => {
+            const num = chk.dataset.mobilePsycho;
+            const idx = formState.psycho.indexOf(num);
+            if (chk.checked && idx < 0) formState.psycho.push(num);
+            if (!chk.checked && idx >= 0) formState.psycho.splice(idx, 1);
+            applyStateToDOM(formState);
+            saveCurrentState();
+          });
+        });
+
+        // 日付補助ピッカー
+        document.getElementById('dateHelper').addEventListener('change', (e) => {
+          if (!e.target.value) return;
+          const [y, m, d] = e.target.value.split('-').map(Number);
+          const dateObj = new Date(y, m - 1, d);
+          const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+          formState.fields.year = String(y);
+          formState.fields.month = String(m);
+          formState.fields.day = String(d);
+          formState.fields.weekday = weekdays[dateObj.getDay()];
+          formState.fieldHtml.year = String(y);
+          formState.fieldHtml.month = String(m);
+          formState.fieldHtml.day = String(d);
+          formState.fieldHtml.weekday = weekdays[dateObj.getDay()];
+          applyStateToDOM(formState);
+          saveCurrentState();
+          showToast(`${y}年${m}月${d}日(${weekdays[dateObj.getDay()]})をセットしました`);
+        });
+
+        // 印刷・PDF出力・画像出力ボタン
+        document.getElementById('btnPrint').addEventListener('click', () => {
+          window.print();
+        });
+        document.getElementById('btnDownloadPdf').addEventListener('click', () => exportSheetAsFile('pdf'));
+        document.getElementById('btnDownloadImg').addEventListener('click', () => exportSheetAsFile('png'));
+        document.getElementById('btnMobilePdf').addEventListener('click', () => exportSheetAsFile('pdf'));
+        document.getElementById('btnMobileImg').addEventListener('click', () => exportSheetAsFile('png'));
+
+        // クリアメニュー
+        const btnClearMenu = document.getElementById('btnClearMenu');
+        const clearDropdown = document.getElementById('clearDropdown');
+        btnClearMenu.addEventListener('click', (e) => {
+          e.stopPropagation();
+          clearDropdown.classList.toggle('hidden');
+        });
+        document.addEventListener('click', () => {
+          clearDropdown.classList.add('hidden');
+        });
+
+        document.getElementById('btnClearKeepBasic').addEventListener('click', () => {
+          const keepKeys = ['siteName', 'company', 'jobType', 'workerName'];
+          const keptFields = {};
+          const keptHtml = {};
+          keepKeys.forEach(k => {
+            if (formState.fields[k]) keptFields[k] = formState.fields[k];
+            if (formState.fieldHtml[k]) keptHtml[k] = formState.fieldHtml[k];
+          });
+          applyStateToDOM({
+            fields: keptFields,
+            fieldHtml: keptHtml,
+            fieldStyles: {},
+            ampm: '',
+            checks: {},
+            psycho: [],
+            sketchDataUrl: '',
+            photoDataUrl: ''
+          });
+          saveCurrentState();
+          showToast('現場名・会社名・職種・氏名を保持してクリアしました');
+        });
+
+        document.getElementById('btnClearAll').addEventListener('click', () => {
+          applyStateToDOM({
+            fields: {},
+            fieldHtml: {},
+            fieldStyles: {},
+            ampm: '',
+            checks: {},
+            psycho: [],
+            sketchDataUrl: '',
+            photoDataUrl: ''
+          });
+          saveCurrentState();
+          showToast('すべての入力内容をクリアしました');
+        });
+
+        // 履歴モーダル
+        const historyModal = document.getElementById('historyModal');
+        document.getElementById('btnOpenHistory').addEventListener('click', () => {
+          const m = formState.fields.month || '';
+          const d = formState.fields.day || '';
+          const dateStr = (m && d) ? `${m}/${d} ` : '';
+          const whereStr = formState.fields.where ? `${formState.fields.where} ` : '';
+          const nameStr = formState.fields.workerName ? `（${formState.fields.workerName}）` : '';
+          document.getElementById('historyTitleInput').value = `${dateStr}${whereStr}${nameStr}`.trim() || 'ヒヤリ・ハット報告書';
+          renderHistoryList();
+          historyModal.classList.remove('hidden');
+        });
+
+        document.getElementById('btnCloseHistory').addEventListener('click', () => {
+          historyModal.classList.add('hidden');
+        });
+        historyModal.addEventListener('click', (e) => {
+          if (e.target === historyModal) historyModal.classList.add('hidden');
+        });
+
+        document.getElementById('btnSaveHistory').addEventListener('click', () => {
+          saveCurrentState();
+          const titleInput = document.getElementById('historyTitleInput');
+          const title = titleInput.value.trim() || '無題の報告書';
+          const list = getHistoryList();
+          list.unshift({
+            id: Date.now().toString(),
+            title: title,
+            savedAt: new Date().toLocaleString('ja-JP', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+            data: JSON.parse(JSON.stringify(formState))
+          });
+          localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(list));
+          renderHistoryList();
+          updateHistoryBadge();
+          showToast(`「${title}」を履歴に保存しました`);
+        });
+
+        // JSON出力・読み込み
+        function exportReportJson() {
+          const blob = generateJsonBlob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${getExportBaseFileName()}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('📤 JSONファイルを出力（ダウンロード）しました');
+        }
+
+        function importReportJson(file) {
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const parsed = JSON.parse(ev.target.result);
+              if (!parsed || typeof parsed !== 'object' || !parsed.fields) {
+                throw new Error('Invalid format');
+              }
+              applyStateToDOM(parsed);
+              saveCurrentState();
+              historyModal.classList.add('hidden');
+              showToast('📥 JSONファイルからデータを読み込みました');
+            } catch (err) {
+              showToast('ファイルの読み込みに失敗しました（形式を確認してください）');
+            }
+          };
+          reader.readAsText(file);
+        }
+
+        document.getElementById('btnExportJsonTop').addEventListener('click', exportReportJson);
+        document.getElementById('btnExportJsonModal').addEventListener('click', exportReportJson);
+
+        document.getElementById('inputImportJsonTop').addEventListener('change', (e) => {
+          importReportJson(e.target.files[0]);
+          e.target.value = '';
+        });
+        document.getElementById('inputImportJsonModal').addEventListener('change', (e) => {
+          importReportJson(e.target.files[0]);
+          e.target.value = '';
+        });
+      }
+
+      function getHistoryList() {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_KEY_HISTORY)) || [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function updateHistoryBadge() {
+        document.getElementById('historyCountBadge').textContent = getHistoryList().length;
+      }
+
+      function renderHistoryList() {
+        const container = document.getElementById('historyListContainer');
+        const list = getHistoryList();
+        if (list.length === 0) {
+          container.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">保存された履歴はまだありません</div>';
+          return;
+        }
+        container.innerHTML = '';
+        list.forEach((item, index) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between p-3 hover:bg-slate-50 gap-2';
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-xs sm:text-sm text-slate-800 truncate">${escapeHtml(item.title)}</div>
+              <div class="text-[11px] text-slate-500">保存日時: ${escapeHtml(item.savedAt)} / 現場: ${escapeHtml(item.data?.fields?.siteName || '未入力')}</div>
+            </div>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <button type="button" class="btn-load-item bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-2.5 py-1 rounded-md font-medium">読込</button>
+              <button type="button" class="btn-del-item bg-slate-200 hover:bg-rose-500 hover:text-white text-slate-700 text-xs px-2 py-1 rounded-md">削除</button>
+            </div>
+          `;
+          row.querySelector('.btn-load-item').addEventListener('click', () => {
+            applyStateToDOM(item.data);
+            saveCurrentState();
+            document.getElementById('historyModal').classList.add('hidden');
+            showToast(`「${item.title}」を読み込みました`);
+          });
+          row.querySelector('.btn-del-item').addEventListener('click', () => {
+            const currentList = getHistoryList();
+            currentList.splice(index, 1);
+            localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(currentList));
+            renderHistoryList();
+            updateHistoryBadge();
+            showToast('履歴を削除しました');
+          });
+          container.appendChild(row);
+        });
+      }
+
+      window.addEventListener('resize', () => resizeCanvas(true));
+      resizeCanvas(false);
+      loadInitialState();
+      initEvents();
+      updateHistoryBadge();
+    })();
+  </script>
+  <script src="mamezu_presets.js"></script>
+  <script src="ky_nippo_bridge.js"></script>
+</body>
+</html>

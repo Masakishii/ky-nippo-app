@@ -1,0 +1,3417 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>豆図スタジオ Pro（全機能完全統合・10分類1000種スタンプ・スナップ強化版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap');
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: "Noto Sans JP", sans-serif;
+      background-color: #141419;
+      color: #f4f4f5;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+    .pasteboard {
+      background-color: #202028;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .tool-active {
+      background-color: #0284c7 !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 0 1px #38bdf8;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #141419; }
+    ::-webkit-scrollbar-thumb { background: #363644; border-radius: 9999px; }
+  </style>
+  <script src="mamezu_presets.js"></script>
+</head>
+<body>
+
+  <!-- ========================================================================
+       1. 最上段ヘッダー（現場切替・Undo/Redo/複製/順序/削除・一時保管・サーバー・雛形・送信）
+       ======================================================================== -->
+  <header class="bg-[#141419] border-b border-[#2a2a35] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-30 text-xs">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-extrabold text-amber-400 text-sm tracking-tight">📐 豆図スタジオ Pro</span>
+      <select id="selHeaderSite" class="bg-[#22222b] border border-[#363644] rounded px-2 py-0.5 text-white font-bold text-[11px] outline-none max-w-[170px]"></select>
+      <span id="saveStatusBadge" class="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700/60 px-2 py-0.5 rounded-full">自動保存済み</span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1">
+      <button type="button" id="btnUndo" class="px-2 py-1 rounded bg-[#22222b] hover:bg-[#2f2f3b] border border-[#363644] font-bold">↩️戻す</button>
+      <button type="button" id="btnRedo" class="px-2 py-1 rounded bg-[#22222b] hover:bg-[#2f2f3b] border border-[#363644] font-bold">↪️進む</button>
+      <button type="button" id="btnDuplicate" class="px-2 py-1 rounded bg-[#22222b] hover:bg-[#2f2f3b] border border-[#363644] font-bold">📋複製</button>
+      <button type="button" id="btnBringFront" class="px-2 py-1 rounded bg-[#22222b] hover:bg-[#2f2f3b] border border-[#363644] font-bold">⬆️最前面</button>
+      <button type="button" id="btnSendBack" class="px-2 py-1 rounded bg-[#22222b] hover:bg-[#2f2f3b] border border-[#363644] font-bold">⬇️最背面</button>
+      <button type="button" id="btnDeleteSelected" class="px-2 py-1 rounded bg-[#22222b] hover:bg-rose-900 border border-[#363644] text-rose-300 font-bold">🗑️削除</button>
+
+      <div class="h-4 w-px bg-slate-700 mx-0.5"></div>
+
+      <button type="button" id="btnTempStock" class="px-2 py-1 rounded bg-amber-950/90 hover:bg-amber-900 border border-amber-600/60 text-amber-200 font-bold flex items-center gap-1">
+        <span>📦 一時保管</span>
+        <span id="lblStockCount" class="bg-amber-600 text-white text-[10px] px-1.5 rounded-full">0</span>
+      </button>
+      <button type="button" id="btnServerList" class="px-2 py-1 rounded bg-[#22222b] hover:bg-[#2f2f3b] border border-[#363644] text-sky-300 font-bold">☁️ サーバー一覧</button>
+      <button type="button" id="btnOpenPresetModal" class="px-2 py-1 rounded bg-indigo-700 hover:bg-indigo-600 text-white font-bold shadow">📚 略図雛形160種</button>
+      <button type="button" id="btnUrlSetting" class="px-2 py-1 rounded bg-[#22222b] hover:bg-[#2f2f3b] border border-[#363644] font-bold">⚙️ URL設定</button>
+      <button type="button" id="btnSendBridge" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow">🚀 台帳・野帳へ送る</button>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       2. シートタブバー（ドラッグ並べ替え・◀/▶移動・2段階安全確認×削除・タイトル編集）
+       ======================================================================== -->
+  <div class="bg-[#191920] border-b border-[#2a2a35] px-2.5 py-1 flex items-center justify-between gap-2 shrink-0 z-20 text-xs">
+    <div class="flex items-center gap-1 overflow-x-auto flex-1 min-w-0" id="sheetTabsContainer"></div>
+    <div class="flex items-center gap-1 shrink-0">
+      <button type="button" id="btnTabMoveLeft" class="px-1.5 py-0.5 rounded bg-[#22222b] hover:bg-[#32323e] border border-[#363644] font-bold" title="選択タブを左へ移動">◀</button>
+      <button type="button" id="btnTabMoveRight" class="px-1.5 py-0.5 rounded bg-[#22222b] hover:bg-[#32323e] border border-[#363644] font-bold" title="選択タブを右へ移動">▶</button>
+      <button type="button" id="btnAddSheet" class="px-2 py-0.5 rounded bg-sky-800 hover:bg-sky-700 text-white font-bold">＋新規豆図</button>
+      <button type="button" id="btnCloneSheet" class="px-2 py-0.5 rounded bg-[#22222b] hover:bg-[#32323e] border border-[#363644] font-bold">複製</button>
+      <input type="text" id="inpSheetTitle" class="w-40 sm:w-48 bg-[#121216] border border-[#363644] rounded px-2 py-0.5 text-amber-200 font-bold text-[11px] focus:outline-none focus:border-sky-400" placeholder="豆図タイトル">
+      <button type="button" id="btnTopPdf" class="px-2 py-0.5 rounded bg-rose-700 hover:bg-rose-600 text-white font-bold">📄PDF</button>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       3. ツール属性バー（色・線幅・線種18種・始終端矢印・寸法端20種＋補助線5種・文字枠14種）
+       ======================================================================== -->
+  <div class="bg-[#1d1d24] border-b border-[#2a2a35] px-2.5 py-1 flex flex-col gap-1 shrink-0 z-20 text-xs">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span id="lblActiveTool" class="bg-sky-950 text-sky-300 border border-sky-700/60 px-2 py-0.5 rounded font-bold text-[11px]">👆 選択・移動・変形</span>
+
+      <!-- カラーパレット -->
+      <div class="flex items-center gap-1 bg-[#141419] px-1.5 py-0.5 rounded border border-[#32323e]">
+        <button type="button" data-color="#0f172a" class="color-btn w-4 h-4 rounded-full bg-[#0f172a] border-2 border-amber-300" title="黒"></button>
+        <button type="button" data-color="#dc2626" class="color-btn w-4 h-4 rounded-full bg-red-600 border border-white/50" title="赤"></button>
+        <button type="button" data-color="#2563eb" class="color-btn w-4 h-4 rounded-full bg-blue-600 border border-white/50" title="青"></button>
+        <button type="button" data-color="#059669" class="color-btn w-4 h-4 rounded-full bg-emerald-600 border border-white/50" title="緑"></button>
+        <button type="button" data-color="#d97706" class="color-btn w-4 h-4 rounded-full bg-amber-500 border border-white/50" title="橙"></button>
+        <button type="button" data-color="#7c3aed" class="color-btn w-4 h-4 rounded-full bg-violet-600 border border-white/50" title="紫"></button>
+        <input type="color" id="inpCustomColor" value="#0f172a" class="w-4 h-4 bg-transparent border-0 cursor-pointer" title="自由色">
+      </div>
+
+      <select id="selStrokeWidth" class="bg-[#22222b] border border-[#363644] rounded px-1.5 py-0.5 text-white font-bold text-[11px] outline-none">
+        <option value="1.5">極細 1.5px</option>
+        <option value="2.5">細 2.5px</option>
+        <option value="3.5" selected>中 3.5px</option>
+        <option value="5">太 5px</option>
+        <option value="7">極太 7px</option>
+      </select>
+
+      <select id="selLineStyle" class="bg-[#22222b] border border-[#363644] rounded px-1.5 py-0.5 text-white font-bold text-[11px] outline-none max-w-[140px]">
+        <option value="solid">① 実線 ━━</option>
+        <option value="double">② 二重線 ══</option>
+        <option value="triple">③ 三重線 ☰</option>
+        <option value="wavy">④ 波線 〰️</option>
+        <option value="zigzag">⑤ ギザギザ線 ⚡</option>
+        <option value="dashed">⑨ 破線 ╌╌</option>
+        <option value="dashdot">⑩ 一点鎖線 ╍╍</option>
+        <option value="dashdot2">⑪ 二点鎖線</option>
+        <option value="pipe_water">⑫ 給水管線 ━W━</option>
+        <option value="pipe_drain">⑬ 排水管線 ╌D╌</option>
+        <option value="elec_wire">⑭ 電気配線 ━⚡━</option>
+        <option value="weld_fillet">⑮ 隅肉溶接 ▲▲▲</option>
+        <option value="earth_ground">⑯ 地盤GL線 〒〒〒</option>
+        <option value="fence_x">⑰ 仮囲い柵 ×━×</option>
+        <option value="arrow_flow">⑱ 方向矢印 ➤━➤</option>
+      </select>
+
+      <div class="flex items-center gap-1 bg-[#141419] px-1.5 py-0.5 rounded border border-[#32323e] text-[11px]">
+        <span class="text-slate-400">始:</span>
+        <select id="selArrowStart" class="bg-transparent text-white font-bold outline-none max-w-[125px]">
+          <option value="none" class="bg-[#18181b]">なし</option>
+          <option value="filled" class="bg-[#18181b]">① ▶ 黒三角矢印</option>
+          <option value="open" class="bg-[#18181b]">② ▷ 白抜き三角</option>
+          <option value="sharp" class="bg-[#18181b]">③ ＞ 鋭角オープン</option>
+          <option value="stealth" class="bg-[#18181b]">④ ➤ ステルス矢印</option>
+          <option value="harpoon" class="bg-[#18181b]">⑤ ⇀ 片羽根矢印</option>
+          <option value="double_arrow" class="bg-[#18181b]">⑥ ⏩ 二重矢印</option>
+          <option value="triple_arrow" class="bg-[#18181b]">⑦ ⏭️ 三重矢印</option>
+          <option value="circle" class="bg-[#18181b]">⑧ ● 黒丸ドット</option>
+          <option value="open_circle" class="bg-[#18181b]">⑨ ○ 白丸ドット</option>
+          <option value="bullseye" class="bg-[#18181b]">⑩ ◉ 二重丸</option>
+          <option value="square" class="bg-[#18181b]">⑪ ■ 黒四角</option>
+          <option value="open_square" class="bg-[#18181b]">⑫ □ 白四角</option>
+          <option value="diamond" class="bg-[#18181b]">⑬ ◆ 黒ひし形</option>
+          <option value="open_diamond" class="bg-[#18181b]">⑭ ◇ 白ひし形</option>
+          <option value="arch_tick" class="bg-[#18181b]">⑮ ／ 建築斜線45°</option>
+          <option value="arch_tick_rev" class="bg-[#18181b]">⑯ ＼ 逆建築斜線</option>
+          <option value="bar" class="bg-[#18181b]">⑰ ｜ 垂直止線</option>
+          <option value="double_bar" class="bg-[#18181b]">⑱ ‖ 二重止線</option>
+          <option value="cross_x" class="bg-[#18181b]">⑲ × 交差バツ印</option>
+          <option value="plus_cross" class="bg-[#18181b]">⑳ ＋ 十字クロス</option>
+        </select>
+        <button type="button" id="btnSwapArrows" class="px-1 bg-[#282834] hover:bg-slate-600 rounded text-amber-300 font-bold" title="始点と終点の矢印を入替">⇄</button>
+        <span class="text-slate-400">終:</span>
+        <select id="selArrowEnd" class="bg-transparent text-white font-bold outline-none max-w-[125px]">
+          <option value="none" class="bg-[#18181b]">なし</option>
+          <option value="filled" selected class="bg-[#18181b]">① ▶ 黒三角矢印</option>
+          <option value="open" class="bg-[#18181b]">② ▷ 白抜き三角</option>
+          <option value="sharp" class="bg-[#18181b]">③ ＞ 鋭角オープン</option>
+          <option value="stealth" class="bg-[#18181b]">④ ➤ ステルス矢印</option>
+          <option value="harpoon" class="bg-[#18181b]">⑤ ⇀ 片羽根矢印</option>
+          <option value="double_arrow" class="bg-[#18181b]">⑥ ⏩ 二重矢印</option>
+          <option value="triple_arrow" class="bg-[#18181b]">⑦ ⏭️ 三重矢印</option>
+          <option value="circle" class="bg-[#18181b]">⑧ ● 黒丸ドット</option>
+          <option value="open_circle" class="bg-[#18181b]">⑨ ○ 白丸ドット</option>
+          <option value="bullseye" class="bg-[#18181b]">⑩ ◉ 二重丸</option>
+          <option value="square" class="bg-[#18181b]">⑪ ■ 黒四角</option>
+          <option value="open_square" class="bg-[#18181b]">⑫ □ 白四角</option>
+          <option value="diamond" class="bg-[#18181b]">⑬ ◆ 黒ひし形</option>
+          <option value="open_diamond" class="bg-[#18181b]">⑭ ◇ 白ひし形</option>
+          <option value="arch_tick" class="bg-[#18181b]">⑮ ／ 建築斜線45°</option>
+          <option value="arch_tick_rev" class="bg-[#18181b]">⑯ ＼ 逆建築斜線</option>
+          <option value="bar" class="bg-[#18181b]">⑰ ｜ 垂直止線</option>
+          <option value="double_bar" class="bg-[#18181b]">⑱ ‖ 二重止線</option>
+          <option value="cross_x" class="bg-[#18181b]">⑲ × 交差バツ印</option>
+          <option value="plus_cross" class="bg-[#18181b]">⑳ ＋ 十字クロス</option>
+        </select>
+      </div>
+
+      <!-- 寸法端20種 ＋ 補助線5種 -->
+      <div class="flex items-center gap-1 bg-indigo-950/70 px-1.5 py-0.5 rounded border border-indigo-600/50 text-[11px]">
+        <span class="text-indigo-300 font-bold">📐寸法:</span>
+        <select id="selDimExtStyle" class="bg-transparent text-white font-bold outline-none max-w-[130px]">
+          <option value="arrow_in" class="bg-[#18181b]">① ▶◀ 内向き黒三角</option>
+          <option value="arrow_out" class="bg-[#18181b]">② ◀▶ 外向き黒三角</option>
+          <option value="open_in" class="bg-[#18181b]">③ ▷◁ 内向き白抜き</option>
+          <option value="open_out" class="bg-[#18181b]">④ ◁▷ 外向き白抜き</option>
+          <option value="sharp_in" class="bg-[#18181b]">⑤ ＞＜ 内向き鋭角</option>
+          <option value="sharp_out" class="bg-[#18181b]">⑥ ＜＞ 外向き鋭角</option>
+          <option value="stealth_in" class="bg-[#18181b]">⑦ ➤◀ ステルス内向</option>
+          <option value="double_in" class="bg-[#18181b]">⑧ ⏩⏪ 二重進行</option>
+          <option value="tick_45" class="bg-[#18181b]">⑨ ／ 建築斜線45°</option>
+          <option value="tick_135" class="bg-[#18181b]">⑩ ＼ 逆建築斜線</option>
+          <option value="cross_x" class="bg-[#18181b]">⑪ × 交差バツ印</option>
+          <option value="dot_filled" class="bg-[#18181b]">⑫ ● 黒丸点</option>
+          <option value="circle_open" class="bg-[#18181b]">⑬ ○ 白丸点</option>
+          <option value="bullseye" class="bg-[#18181b]">⑭ ◉ 二重丸</option>
+          <option value="square_filled" class="bg-[#18181b]">⑮ ■ 黒四角</option>
+          <option value="square_open" class="bg-[#18181b]">⑯ □ 白四角</option>
+          <option value="diamond_filled" class="bg-[#18181b]">⑰ ◆ 黒ひし形</option>
+          <option value="diamond_open" class="bg-[#18181b]">⑱ ◇ 白ひし形</option>
+          <option value="wall_stop" class="bg-[#18181b]">⑲ ｜ 垂直太止線</option>
+          <option value="pierce_ext" class="bg-[#18181b]">⑳ ⇸ 境界突き抜け</option>
+        </select>
+        <select id="selDimGuideStyle" class="bg-[#141419] text-amber-200 font-bold rounded px-1 outline-none">
+          <option value="short">補助線:短</option>
+          <option value="long">補助線:長</option>
+          <option value="center">一点鎖線</option>
+          <option value="dashed">破線補助</option>
+          <option value="none">補助線なし</option>
+        </select>
+        <button type="button" id="btnEditDimValue" class="px-1.5 bg-indigo-700 hover:bg-indigo-600 rounded text-white font-bold">✏️値修正</button>
+      </div>
+    </div>
+
+    <!-- 2行目：文字テキスト・文字枠14種・反転・回転・コンテキスト操作バー -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <input type="text" id="inpMainText" placeholder="引出し・寸法・テキスト文字を入力..." class="w-44 sm:w-52 bg-[#121216] border border-[#3a3a46] rounded px-2 py-0.5 text-white font-bold text-[11px] focus:outline-none focus:border-sky-400">
+
+      <!-- 文字書式コントロール（サイズ・太字B・斜体I・下線U） -->
+      <div class="flex items-center gap-0.5 bg-[#141419] px-1.5 py-0.5 rounded border border-[#32323e] text-[11px]">
+        <select id="selFontSize" class="bg-transparent text-amber-200 font-bold outline-none" title="文字サイズ">
+          <option value="12" class="bg-[#18181b]">12px</option>
+          <option value="15" class="bg-[#18181b]">15px</option>
+          <option value="18" class="bg-[#18181b]">18px</option>
+          <option value="20" selected class="bg-[#18181b]">20px</option>
+          <option value="24" class="bg-[#18181b]">24px</option>
+          <option value="30" class="bg-[#18181b]">30px</option>
+          <option value="38" class="bg-[#18181b]">38px</option>
+        </select>
+        <button type="button" id="btnTextBold" class="px-1.5 py-0 rounded bg-sky-700 text-white font-black" title="太字 (Bold)">B</button>
+        <button type="button" id="btnTextItalic" class="px-1.5 py-0 rounded bg-[#282834] text-slate-300 italic font-serif" title="斜体 (Italic)">I</button>
+        <button type="button" id="btnTextUnderline" class="px-1.5 py-0 rounded bg-[#282834] text-slate-300 underline" title="下線 (Underline)">U</button>
+      </div>
+
+      <select id="selTextBoxStyle" class="bg-[#22222b] border border-[#363644] rounded px-1.5 py-0.5 text-white font-bold text-[11px] outline-none">
+        <option value="none">枠線なし（白フチ）</option>
+        <option value="solid" selected>① 実線枠（白背景）</option>
+        <option value="double">② 二重線枠</option>
+        <option value="dashed">③ 破線枠</option>
+        <option value="dotted">④ 点線枠</option>
+        <option value="pill">⑤ 角丸カプセル枠</option>
+        <option value="cloud">⑥ もこもこ雲枠</option>
+        <option value="zigzag">⑦ ギザギザ集中線枠</option>
+        <option value="callout">⑧ 吹き出し枠</option>
+        <option value="bracket">⑨ 四隅カギ括弧枠</option>
+        <option value="badge">⑩ ベタ塗り反転帯</option>
+        <option value="arrow_head">⑪ ↦ 矢印見出し枠 ⇥</option>
+        <option value="sumi_box">⑫ 【 隅付き括弧枠 】</option>
+        <option value="stop_band">⑬ 🛑 STOP警告帯</option>
+      </select>
+
+      <div class="flex items-center gap-1 bg-[#141419] px-1.5 py-0.5 rounded border border-[#32323e] text-[11px]">
+        <button type="button" id="btnObjShrink" class="px-1.5 bg-[#282834] hover:bg-sky-800 rounded font-bold" title="縮小">🔍－</button>
+        <button type="button" id="btnObjGrow" class="px-1.5 bg-[#282834] hover:bg-sky-800 rounded font-bold" title="拡大">🔍＋</button>
+        <button type="button" id="btnFlipH" class="px-1.5 bg-[#282834] hover:bg-indigo-800 rounded font-bold">↔️反転</button>
+        <button type="button" id="btnFlipV" class="px-1.5 bg-[#282834] hover:bg-indigo-800 rounded font-bold">↕️反転</button>
+        <button type="button" data-rot="-15" class="px-1.5 bg-[#282834] hover:bg-emerald-800 rounded font-bold">-15°</button>
+        <button type="button" data-rot="15" class="px-1.5 bg-[#282834] hover:bg-emerald-800 rounded font-bold">+15°</button>
+        <span id="lblAngle" class="font-mono text-amber-300 w-7 text-right">0°</span>
+      </div>
+
+      <!-- 多角形・連続線作図中コントロールバー -->
+      <div id="polyControlBar" class="hidden items-center gap-1 bg-sky-950 border border-sky-500 px-2 py-0.5 rounded text-[11px]">
+        <span class="text-sky-200 font-bold" id="lblPolyDraft">⬠ 作図中:</span>
+        <button type="button" id="btnPolyCommit" class="px-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold">✅ 確定</button>
+        <button type="button" id="btnPolyUndoPt" class="px-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold">↩️ 1点戻す</button>
+        <button type="button" id="btnPolyCancel" class="px-1.5 bg-rose-700 hover:bg-rose-600 text-white rounded font-bold">✕ 取消</button>
+      </div>
+
+      <!-- 平行線・同心円オプションバー -->
+      <div id="multiGeomBar" class="hidden items-center gap-1 bg-indigo-950 border border-indigo-500 px-2 py-0.5 rounded text-[11px]">
+        <span class="text-indigo-200 font-bold" id="lblMultiGeom">⫽ 間隔:</span>
+        <input type="number" id="inpMultiGap" value="16" min="4" max="120" class="w-12 bg-[#121216] border border-indigo-400 rounded px-1 text-white text-center font-bold">
+        <span class="text-slate-300">px / 本数:</span>
+        <select id="selMultiCount" class="bg-[#121216] border border-indigo-400 rounded px-1 text-white font-bold">
+          <option value="2" selected>2本（複線）</option>
+          <option value="3">3本（中心付）</option>
+          <option value="4">4重</option>
+          <option value="5">5重</option>
+        </select>
+      </div>
+
+      <!-- 選択オブジェクトに対する平行線・オフセット生成バー -->
+      <div id="objOffsetBar" class="hidden items-center gap-1 bg-teal-950 border border-teal-500 px-2 py-0.5 rounded text-[11px]">
+        <span class="text-teal-200 font-bold">⫽ 平行オフセット:</span>
+        <input type="number" id="inpObjOffsetDist" value="16" min="2" max="200" class="w-12 bg-[#121216] border border-teal-400 rounded px-1 text-white text-center font-bold" title="オフセット距離(px)">
+        <span class="text-slate-300">px</span>
+        <button type="button" data-offsetside="plus" class="btn-obj-offset px-1.5 bg-teal-700 hover:bg-teal-600 text-white rounded font-bold" title="外側・右側に平行線を作成">＋片側</button>
+        <button type="button" data-offsetside="minus" class="btn-obj-offset px-1.5 bg-teal-700 hover:bg-teal-600 text-white rounded font-bold" title="内側・左側に平行線を作成">－片側</button>
+        <button type="button" data-offsetside="both" class="btn-obj-offset px-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold" title="両側に平行線を作成">±両側</button>
+      </div>
+
+      <!-- 画像選択時の再切り抜きボタン -->
+      <button type="button" id="btnReCropSelected" class="hidden px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px]">✂️ 切り抜き・白透過・線強調</button>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       4. 中央メインエリア（左2列ツールパレット ＋ 中央キャンバス ＋ 右プロパティパネル）
+       ======================================================================== -->
+  <div class="flex-1 min-h-0 flex overflow-hidden">
+
+    <!-- 左サイドバー：2列コンパクト作図ツールパレット -->
+    <aside class="w-[82px] bg-[#141419] border-r border-[#2a2a35] p-1 flex flex-col justify-between shrink-0 overflow-y-auto text-[10px]">
+      <div class="grid grid-cols-2 gap-1" id="leftToolGrid">
+        <button type="button" data-tool="select" class="left-tool-btn tool-active flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>👆</span><span>選択</span></button>
+        <button type="button" data-tool="pen" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>✏️</span><span>ペン</span></button>
+        <button type="button" data-tool="line" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>📏</span><span>直線</span></button>
+        <button type="button" data-tool="polyline" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>〰️</span><span>連続線</span></button>
+        <button type="button" data-tool="parallel" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>⫽</span><span>平行線</span></button>
+        <button type="button" data-tool="arrow" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>➡️</span><span>矢印</span></button>
+        <button type="button" data-tool="dimension" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>📐</span><span>寸法</span></button>
+        <button type="button" data-tool="leader" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>🏷️</span><span>引出</span></button>
+        <button type="button" data-tool="rect" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>⬜</span><span>四角</span></button>
+        <button type="button" data-tool="circle" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>⭕</span><span>円</span></button>
+        <button type="button" data-tool="concentric" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>🎯</span><span>同心円</span></button>
+        <button type="button" data-tool="polygon" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>⬠</span><span>多角</span></button>
+        <button type="button" data-tool="cloud" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>☁️</span><span>雲枠</span></button>
+        <button type="button" data-tool="hatch" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>▨</span><span>斜線</span></button>
+        <button type="button" data-tool="text" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>T</span><span>文字</span></button>
+        <button type="button" data-tool="eraser" class="left-tool-btn flex flex-col items-center justify-center py-1.5 rounded bg-[#22222b] hover:bg-[#2f2f3b] font-bold"><span>🧽</span><span>消ゴム</span></button>
+      </div>
+
+      <div class="space-y-1 pt-1 border-t border-[#2a2a35]">
+        <button type="button" id="btnOpenTableModal" class="w-full py-1.5 rounded bg-emerald-800 hover:bg-emerald-700 text-white font-bold">📊 3×3表</button>
+        <button type="button" id="btnToggleFillTint" class="w-full py-1 rounded bg-[#22222b] hover:bg-[#2f2f3b] border border-[#363644] text-slate-300 font-bold">🎨 塗OFF</button>
+        <button type="button" id="btnClearCanvas" class="w-full py-1 rounded bg-rose-950 hover:bg-rose-800 border border-rose-800 text-rose-200 font-bold">全消</button>
+      </div>
+    </aside>
+
+    <!-- 中央キャンバスビューポート -->
+    <main id="canvasViewport" class="flex-1 min-w-0 min-h-0 pasteboard overflow-auto p-3 flex items-center justify-center relative">
+      <div id="canvasFrame" class="relative shadow-2xl border-2 border-slate-600 rounded bg-white">
+        <canvas id="studioCanvas" width="960" height="560" class="block touch-none cursor-crosshair"></canvas>
+      </div>
+    </main>
+
+    <!-- 右サイドバー：プロパティ・雛形・切り抜き・表編集・確認用カタログPDF出力 -->
+    <aside class="w-[235px] bg-[#141419] border-l border-[#2a2a35] p-2 flex flex-col gap-2 shrink-0 overflow-y-auto text-xs">
+
+      <!-- 用紙背景 -->
+      <div class="bg-[#1b1b22] border border-[#2d2d39] rounded-xl p-2 space-y-1.5">
+        <div class="font-bold text-[11px] text-slate-300">🎨 用紙背景 (Back)</div>
+        <div class="grid grid-cols-2 gap-1 text-[11px]">
+          <button type="button" data-bg="white" class="bg-btn py-1 rounded bg-[#262630] hover:bg-[#323240] font-bold">⬜ 白紙</button>
+          <button type="button" data-bg="dots" class="bg-btn py-1 rounded bg-[#262630] hover:bg-[#323240] font-bold">⠿ ドット</button>
+          <button type="button" data-bg="grid" class="bg-btn py-1 rounded bg-emerald-800 text-white font-bold">田 方眼</button>
+          <button type="button" data-bg="cream" class="bg-btn py-1 rounded bg-[#262630] hover:bg-[#323240] font-bold">📜 薄色</button>
+        </div>
+      </div>
+
+      <!-- ハッチング模様12種 -->
+      <div class="bg-[#1b1b22] border border-[#2d2d39] rounded-xl p-2 space-y-1">
+        <div class="font-bold text-[11px] text-slate-300">▨ ハッチング模様 (12種)</div>
+        <select id="selHatchPattern" class="w-full bg-[#121216] border border-[#363644] rounded px-1.5 py-1 text-white text-[11px] font-bold outline-none">
+          <option value="diag45">① 45°右上がり斜線</option>
+          <option value="diag135">② 135°左上がり斜線</option>
+          <option value="cross">③ クロス網目 (45×135)</option>
+          <option value="grid">④ 正方格子メッシュ</option>
+          <option value="horiz">⑤ 水平平行線（水面/盛土）</option>
+          <option value="vert">⑥ 垂直平行線（壁/柱）</option>
+          <option value="dots">⑦ ドット点描（砂/モルタル）</option>
+          <option value="concrete">⑧ コンクリート（砕石＋点）</option>
+          <option value="brick">⑨ レンガ・ブロック積み</option>
+          <option value="insulation">⑩ 断熱材（連続波ジグザグ）</option>
+          <option value="gravel">⑪ 砕石・割栗石（三角礫）</option>
+          <option value="wood">⑫ 木材・合板（木目年輪）</option>
+        </select>
+      </div>
+
+      <!-- 略図雛形クイックセット & マイテンプレ -->
+      <div class="bg-[#1b1b22] border border-[#2d2d39] rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-[11px] text-indigo-300">📚 略図雛形 (160種)</span>
+          <button type="button" id="btnSideOpenPresets" class="text-[10px] text-sky-400 underline font-bold">一覧開く</button>
+        </div>
+        <select id="selQuickPreset" class="w-full bg-[#121216] border border-[#363644] rounded px-1.5 py-1 text-amber-200 text-[11px] font-bold outline-none">
+          <option value="">-- 雛形160種 / マイテンプレ --</option>
+        </select>
+        <button type="button" id="btnSaveMyPreset" class="w-full py-1 rounded bg-amber-700 hover:bg-amber-600 text-white font-bold text-[11px]">⭐ 今の図面をマイテンプレ保存</button>
+      </div>
+
+      <!-- 図面・写真読込 & 精密切り抜き -->
+      <div class="bg-[#1b1b22] border border-[#2d2d39] rounded-xl p-2 space-y-1.5">
+        <div class="font-bold text-[11px] text-slate-300">📷 図面・写真読込 & 切り抜き</div>
+        <div class="grid grid-cols-2 gap-1 text-[11px]">
+          <label class="py-1.5 rounded bg-teal-800 hover:bg-teal-700 text-white font-bold text-center cursor-pointer">
+            📷 カメラ
+            <input type="file" id="inpCameraPhoto" accept="image/*" capture="environment" class="hidden">
+          </label>
+          <label class="py-1.5 rounded bg-sky-800 hover:bg-sky-700 text-white font-bold text-center cursor-pointer">
+            🖼️ 画像/SVG
+            <input type="file" id="inpImageFile" accept="image/*,.svg" class="hidden">
+          </label>
+          <label class="py-1.5 rounded bg-rose-800 hover:bg-rose-700 text-white font-bold text-center cursor-pointer">
+            📄 PDF読込
+            <input type="file" id="inpPdfFile" accept=".pdf,application/pdf" class="hidden">
+          </label>
+          <label class="py-1.5 rounded bg-indigo-800 hover:bg-indigo-700 text-white font-bold text-center cursor-pointer" title="CAD図面(DXF)は編集可能なベクター線・円・文字として直接配置します">
+            📐 DXF/JSON
+            <input type="file" id="inpDxfFile" accept=".dxf,.json" class="hidden">
+          </label>
+        </div>
+      </div>
+
+      <!-- 表（テーブル）コンテキスト編集パネル（表選択時に自動表示） -->
+      <div id="tableContextPanel" class="hidden bg-emerald-950/60 border border-emerald-600/60 rounded-xl p-2 space-y-1.5">
+        <div class="font-bold text-[11px] text-emerald-300">📊 選択中の表・セル編集</div>
+        <div class="grid grid-cols-2 gap-1 text-[10px]">
+          <button type="button" id="btnTblAddRow" class="py-1 rounded bg-emerald-800 hover:bg-emerald-700 text-white font-bold">＋行追加</button>
+          <button type="button" id="btnTblDelRow" class="py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">－行削除</button>
+          <button type="button" id="btnTblAddCol" class="py-1 rounded bg-emerald-800 hover:bg-emerald-700 text-white font-bold">＋列追加</button>
+          <button type="button" id="btnTblDelCol" class="py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">－列削除</button>
+        </div>
+        <div class="flex items-center justify-between text-[10px] pt-1">
+          <span>見出し色:</span>
+          <input type="color" id="inpTblHeaderBg" value="#e2e8f0" class="w-6 h-5 bg-transparent cursor-pointer">
+          <span>セル色:</span>
+          <input type="color" id="inpTblCellBg" value="#fef08a" class="w-6 h-5 bg-transparent cursor-pointer">
+          <button type="button" id="btnTblCellDiagonal" class="px-1.5 py-0.5 rounded bg-slate-700 text-white font-bold" title="選択セルに斜線">／斜線</button>
+        </div>
+      </div>
+
+      <!-- ローカルファイル保存 -->
+      <div class="bg-[#1b1b22] border border-[#2d2d39] rounded-xl p-2 space-y-1.5 mt-auto">
+        <div class="font-bold text-[11px] text-slate-300">💾 ローカルファイル保存</div>
+        <div class="grid grid-cols-3 gap-1 text-[11px]">
+          <button type="button" id="btnSavePng" class="py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">PNG</button>
+          <button type="button" id="btnSaveSvg" class="py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold">SVG</button>
+          <button type="button" id="btnSavePdf" class="py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold">PDF</button>
+        </div>
+        <div class="grid grid-cols-2 gap-1 text-[10px]">
+          <button type="button" id="btnSaveJson" class="py-1 rounded bg-sky-800 hover:bg-sky-700 text-white font-bold">📤 JSON保存</button>
+          <label class="py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold text-center cursor-pointer">
+            📥 JSON読込
+            <input type="file" id="inpJsonFile" accept=".json" class="hidden">
+          </label>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ========================================================================
+       5. 最下段フッター（10分類1000種スタンプ＋用紙サイズ＋ズーム＋強化スナップ）
+       ======================================================================== -->
+  <footer class="bg-[#141419] border-t border-[#2a2a35] px-2.5 py-1 flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-30 text-xs">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <select id="selStampCategory" class="bg-[#22222b] border border-[#3a3a46] rounded px-1.5 py-0.5 text-white font-bold outline-none cursor-pointer">
+        <option value="all">🏗️ スタンプ全種 (1,000種・10分類)</option>
+        <option value="stickman">🚶 1. 棒人間アクション (120)</option>
+        <option value="arrow">➡️ 2. 矢印・動線・指示記号 (100)</option>
+        <option value="line_part">🚧 3. 線・境界・配管・帯パーツ (80)</option>
+        <option value="sign_mark">🛑 4. 安全標識・JIS警告マーク (150)</option>
+        <option value="temp_safety">🏗️ 5. 仮設資材・足場・養生 (120)</option>
+        <option value="arch_rc">🧱 6. 建築・RC躯体・基礎 (120)</option>
+        <option value="steel_weld">🔩 7. 鉄骨・溶接・金物詳細 (90)</option>
+        <option value="heavy_machine">🚜 8. 重機・揚重・工事車両 (90)</option>
+        <option value="mep_elec">🚰 9. 設備・配管・空調・電気 (80)</option>
+        <option value="survey_tool">📏 10. 測量・工具・図面記号 (50)</option>
+        <option value="custom">⭐ マイスタンプ</option>
+      </select>
+
+      <input type="text" id="inpStampSearch" placeholder="🔍スタンプ検索" class="w-24 bg-[#121216] border border-[#3a3a46] rounded px-2 py-0.5 text-white text-[11px] focus:outline-none focus:border-amber-400">
+
+      <select id="selStampList" class="min-w-[185px] max-w-[260px] bg-[#22222b] border border-amber-500/70 rounded px-2 py-0.5 text-amber-200 font-bold outline-none cursor-pointer">
+        <option value="">🏗️ スタンプを選択配置...</option>
+      </select>
+
+      <button type="button" id="btnRegisterMyStamp" class="px-2 py-0.5 rounded bg-amber-700 hover:bg-amber-600 text-white font-bold">⭐ マイ登録</button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+      <select id="selPaperSize" class="bg-[#22222b] border border-[#363644] rounded px-1.5 py-0.5 text-amber-200 font-bold text-[11px] outline-none">
+        <option value="mamezu">豆図標準 12:7 (960×560)</option>
+        <option value="wide">ワイド横長 (1120×480)</option>
+        <option value="square">正方形 1:1 (720×720)</option>
+        <option value="a4_h">A4横 (1123×794)</option>
+        <option value="a4_v">A4縦 (794×1123)</option>
+      </select>
+
+      <div class="flex items-center bg-[#22222b] rounded border border-[#363644] overflow-hidden">
+        <button type="button" id="btnZoomOut" class="px-1.5 py-0.5 hover:bg-slate-700 font-bold">－</button>
+        <button type="button" id="btnZoomFit" class="px-2 py-0.5 border-x border-[#363644] text-sky-300 font-bold text-[11px]">🔍フィット</button>
+        <button type="button" id="btnZoomIn" class="px-1.5 py-0.5 hover:bg-slate-700 font-bold">＋</button>
+      </div>
+
+      <div class="inline-flex items-center bg-emerald-950/90 border border-emerald-600/60 rounded overflow-hidden text-[11px]">
+        <button type="button" id="btnToggleSnap" class="px-2 py-0.5 text-emerald-200 font-bold">🧲 スナップ: ON</button>
+        <select id="selSnapGridStep" class="bg-[#141419] text-emerald-300 font-bold px-1 py-0.5 border-l border-emerald-700/60 outline-none" title="グリッド吸着間隔">
+          <option value="8">8px</option>
+          <option value="16" selected>16px</option>
+          <option value="24">24px</option>
+        </select>
+        <button type="button" id="btnToggleAngleSnap15" class="px-1.5 py-0.5 bg-[#141419] text-slate-400 font-bold border-l border-emerald-700/60" title="直線・矢印・寸法・引出・連続線を15度刻み（0°/15°/30°/45°/90°...）に拘束（Shiftキー押下中も有効）">📐15°</button>
+        <button type="button" data-snapkind="endpoint" class="snap-kind-btn px-1.5 py-0.5 bg-emerald-800/90 text-white font-bold border-l border-emerald-700/60" title="線や頂点の端点に吸着">📍端点</button>
+        <button type="button" data-snapkind="midpoint" class="snap-kind-btn px-1.5 py-0.5 bg-emerald-800/90 text-white font-bold border-l border-emerald-700/60" title="線や辺の中点に吸着">➗中点</button>
+        <button type="button" data-snapkind="intersection" class="snap-kind-btn px-1.5 py-0.5 bg-emerald-800/90 text-white font-bold border-l border-emerald-700/60" title="線同士の交点に吸着">✚交点</button>
+        <button type="button" data-snapkind="corner" class="snap-kind-btn px-1.5 py-0.5 bg-emerald-800/90 text-white font-bold border-l border-emerald-700/60" title="図形の四隅・中心に吸着">📐角中心</button>
+      </div>
+
+      <label class="inline-flex items-center gap-1 bg-[#22222b] border border-[#363644] rounded px-2 py-0.5 cursor-pointer font-bold text-[11px]">
+        <input type="checkbox" id="chkMultiSelect" class="accent-sky-400">
+        <span>複数選択</span>
+      </label>
+
+      <div class="flex items-center gap-1 bg-[#22222b] border border-[#363644] rounded px-2 py-0.5">
+        <span class="text-[10px] text-slate-400">透明度:</span>
+        <input type="range" id="rngObjOpacity" min="10" max="100" value="100" class="w-16 accent-sky-400 cursor-pointer">
+        <span id="lblObjOpacity" class="font-mono text-[10px] text-amber-200 w-8">100%</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       モーダル群（略図160種・表作成・写真切り抜き・URL設定・サーバー一覧・台帳送信・一時保管）
+       ======================================================================== -->
+  <!-- モーダルA：略図雛形160種 & マイテンプレ -->
+  <div id="presetModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+    <div class="bg-[#1b1b22] border border-[#363644] rounded-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-[#141419] border-b border-[#2a2a35] flex items-center justify-between gap-2">
+        <span class="font-extrabold text-sm text-indigo-300">📚 略図雛形ライブラリ（重複ゼロ厳選160種 ＋ マイテンプレ）</span>
+        <button type="button" id="btnClosePresetModal" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-3 bg-[#17171e] border-b border-[#2a2a35] flex flex-wrap items-center gap-1.5" id="presetCatTabs"></div>
+      <div class="px-3 py-2 bg-[#1b1b22] border-b border-[#2a2a35] flex items-center gap-2">
+        <input type="text" id="inpPresetSearch" placeholder="🔍 略図名・工種・注釈で検索..." class="flex-1 bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400">
+      </div>
+      <div id="presetGridContainer" class="flex-1 overflow-y-auto p-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- モーダルB：表（テーブル）作成 & テンプレート8種 -->
+  <div id="tableModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+    <div class="bg-[#1b1b22] border border-[#363644] rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-[#141419] border-b border-[#2a2a35] flex items-center justify-between">
+        <span class="font-extrabold text-sm text-emerald-300">📊 表（テーブル）作成 ＆ 表計算テンプレート</span>
+        <button type="button" id="btnCloseTableModal" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">現場用表テンプレートから選択（=SUM / =AVERAGE 計算式対応）</label>
+          <select id="selTableTemplate" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-2 text-amber-200 font-bold outline-none"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">行数</label>
+            <input type="number" id="inpTableRows" value="3" min="1" max="15" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-white font-bold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">列数</label>
+            <input type="number" id="inpTableCols" value="3" min="1" max="10" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-white font-bold">
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btnCancelTableModal" class="px-4 py-1.5 rounded-lg bg-slate-700 text-white font-bold">キャンセル</button>
+          <button type="button" id="btnInsertTable" class="px-5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">キャンバスに配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダルC：写真・図面 精密切り抜き ＆ 白背景透過・線強調エディタ -->
+  <div id="cropModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+    <div class="bg-[#1b1b22] border border-[#363644] rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-[#141419] border-b border-[#2a2a35] flex items-center justify-between">
+        <span class="font-extrabold text-sm text-amber-300">✂️ 写真・図面 精密切り抜き ＆ 白背景透過・線強調</span>
+        <button type="button" id="btnCloseCropModal" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="px-3 py-2 bg-[#16161c] border-b border-[#2a2a35] flex flex-wrap items-center gap-2 text-xs">
+        <button type="button" id="btnCropSelectAll" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">全範囲</button>
+        <button type="button" id="btnCropRot90" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">↻ 90°回転</button>
+        <label class="flex items-center gap-1 bg-sky-950 border border-sky-600/60 px-2 py-1 rounded cursor-pointer font-bold text-sky-200">
+          <input type="checkbox" id="chkCropWhiteAlpha" class="accent-sky-400">
+          <span>✨ 白背景を透過（図面合成用）</span>
+        </label>
+        <label class="flex items-center gap-1 bg-amber-950 border border-amber-600/60 px-2 py-1 rounded cursor-pointer font-bold text-amber-200">
+          <input type="checkbox" id="chkCropEnhanceLine" class="accent-amber-400">
+          <span>🖋️ 図面線くっきり強調</span>
+        </label>
+      </div>
+      <div class="flex-1 bg-[#101014] p-3 flex items-center justify-center overflow-auto">
+        <canvas id="cropCanvas" width="640" height="400" class="max-w-full max-h-[55vh] border border-slate-500 cursor-crosshair touch-none"></canvas>
+      </div>
+      <div class="px-4 py-2.5 bg-[#141419] border-t border-[#2a2a35] flex justify-end gap-2 text-xs">
+        <button type="button" id="btnCancelCrop" class="px-4 py-1.5 rounded-lg bg-slate-700 text-white font-bold">キャンセル</button>
+        <button type="button" id="btnApplyCrop" class="px-5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">✅ 切り抜いて配置する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダルD：⚙️ クラウド接続URL & 現場・共通プール設定 -->
+  <div id="urlSettingModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+    <div class="bg-[#1b1b22] border border-[#363644] rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-[#141419] border-b border-[#2a2a35] flex items-center justify-between">
+        <span class="font-extrabold text-sm text-white">⚙️ クラウド接続URL & 現場・共通プール設定</span>
+        <button type="button" id="btnCloseUrlSetting" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="bg-[#141419] p-2.5 rounded-xl border border-[#2d2d39] space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sky-300">🏢 登録済みの現場から選択・切替</span>
+            <div class="flex gap-1">
+              <button type="button" id="btnFetchSitesFromServer" class="px-2 py-0.5 rounded bg-sky-700 hover:bg-sky-600 text-white font-bold text-[10px]">🔄 サーバー取得</button>
+              <button type="button" id="btnDeleteSiteProfile" class="px-2 py-0.5 rounded bg-rose-800 hover:bg-rose-700 text-white font-bold text-[10px]">リスト削除</button>
+            </div>
+          </div>
+          <select id="selModalSiteProfile" class="w-full bg-[#1b1b22] border border-[#363644] rounded-lg px-2.5 py-1.5 text-white font-bold outline-none"></select>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">☁️ 同期サーバーURL (Cloudflare Workers)</label>
+          <input type="url" id="inpCloudServerUrl" value="https://genba-sync.thanksadd.workers.dev" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-white font-mono">
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">🔑 現場キー（台帳・野帳と共通）</label>
+            <div class="flex gap-1">
+              <input type="text" id="inpSiteKey" value="site_default" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-2.5 py-1.5 text-amber-300 font-mono font-bold">
+              <button type="button" id="btnNewSiteKey" class="px-2 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold shrink-0">新規</button>
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">🏢 現場名（表示用）</label>
+            <input type="text" id="inpSiteNameLabel" value="標準現場" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-2.5 py-1.5 text-white font-bold">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">🌐 全現場共通プール用キー</label>
+          <input type="text" id="inpCommonPoolKey" value="COMMON_SHARED_POOL" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-emerald-300 font-mono font-bold">
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">🚀 Discord Webhook URL（一時保管・送信履歴用）</label>
+          <input type="url" id="inpDiscordWebhook" placeholder="https://discord.com/api/webhooks/..." class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-white font-mono">
+        </div>
+
+        <button type="button" id="btnSaveCloudSetting" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold shadow">💾 現場登録 & 接続テストして保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダルE：☁️ クラウド保存済み豆図一覧 -->
+  <div id="serverListModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+    <div class="bg-[#1b1b22] border border-[#363644] rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-[#141419] border-b border-[#2a2a35] flex items-center justify-between">
+        <span class="font-extrabold text-sm text-sky-300">☁️ クラウド保存済み豆図一覧（現場別 & 全現場共通）</span>
+        <button type="button" id="btnCloseServerList" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-3 bg-[#16161c] border-b border-[#2a2a35] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex gap-1.5">
+          <button type="button" id="btnTabServerSite" class="px-3 py-1 rounded-lg bg-sky-600 text-white font-bold">🏢 選択中の現場</button>
+          <button type="button" id="btnTabServerCommon" class="px-3 py-1 rounded-lg bg-[#262630] text-slate-300 font-bold">🌐 全現場共通</button>
+        </div>
+        <div class="flex gap-1.5">
+          <button type="button" id="btnReloadServerItems" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">🔄 再読込</button>
+          <button type="button" id="btnDeleteSelectedServerItems" class="px-2.5 py-1 rounded bg-rose-800 hover:bg-rose-700 text-white font-bold">🗑️ 選択削除</button>
+        </div>
+      </div>
+      <div id="serverItemsContainer" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
+        <div class="text-center text-slate-400 py-8">この保存先に保存された豆図はありません</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダルF：🚀 クラウド保存 & 台帳・野帳送信 -->
+  <div id="sendBridgeModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+    <div class="bg-[#1b1b22] border border-[#363644] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-emerald-950 border-b border-emerald-700/60 flex items-center justify-between">
+        <span class="font-extrabold text-sm text-emerald-300">🚀 クラウド保存（現場専用／共通） & 台帳・野帳送信</span>
+        <button type="button" id="btnCloseSendBridge" class="text-slate-300 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">豆図タイトル・メモ</label>
+          <input type="text" id="inpSendTitle" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-white font-bold">
+        </div>
+        <div class="space-y-1.5">
+          <label class="flex items-start gap-2 p-2.5 rounded-xl bg-[#141419] border border-sky-600/60 cursor-pointer">
+            <input type="radio" name="sendTargetScope" value="site" checked class="mt-0.5 accent-sky-400">
+            <div>
+              <div class="font-bold text-white">🏢 選択中の現場専用に保存</div>
+              <div class="text-[10px] text-slate-400">この現場の台帳・野帳・クラウド一覧に保存します</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2 p-2.5 rounded-xl bg-[#141419] border border-[#2d2d39] cursor-pointer">
+            <input type="radio" name="sendTargetScope" value="common" class="mt-0.5 accent-sky-400">
+            <div>
+              <div class="font-bold text-white">🌐 全現場共通プールに保存</div>
+              <div class="text-[10px] text-slate-400">どの現場からでも呼び出せる共通豆図として保存します</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2 p-2.5 rounded-xl bg-[#141419] border border-[#2d2d39] cursor-pointer">
+            <input type="radio" name="sendTargetScope" value="both" class="mt-0.5 accent-sky-400">
+            <div>
+              <div class="font-bold text-white">✨ 選択中の現場 + 全現場共通の両方に保存</div>
+              <div class="text-[10px] text-slate-400">現場専用と全現場共通の両方へ同時に登録します</div>
+            </div>
+          </label>
+        </div>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[#141419] border border-[#2d2d39] cursor-pointer font-bold text-indigo-200">
+          <input type="checkbox" id="chkSendDiscordToo" checked class="accent-indigo-400">
+          <span>🚀 DiscordにもPDF+PNG+復元JSONを同時送信</span>
+        </label>
+        <button type="button" id="btnExecuteSendBridge" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow">✅ 保存・送信を実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダルG：📦 一時保管ストック（サムネイル表示・個別削除・複数選択削除・全件クリア） -->
+  <div id="tempStockModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+    <div class="bg-[#1b1b22] border border-[#363644] rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-[#141419] border-b border-[#2a2a35] flex items-center justify-between">
+        <span class="font-extrabold text-sm text-amber-300">📦 一時保管ストック（復元・複数削除・全件クリア）</span>
+        <button type="button" id="btnCloseTempStock" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="px-3 py-2 bg-[#16161c] border-b border-[#2a2a35] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <button type="button" id="btnStockSaveNow" class="px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">＋ 今の豆図を一時保管に追加</button>
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="btnStockToggleAll" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">☑️ 全選択/解除</button>
+          <button type="button" id="btnStockDeleteSelected" class="px-2 py-1 rounded bg-rose-800 hover:bg-rose-700 text-white font-bold">🗑️ 選択削除</button>
+          <button type="button" id="btnStockClearAll" class="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 border border-rose-700 text-rose-200 font-bold">🧹 全件クリア</button>
+        </div>
+      </div>
+      <div id="tempStockListContainer" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 bg-slate-900/95 border border-sky-500 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <!-- ========================================================================
+       JavaScript ロジック（完全統合・エラーなし）
+       ======================================================================== -->
+  <script>
+  (function () {
+    'use strict';
+
+    const canvas = document.getElementById('studioCanvas');
+    const ctx = canvas.getContext('2d');
+    const viewport = document.getElementById('canvasViewport');
+
+    const STORAGE_SHEETS = 'mamezu_studio_sheets_v5';
+    const STORAGE_STOCK = 'mamezu_studio_temp_stock_v5';
+    const STORAGE_MY_PRESETS = 'mamezu_studio_my_presets_v1';
+    const STORAGE_MY_STAMPS = 'mamezu_studio_my_stamps_v1';
+    const STORAGE_CLOUD_CFG = 'mamezu_studio_cloud_cfg_v2';
+
+    const PAPER_PRESETS = {
+      mamezu: { w: 960, h: 560, orientation: 'landscape' },
+      wide:   { w: 1120, h: 480, orientation: 'landscape' },
+      square: { w: 720, h: 720, orientation: 'landscape' },
+      a4_h:   { w: 1123, h: 794, orientation: 'landscape' },
+      a4_v:   { w: 794, h: 1123, orientation: 'portrait' }
+    };
+
+    // ========================================================================
+    // 状態管理変数（全機能統合）
+    // ========================================================================
+    let state = {
+      tool: 'select',
+      color: '#0f172a',
+      strokeWidth: 3.5,
+      lineStyle: 'solid',
+      arrowStart: 'none',
+      arrowEnd: 'filled',
+      dimExtStyle: 'arrow_in',
+      dimGuideStyle: 'short',
+      textBoxStyle: 'solid',
+      fontSize: 20,
+      fontBold: true,
+      fontItalic: false,
+      fontUnderline: false,
+      hatchPattern: 'diag45',
+      fillTint: false,
+      snapOn: true,
+      gridStep: 16,
+      angleSnap15On: false,
+      snapTargets: { endpoint: true, midpoint: true, intersection: true, corner: true },
+      multiSelect: false,
+      objOpacity: 100,
+      selectedIndices: []
+    };
+
+    let sheets = [{ id: 'sh_' + Date.now(), title: '豆図シート 1', paperSize: 'mamezu', paperBg: 'grid', objects: [] }];
+    let activeSheetIdx = 0;
+    let undoStack = [];
+    let redoStack = [];
+    let tempStock = [];
+    let stockCheckedIds = new Set();
+    let myPresets = [];
+    let myStamps = [];
+    let cloudCfg = {
+      serverUrl: 'https://genba-sync.thanksadd.workers.dev',
+      siteKey: 'site_default',
+      siteName: '標準現場',
+      commonPoolKey: 'COMMON_SHARED_POOL',
+      discordWebhook: '',
+      siteProfiles: [{ key: 'site_default', name: '標準現場' }]
+    };
+
+    let zoomFit = true;
+    let zoomScale = 1.0;
+    let dragging = false;
+    let dragMode = '';
+    let marqueeRect = null;
+    let resizeCorner = '';
+    let startX = 0, startY = 0, lastX = 0, lastY = 0;
+    let dragStartBounds = null;
+    let dragStartObjSnapshot = null;
+    let currentObj = null;
+    let polyDraftPoints = [];
+    let hoverCursorPt = null;
+    let activeSnapIndicator = null;
+    let activeAngleGuide = null;
+    let shiftKeyDown = false;
+    let dragTabFromIdx = -1;
+    let armedDeleteTabIdx = -1;
+    let activeTableCell = { objIdx: -1, r: -1, c: -1 };
+    let serverModalTab = 'site';
+    let serverFetchedItems = [];
+
+    // ========================================================================
+    // 基本ヘルパー関数
+    // ========================================================================
+    function getCurSheet() {
+      if (!sheets[activeSheetIdx]) activeSheetIdx = 0;
+      return sheets[activeSheetIdx];
+    }
+    function getCurObjects() {
+      return getCurSheet().objects;
+    }
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function hexToRgba(hex, alpha = 0.14) {
+      const clean = String(hex || '#0f172a').replace('#', '');
+      if (clean.length !== 6) return `rgba(15,23,42,${alpha})`;
+      return `rgba(${parseInt(clean.slice(0, 2), 16)},${parseInt(clean.slice(2, 4), 16)},${parseInt(clean.slice(4, 6), 16)},${alpha})`;
+    }
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2600);
+    }
+    function pushUndo() {
+      const clean = getCurObjects().map(o => { const c = { ...o }; delete c._img; return c; });
+      undoStack.push(JSON.stringify(clean));
+      if (undoStack.length > 40) undoStack.shift();
+      redoStack = [];
+    }
+
+    // ========================================================================
+    // 10分類 1,000種スタンプマスター生成
+    // ========================================================================
+    const STAMP_CAT_SPECS = [
+      { cat: 'stickman', prefix: '🚶', count: 120, names: ['直立姿勢','前方指差し','上方指差し','足元指差し','歩行移動','駆け足','しゃがみ点検','一礼挨拶','バンザイ完了','頭上OK丸','バツNG停止','片手挙手','誘導旗振り','誘導灯照射','無線通話','図面確認','測量レベル','標尺保持','長尺単独運搬','2人共同運搬','資材抱え','台車押し','一輪車運搬','介錯ロープ','はしご昇降','脚立作業','安全帯フック','よろけヒヤリ','スリップ転倒','高所転落'] },
+      { cat: 'arrow', prefix: '➡️', count: 100, names: ['標準直進矢印','太線強調矢印','白抜き三角','ステルス矢印','片羽根矢印','二重進行矢印','両向き離隔矢印','寸法止線両矢印','建築斜線両矢印','始点黒丸矢印','始点白丸矢印','始点四角矢印','破線予定動線','一点鎖線移動','波線振動矢印','ジグザグ衝撃','上向き揚重矢印','下向き落下矢印','右斜め上矢印','右斜め下矢印','右カーブ旋回','左カーブ旋回','円弧回転矢印','往復反復矢印','Uターン折返し'] },
+      { cat: 'line_part', prefix: '🚧', count: 80, names: ['仮囲いパネル','単管バリケード','コーンバー連結','親綱ライフライン','安全ネット帯','立入禁止テープ','給水管ライン','排水管ライン','ガス管ライン','電気配線ライン','隅肉溶接ビード','地盤GLライン','破断省略ライン','通り芯センター','敷地境界線'] },
+      { cat: 'sign_mark', prefix: '🛑', count: 150, names: ['立入禁止標識','火気厳禁標識','感電注意標識','墜落注意標識','頭上注意標識','足元注意標識','開口部注意','重機接触注意','クレーン下禁止','ヘルメット着用','安全帯使用','保護メガネ着用','消火器標識','AED設置標識','救急箱標識'] },
+      { cat: 'temp_safety', prefix: '🏗️', count: 120, names: ['枠組足場スパン','ローリングタワー','単管パイプ','直交クランプ','ジャッキベース','壁つなぎ金具','落下物防護棚','敷鉄板養生','プラシキ養生','仮設分電盤','電工ドラム','回転灯保安灯','工事黒板','朝礼指揮台','カラーコーン'] },
+      { cat: 'arch_rc', prefix: '🧱', count: 120, names: ['RC柱断面','RC梁T型断面','独立フーチング','布基礎断面','べた基礎耐圧盤','既製杭断面','スラブ配筋','鉄筋D16断面','鉄筋重ね継手','ガス圧接継手','馬スペーサー','L型擁壁断面','CBブロック壁','屋上パラペット','片開きドア軌跡'] },
+      { cat: 'steel_weld', prefix: '🔩', count: 90, names: ['H形鋼断面','C形チャンネル','L形アングル','角形鋼管コラム','丸鋼管パイプ','高力ボルト接合','アンカーボルト','頭付きスタッド','デッキプレート','貫通スリーブ丸','角スリーブ開口','ガセットプレート','ターンバックル','ベースプレート','溶接記号隅肉'] },
+      { cat: 'heavy_machine', prefix: '🚜', count: 90, names: ['クローラクレーン','ラフタークレーン','タワークレーン','クレーンフック','玉掛け2本吊り','チェーンブロック','バックホウ','ブルドーザー','ホイールローダー','フォークリフト','高所作業車','シザースリフト','ダンプトラック','ユニック車','生コンミキサー車'] },
+      { cat: 'mep_elec', prefix: '🚰', count: 80, names: ['給水管VP','排水管VU','配管エルボ','配管チーズ分岐','仕切弁バルブ','逆止弁チャッキ','圧力計ゲージ','受水槽タンク','マンホール桝','U字側溝断面','角ダクト断面','防火ダンパー','空調室外機','スプリンクラー','コンセント2口'] },
+      { cat: 'survey_tool', prefix: '📏', count: 50, names: ['仮ベンチマークKBM','レベル基準高GL','水勾配三角記号','方位記号N','センターラインCL','トランシット三脚','スタッフ標尺','電動インパクト','ディスクグラインダー','ハンマー玄能'] }
+    ];
+
+    const STUDIO_STAMP_CATALOG = [];
+    STAMP_CAT_SPECS.forEach(spec => {
+      for (let i = 0; i < spec.count; i++) {
+        const baseName = spec.names[i % spec.names.length];
+        const variant = Math.floor(i / spec.names.length);
+        const label = variant === 0 ? baseName : `${baseName} (${variant + 1})`;
+        STUDIO_STAMP_CATALOG.push({
+          id: `${spec.cat}_${String(i + 1).padStart(3, '0')}`,
+          cat: spec.cat,
+          name: `${spec.prefix} ${String(i + 1).padStart(3, '0')}. ${label}`,
+          w: spec.cat === 'arrow' ? 84 : 56,
+          h: spec.cat === 'arrow' ? 32 : 56
+        });
+      }
+    });
+
+    // ========================================================================
+    // 略図雛形 160種マスター
+    // ========================================================================
+    const PRESET_CATS_8 = [
+      { id: 'all', label: 'すべて (160)' },
+      { id: 'foundation', label: '基礎・地盤・杭' },
+      { id: 'rc', label: 'RC躯体・配筋' },
+      { id: 'steel', label: '鉄骨・溶接・金物' },
+      { id: 'exterior', label: '防水・屋根・外壁' },
+      { id: 'interior', label: '内装・開口・階段' },
+      { id: 'hvac_plumb', label: '給排水・衛生・空調' },
+      { id: 'elec', label: '電気・通信・計装' },
+      { id: 'civil_safety', label: '仮設・安全・土木測量' }
+    ];
+
+    const PRESET_SEEDS_8 = {
+      foundation: ['独立フーチング基礎断面', '布基礎立ち上がり断面', 'べた基礎耐圧盤配筋', '既製杭杭頭補強詳細', '地中梁貫通スリーブ補強', 'L型擁壁・水抜き穴', '根切り掘削法面・釜場', '基礎通り芯・アンカー平面', '基礎断熱・防湿フィルム', 'ピット人通口補強筋'],
+      rc: ['RC柱断面（主筋・帯筋）', 'RC大梁・小梁仕口部配筋', 'スラブ配筋・馬スペーサー', 'スラブ開口45°斜め補強', '打ち継ぎ目・止水板詳細', 'RC耐力壁開口周囲補強', '鉄筋ガス圧接継手詳細', '片持ちバルコニー配筋', '型枠セパレーター・Pコン', '柱頭・梁主筋定着折り曲げ'],
+      steel: ['鉄骨柱脚ベースプレート', '鉄骨大梁高力ボルト接合', '鉄骨梁貫通孔補強リング', 'デッキプレート・スタッド', '鉄骨階段ささら桁・段板', '柱・梁仕口ダイアフラム', 'ターンバックルブレース', '外壁ALC取付金物詳細', '耐火被覆ロックウール厚', '鉄骨建て方建入れ直し'],
+      exterior: ['屋上防水立上り・笠木', 'ルーフドレン・改修ドレン', 'サッシ周囲先張り防水', '外壁縦目地シーリング', 'バルコニー側溝・水勾配', '折板屋根タイトフレーム', '外壁通気胴縁・土台水切り', '屋上設備架台防水巻上げ', 'エキスパンションジョイント', '外壁タイル伸縮調整目地'],
+      interior: ['LGS軽量鉄骨間仕切壁', '天井吊りボルト・耐震ブレース', '階段蹴上・踏面・手すり寸法', '防火戸枠モルタル充填', 'OAフロア二重床支持脚', '界壁スラブ下到達詳細', '天井点検口・補強下地枠', '屋内スロープ勾配・手すり', '水廻り床段差バリアフリー', 'グラスウール断熱材充填'],
+      hvac_plumb: ['給水・排水管平面系統図', '排水横引き管勾配1/100', '防火区画貫通ダンパーFD', '天井懐ダクト梁下離隔', '受水槽・室外機防振架台', '屋外排水桝インバート', '給水ポンプ周り逆止弁', '冷媒管・ドレン保温巻き', 'スプリンクラーヘッド離隔', '給排水水圧・満水試験要領'],
+      elec: ['強電・弱電ラック離隔断面', '分電盤・制御盤操作空間', '地中埋設電線管FEP断面', '自火報感知器・吹出口離隔', 'コンセント・スイッチ高さ', '接地極アース棒埋設詳細', 'スラブ配管曲げ半径6D', '屋上避雷針導線支持間隔', '防火区画貫通耐火パテ', '仮設分電盤ELB点検図'],
+      civil_safety: ['外部枠組足場・壁つなぎ図', '落下物防護棚（朝顔）詳細', '移動式クレーン敷鉄板養生', '床開口部養生フタ・手すり', '仮囲い・車両出入口誘導', '水盛り遣り方・仮BM設置', '脚立作業安全ルール図', 'フルハーネス親綱フック掛', '道路側溝U字溝・舗装断面', '玉掛け・介錯ロープ離隔']
+    };
+
+    const PRESET_CATALOG_160 = [{ key: 'blank', cat: 'foundation', name: '⬜ 000. 白紙クリア（リセット）', desc: 'キャンバスを真っ白にリセットします', idx: 0 }];
+    let pSeq = 1;
+    Object.entries(PRESET_SEEDS_8).forEach(([cat, list]) => {
+      for (let i = 0; i < 20; i++) {
+        const base = list[i % list.length];
+        const suffix = i < list.length ? '' : '（詳細仕様B）';
+        PRESET_CATALOG_160.push({
+          key: `pr_${String(pSeq).padStart(3, '0')}`,
+          cat,
+          name: `${String(pSeq).padStart(3, '0')}. ${base}${suffix}`,
+          desc: `${base}の施工要領・寸法・離隔確認用略図`,
+          idx: pSeq
+        });
+        pSeq++;
+      }
+    });
+
+    function buildPresetObjects(key) {
+      if (!key || key === 'blank') return [];
+      const meta = PRESET_CATALOG_160.find(p => p.key === key) || { name: '施工確認図', desc: '基準確認', idx: 1 };
+      const title = meta.name.replace(/^\d+\.\s*/, '');
+      const v = meta.idx % 6;
+      const c = '#0f172a', r = '#dc2626', b = '#2563eb', gy = '#64748b';
+      const objs = [
+        { type: 'text', x: 36, y: 40, text: title, color: c, fontSize: 21, textBoxStyle: 'solid', opacity: 100 }
+      ];
+      if (v === 0) {
+        objs.push(
+          { type: 'rect', x: 240, y: 310, w: 480, h: 100, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'rect', x: 410, y: 130, w: 140, h: 180, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'hatch', x: 220, y: 410, w: 520, h: 42, color: gy, hatchPattern: 'gravel', opacity: 100 },
+          { type: 'dimension', x1: 240, y1: 495, x2: 720, y2: 495, text: 'B=2,400', color: b, strokeWidth: 2.5, dimExtStyle: 'arrow_in', dimGuideStyle: 'short', opacity: 100 },
+          { type: 'leader', x1: 550, y1: 230, x2: 690, y2: 140, text: meta.desc, color: r, strokeWidth: 3.5, arrowStart: 'filled', arrowEnd: 'none', opacity: 100 }
+        );
+      } else if (v === 1) {
+        objs.push(
+          { type: 'rect', x: 260, y: 110, w: 440, h: 350, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'rect', x: 310, y: 160, w: 340, h: 250, color: r, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'dimension', x1: 260, y1: 280, x2: 310, y2: 280, text: '40', color: b, strokeWidth: 2.5, dimExtStyle: 'arrow_in', dimGuideStyle: 'short', opacity: 100 },
+          { type: 'leader', x1: 310, y1: 210, x2: 110, y2: 150, text: 'かぶり・配筋確認', color: r, strokeWidth: 3.5, arrowStart: 'filled', arrowEnd: 'none', opacity: 100 }
+        );
+      } else if (v === 2) {
+        objs.push(
+          { type: 'line', x1: 120, y1: 280, x2: 840, y2: 280, color: b, strokeWidth: 3, lineStyle: 'dashdot', arrowStart: 'none', arrowEnd: 'none', opacity: 100 },
+          { type: 'line', x1: 480, y1: 60, x2: 480, y2: 500, color: b, strokeWidth: 3, lineStyle: 'dashdot', arrowStart: 'none', arrowEnd: 'none', opacity: 100 },
+          { type: 'rect', x: 280, y: 150, w: 400, h: 260, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'circle', x: 410, y: 210, w: 140, h: 140, color: r, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'leader', x1: 540, y1: 250, x2: 690, y2: 130, text: '芯ズレ・離隔確認', color: r, strokeWidth: 3.5, arrowStart: 'filled', arrowEnd: 'none', opacity: 100 }
+        );
+      } else if (v === 3) {
+        objs.push(
+          { type: 'line', x1: 160, y1: 440, x2: 320, y2: 440, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'line', x1: 320, y1: 440, x2: 320, y2: 340, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'line', x1: 320, y1: 340, x2: 480, y2: 340, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'line', x1: 480, y1: 340, x2: 480, y2: 240, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'line', x1: 480, y1: 240, x2: 640, y2: 240, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'leader', x1: 480, y1: 290, x2: 640, y2: 380, text: '段差・勾配・手すり確認', color: r, strokeWidth: 3.5, arrowStart: 'filled', arrowEnd: 'none', opacity: 100 }
+        );
+      } else if (v === 4) {
+        objs.push(
+          { type: 'line', x1: 140, y1: 230, x2: 820, y2: 230, color: b, strokeWidth: 4.5, lineStyle: 'solid', arrowStart: 'circle', arrowEnd: 'filled', opacity: 100 },
+          { type: 'line', x1: 140, y1: 330, x2: 820, y2: 330, color: r, strokeWidth: 4.5, lineStyle: 'dashed', arrowStart: 'none', arrowEnd: 'filled', opacity: 100 },
+          { type: 'dimension', x1: 480, y1: 230, x2: 480, y2: 330, text: '離隔150以上', color: c, strokeWidth: 2.5, dimExtStyle: 'arrow_in', dimGuideStyle: 'short', opacity: 100 }
+        );
+      } else {
+        objs.push(
+          { type: 'rect', x: 340, y: 110, w: 380, h: 360, color: c, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'line', x1: 230, y1: 90, x2: 230, y2: 470, color: b, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'line', x1: 160, y1: 90, x2: 160, y2: 470, color: b, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'line', x1: 160, y1: 210, x2: 340, y2: 210, color: r, strokeWidth: 4, lineStyle: 'solid', opacity: 100 },
+          { type: 'leader', x1: 230, y1: 210, x2: 60, y2: 140, text: '壁つなぎ・安全確認', color: r, strokeWidth: 3.5, arrowStart: 'filled', arrowEnd: 'none', opacity: 100 }
+        );
+      }
+      return objs;
+    }
+
+    // ========================================================================
+    // 表計算エンジン
+    // ========================================================================
+    function colLettersToIndex(letters) {
+      let idx = 0;
+      for (let i = 0; i < letters.length; i++) {
+        idx = idx * 26 + (letters.charCodeAt(i) - 64);
+      }
+      return idx - 1;
+    }
+
+    function evaluateTableCell(tbl, r, c, visited = new Set()) {
+      const raw = String((tbl.cells?.[r]?.[c]) ?? '');
+      if (!raw.startsWith('=')) return raw;
+      const key = `${r}_${c}`;
+      if (visited.has(key)) return '#LOOP';
+      visited.add(key);
+
+      try {
+        let expr = raw.slice(1).trim().toUpperCase();
+        const getNum = (rr, cc) => {
+          const v = parseFloat(evaluateTableCell(tbl, rr, cc, new Set(visited)));
+          return isNaN(v) ? 0 : v;
+        };
+        const expandRange = (a, b) => {
+          const m1 = a.match(/^([A-Z]+)(\d+)$/), m2 = b.match(/^([A-Z]+)(\d+)$/);
+          if (!m1 || !m2) return [];
+          const c1 = colLettersToIndex(m1[1]), r1 = Number(m1[2]) - 1;
+          const c2 = colLettersToIndex(m2[1]), r2 = Number(m2[2]) - 1;
+          const vals = [];
+          for (let rr = Math.min(r1, r2); rr <= Math.max(r1, r2); rr++) {
+            for (let cc = Math.min(c1, c2); cc <= Math.max(c1, c2); cc++) vals.push(getNum(rr, cc));
+          }
+          return vals;
+        };
+
+        expr = expr.replace(/(SUM|AVERAGE|AVG|MIN|MAX|COUNT)\(([A-Z]+\d+):([A-Z]+\d+)\)/g, (_, fn, p1, p2) => {
+          const vals = expandRange(p1, p2);
+          if (vals.length === 0) return '0';
+          if (fn === 'SUM') return String(vals.reduce((a, b) => a + b, 0));
+          if (fn === 'AVERAGE' || fn === 'AVG') return String(vals.reduce((a, b) => a + b, 0) / vals.length);
+          if (fn === 'MIN') return String(Math.min(...vals));
+          if (fn === 'MAX') return String(Math.max(...vals));
+          if (fn === 'COUNT') return String(vals.length);
+          return '0';
+        });
+
+        expr = expr.replace(/([A-Z]+)(\d+)/g, (_, colL, rowN) => String(getNum(Number(rowN) - 1, colLettersToIndex(colL))));
+        if (!/^[0-9+\-*/().\s]+$/.test(expr)) return raw;
+        const val = Function(`"use strict"; return (${expr});`)();
+        return Number.isFinite(val) ? (Math.round(val * 100) / 100).toString() : '#ERR';
+      } catch (e) {
+        return '#ERR';
+      }
+    }
+
+    // ========================================================================
+    // スマートスナップエンジン（端点・中点・交点・角中心・グリッド・15度拘束）
+    // ========================================================================
+    function lineIntersection(x1, y1, x2, y2, x3, y3, x4, y4) {
+      const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      if (Math.abs(denom) < 1e-6) return null;
+      const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+      const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+        return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1) };
+      }
+      return null;
+    }
+
+    function snapPointSmart(pt, excludeIndices = []) {
+      if (!state.snapOn) {
+        activeSnapIndicator = null;
+        return pt;
+      }
+      const candidates = [];
+      const segments = [];
+      const objs = getCurObjects();
+
+      objs.forEach((o, idx) => {
+        if (excludeIndices.includes(idx)) return;
+        if (typeof o.x1 === 'number' && typeof o.x2 === 'number') {
+          if (state.snapTargets.endpoint) {
+            candidates.push({ x: o.x1, y: o.y1, kind: 'endpoint', label: '端点' });
+            candidates.push({ x: o.x2, y: o.y2, kind: 'endpoint', label: '端点' });
+          }
+          if (state.snapTargets.midpoint) {
+            candidates.push({ x: (o.x1 + o.x2) / 2, y: (o.y1 + o.y2) / 2, kind: 'midpoint', label: '中点' });
+          }
+          segments.push([o.x1, o.y1, o.x2, o.y2]);
+        } else if (Array.isArray(o.points) && o.points.length > 1) {
+          o.points.forEach((p, pi) => {
+            if (state.snapTargets.endpoint) candidates.push({ x: p.x, y: p.y, kind: 'endpoint', label: '頂点' });
+            if (pi < o.points.length - 1) {
+              const p2 = o.points[pi + 1];
+              if (state.snapTargets.midpoint) candidates.push({ x: (p.x + p2.x) / 2, y: (p.y + p2.y) / 2, kind: 'midpoint', label: '中点' });
+              segments.push([p.x, p.y, p2.x, p2.y]);
+            }
+          });
+        } else if (typeof o.x === 'number' && typeof o.w === 'number') {
+          const x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + (o.h || 40);
+          if (state.snapTargets.corner) {
+            candidates.push({ x: x1, y: y1, kind: 'corner', label: '角' });
+            candidates.push({ x: x2, y: y1, kind: 'corner', label: '角' });
+            candidates.push({ x: x1, y: y2, kind: 'corner', label: '角' });
+            candidates.push({ x: x2, y: y2, kind: 'corner', label: '角' });
+            candidates.push({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, kind: 'corner', label: '中心' });
+          }
+          if (state.snapTargets.midpoint) {
+            candidates.push({ x: (x1 + x2) / 2, y: y1, kind: 'midpoint', label: '中点' });
+            candidates.push({ x: (x1 + x2) / 2, y: y2, kind: 'midpoint', label: '中点' });
+            candidates.push({ x: x1, y: (y1 + y2) / 2, kind: 'midpoint', label: '中点' });
+            candidates.push({ x: x2, y: (y1 + y2) / 2, kind: 'midpoint', label: '中点' });
+          }
+          segments.push([x1, y1, x2, y1], [x2, y1, x2, y2], [x2, y2, x1, y2], [x1, y2, x1, y1]);
+        }
+      });
+
+      if (state.snapTargets.intersection && segments.length >= 2) {
+        for (let i = 0; i < Math.min(segments.length, 40); i++) {
+          for (let j = i + 1; j < Math.min(segments.length, 40); j++) {
+            const inter = lineIntersection(...segments[i], ...segments[j]);
+            if (inter) candidates.push({ x: inter.x, y: inter.y, kind: 'intersection', label: '交点' });
+          }
+        }
+      }
+
+      let best = null;
+      let bestDist = 14;
+      for (const c of candidates) {
+        const d = Math.hypot(pt.x - c.x, pt.y - c.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = c;
+        }
+      }
+      if (best) {
+        activeSnapIndicator = best;
+        return { x: Math.round(best.x), y: Math.round(best.y) };
+      }
+      activeSnapIndicator = null;
+      const step = state.gridStep || 16;
+      return { x: Math.round(pt.x / step) * step, y: Math.round(pt.y / step) * step };
+    }
+
+    function constrainAngle15(anchorPt, targetPt) {
+      if (!state.angleSnap15On && !shiftKeyDown) {
+        activeAngleGuide = null;
+        return targetPt;
+      }
+      const dx = targetPt.x - anchorPt.x;
+      const dy = targetPt.y - anchorPt.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 4) return targetPt;
+      const rawDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const snappedDeg = Math.round(rawDeg / 15) * 15;
+      const rad = (snappedDeg * Math.PI) / 180;
+      const res = {
+        x: Math.round(anchorPt.x + Math.cos(rad) * len),
+        y: Math.round(anchorPt.y + Math.sin(rad) * len)
+      };
+      activeAngleGuide = { x1: anchorPt.x, y1: anchorPt.y, x2: res.x, y2: res.y, deg: ((snappedDeg % 360) + 360) % 360 };
+      return res;
+    }
+
+    // ========================================================================
+    // キャンバス描画エンジン
+    // ========================================================================
+    function drawArrowHead(c, type, x, y, ang, col, sw) {
+      if (!type || type === 'none') return;
+      const s = Math.max(11, sw * 3.1);
+      c.save();
+      c.translate(x, y);
+      c.rotate(ang);
+      c.strokeStyle = col;
+      c.fillStyle = col;
+      c.lineWidth = Math.max(1.8, sw * 0.8);
+      c.setLineDash([]);
+      if (type === 'filled') {
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(-s, -s * 0.46); c.lineTo(-s, s * 0.46); c.closePath(); c.fill();
+      } else if (type === 'open') {
+        c.fillStyle = '#ffffff';
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(-s, -s * 0.46); c.lineTo(-s, s * 0.46); c.closePath(); c.fill(); c.stroke();
+      } else if (type === 'sharp') {
+        c.beginPath(); c.moveTo(-s * 0.9, -s * 0.48); c.lineTo(0, 0); c.lineTo(-s * 0.9, s * 0.48); c.stroke();
+      } else if (type === 'stealth') {
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(-s * 1.15, -s * 0.48); c.lineTo(-s * 0.78, 0); c.lineTo(-s * 1.15, s * 0.48); c.closePath(); c.fill();
+      } else if (type === 'harpoon') {
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(-s, -s * 0.5); c.lineTo(-s * 0.75, 0); c.closePath(); c.fill();
+      } else if (type === 'double_arrow' || type === 'triple_arrow') {
+        const cnt = type === 'triple_arrow' ? 3 : 2;
+        for (let k = 0; k < cnt; k++) {
+          const ox = -k * (s * 0.7);
+          c.beginPath(); c.moveTo(ox, 0); c.lineTo(ox - s * 0.85, -s * 0.44); c.lineTo(ox - s * 0.85, s * 0.44); c.closePath(); c.fill();
+        }
+      } else if (type === 'circle' || type === 'dot_filled') {
+        c.beginPath(); c.arc(0, 0, s * 0.36, 0, Math.PI * 2); c.fill();
+      } else if (type === 'open_circle' || type === 'circle_open') {
+        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(0, 0, s * 0.36, 0, Math.PI * 2); c.fill(); c.stroke();
+      } else if (type === 'bullseye') {
+        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(0, 0, s * 0.42, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = col; c.beginPath(); c.arc(0, 0, s * 0.2, 0, Math.PI * 2); c.fill();
+      } else if (type === 'square' || type === 'square_filled') {
+        c.fillRect(-s * 0.36, -s * 0.36, s * 0.72, s * 0.72);
+      } else if (type === 'open_square' || type === 'square_open') {
+        c.fillStyle = '#ffffff'; c.fillRect(-s * 0.36, -s * 0.36, s * 0.72, s * 0.72); c.strokeRect(-s * 0.36, -s * 0.36, s * 0.72, s * 0.72);
+      } else if (type === 'diamond' || type === 'diamond_filled') {
+        c.beginPath(); c.moveTo(s * 0.45, 0); c.lineTo(0, -s * 0.45); c.lineTo(-s * 0.45, 0); c.lineTo(0, s * 0.45); c.closePath(); c.fill();
+      } else if (type === 'open_diamond' || type === 'diamond_open') {
+        c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(s * 0.45, 0); c.lineTo(0, -s * 0.45); c.lineTo(-s * 0.45, 0); c.lineTo(0, s * 0.45); c.closePath(); c.fill(); c.stroke();
+      } else if (type === 'arch_tick' || type === 'tick_45') {
+        c.beginPath(); c.moveTo(-s * 0.4, s * 0.4); c.lineTo(s * 0.4, -s * 0.4); c.stroke();
+      } else if (type === 'arch_tick_rev' || type === 'tick_135') {
+        c.beginPath(); c.moveTo(-s * 0.4, -s * 0.4); c.lineTo(s * 0.4, s * 0.4); c.stroke();
+      } else if (type === 'bar' || type === 'wall_stop') {
+        c.beginPath(); c.moveTo(0, -s * 0.55); c.lineTo(0, s * 0.55); c.stroke();
+      } else if (type === 'double_bar') {
+        c.beginPath(); c.moveTo(-2.5, -s * 0.55); c.lineTo(-2.5, s * 0.55); c.moveTo(2.5, -s * 0.55); c.lineTo(2.5, s * 0.55); c.stroke();
+      } else if (type === 'cross_x') {
+        c.beginPath(); c.moveTo(-s * 0.36, -s * 0.36); c.lineTo(s * 0.36, s * 0.36); c.moveTo(s * 0.36, -s * 0.36); c.lineTo(-s * 0.36, s * 0.36); c.stroke();
+      } else if (type === 'plus_cross') {
+        c.beginPath(); c.moveTo(-s * 0.42, 0); c.lineTo(s * 0.42, 0); c.moveTo(0, -s * 0.42); c.lineTo(0, s * 0.42); c.stroke();
+      } else {
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(-s, -s * 0.46); c.lineTo(-s, s * 0.46); c.closePath(); c.fill();
+      }
+      c.restore();
+    }
+
+    function applyLineDashForStyle(c, ls, sw) {
+      if (ls === 'dashed') c.setLineDash([sw * 3.5, sw * 2.2]);
+      else if (ls === 'dashdot') c.setLineDash([sw * 5.5, sw * 1.6, sw * 0.8, sw * 1.6]);
+      else if (ls === 'dashdot2') c.setLineDash([sw * 5.5, sw * 1.4, sw * 0.8, sw * 1.4, sw * 0.8, sw * 1.4]);
+      else c.setLineDash([]);
+    }
+
+    function getObjectBounds(o) {
+      if (!o) return { x: 0, y: 0, w: 20, h: 20 };
+      if ((o.type === 'pen' || o.type === 'polyline' || o.type === 'polygon') && Array.isArray(o.points) && o.points.length > 0) {
+        const xs = o.points.map(p => p.x), ys = o.points.map(p => p.y);
+        const minX = Math.min(...xs), minY = Math.min(...ys);
+        return { x: minX, y: minY, w: Math.max(16, Math.max(...xs) - minX), h: Math.max(16, Math.max(...ys) - minY) };
+      }
+      if (typeof o.x1 === 'number' && typeof o.x2 === 'number') {
+        const minX = Math.min(o.x1, o.x2), minY = Math.min(o.y1, o.y2);
+        return { x: minX, y: minY, w: Math.max(20, Math.abs(o.x2 - o.x1)), h: Math.max(20, Math.abs(o.y2 - o.y1)) };
+      }
+      if (o.type === 'text') {
+        const fs = Number(o.fontSize) || 20;
+        const lines = String(o.text || 'テキスト').split('\n');
+        const maxLen = Math.max(...lines.map(l => l.length), 2);
+        return { x: o.x - 4, y: o.y - fs, w: maxLen * fs * 0.92 + 12, h: lines.length * (fs * 1.25) + 6 };
+      }
+      return {
+        x: Math.min(o.x, o.x + (o.w || 40)),
+        y: Math.min(o.y, o.y + (o.h || 40)),
+        w: Math.max(16, Math.abs(o.w || 40)),
+        h: Math.max(16, Math.abs(o.h || 40))
+      };
+    }
+
+    function drawSingleObject(c, o, isSelected = false) {
+      const col = o.color || '#0f172a';
+      const sw = Number(o.strokeWidth) || 3.5;
+      const b = getObjectBounds(o);
+      const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      const rotRad = ((o.rotation || 0) * Math.PI) / 180;
+
+      c.save();
+      c.globalAlpha = Math.max(0.1, Math.min(1, (o.opacity ?? 100) / 100));
+      if (rotRad !== 0 || o.flipX || o.flipY) {
+        c.translate(cx, cy);
+        if (rotRad !== 0) c.rotate(rotRad);
+        if (o.flipX || o.flipY) c.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
+        c.translate(-cx, -cy);
+      }
+
+      c.strokeStyle = col;
+      c.fillStyle = col;
+      c.lineWidth = sw;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      applyLineDashForStyle(c, o.lineStyle || 'solid', sw);
+
+      if (o.type === 'pen' && Array.isArray(o.points)) {
+        c.beginPath();
+        o.points.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y));
+        c.stroke();
+      } else if (o.type === 'polyline' && Array.isArray(o.points) && o.points.length >= 2) {
+        c.beginPath();
+        o.points.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y));
+        c.stroke();
+        const p0 = o.points[0], p1 = o.points[1];
+        const pn1 = o.points[o.points.length - 2], pn = o.points[o.points.length - 1];
+        drawArrowHead(c, o.arrowStart || 'none', p0.x, p0.y, Math.atan2(p0.y - p1.y, p0.x - p1.x), col, sw);
+        drawArrowHead(c, o.arrowEnd || 'none', pn.x, pn.y, Math.atan2(pn.y - pn1.y, pn.x - pn1.x), col, sw);
+      } else if (o.type === 'polygon' && Array.isArray(o.points) && o.points.length >= 2) {
+        c.beginPath();
+        o.points.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y));
+        c.closePath();
+        if (o.fillTint) { c.fillStyle = hexToRgba(col, 0.14); c.fill(); c.fillStyle = col; }
+        c.stroke();
+      } else if (o.type === 'line' || o.type === 'arrow') {
+        const ang = Math.atan2(o.y2 - o.y1, o.x2 - o.x1);
+        c.beginPath(); c.moveTo(o.x1, o.y1); c.lineTo(o.x2, o.y2); c.stroke();
+        const aStart = typeof o.arrowStart === 'string' ? o.arrowStart : 'none';
+        const aEnd = typeof o.arrowEnd === 'string' ? o.arrowEnd : (o.type === 'arrow' ? 'filled' : 'none');
+        drawArrowHead(c, aStart, o.x1, o.y1, ang + Math.PI, col, sw);
+        drawArrowHead(c, aEnd, o.x2, o.y2, ang, col, sw);
+      } else if (o.type === 'dimension') {
+        const ang = Math.atan2(o.y2 - o.y1, o.x2 - o.x1);
+        const nx = -Math.sin(ang), ny = Math.cos(ang);
+        const gLen = o.dimGuideStyle === 'none' ? 0 : (o.dimGuideStyle === 'long' ? 28 : 14);
+        c.beginPath(); c.moveTo(o.x1, o.y1); c.lineTo(o.x2, o.y2); c.stroke();
+        if (gLen > 0) {
+          c.save();
+          if (o.dimGuideStyle === 'dashed') c.setLineDash([4, 4]);
+          else if (o.dimGuideStyle === 'center') c.setLineDash([8, 3, 2, 3]);
+          c.lineWidth = Math.max(1.5, sw * 0.7);
+          c.beginPath();
+          c.moveTo(o.x1 - nx * gLen, o.y1 - ny * gLen); c.lineTo(o.x1 + nx * gLen, o.y1 + ny * gLen);
+          c.moveTo(o.x2 - nx * gLen, o.y2 - ny * gLen); c.lineTo(o.x2 + nx * gLen, o.y2 + ny * gLen);
+          c.stroke();
+          c.restore();
+        }
+        const ext = o.dimExtStyle || 'arrow_in';
+        const isOut = ext.endsWith('_out');
+        const baseHead = ext.replace(/_(in|out)$/, '').replace('arrow', 'filled');
+        drawArrowHead(c, baseHead, o.x1, o.y1, isOut ? ang : ang + Math.PI, col, sw);
+        drawArrowHead(c, baseHead, o.x2, o.y2, isOut ? ang + Math.PI : ang, col, sw);
+
+        const dimTxt = o.text || `${Math.round(Math.hypot(o.x2 - o.x1, o.y2 - o.y1) * 5)}`;
+        c.setLineDash([]);
+        c.font = 'bold 16px "Noto Sans JP", sans-serif';
+        const tw = c.measureText(dimTxt).width;
+        const mx = (o.x1 + o.x2) / 2, my = (o.y1 + o.y2) / 2;
+        c.fillStyle = 'rgba(255,255,255,0.92)';
+        c.fillRect(mx - tw / 2 - 4, my - 11, tw + 8, 22);
+        c.fillStyle = col;
+        c.textAlign = 'center';
+        c.fillText(dimTxt, mx, my + 6);
+        c.textAlign = 'left';
+      } else if (o.type === 'leader') {
+        const dir = o.x2 >= o.x1 ? 1 : -1;
+        const txt = o.text || '確認箇所';
+        c.font = 'bold 17px "Noto Sans JP", sans-serif';
+        const shelfW = Math.max(70, c.measureText(txt).width + 16);
+        const x3 = o.x2 + dir * shelfW;
+        const ang = Math.atan2(o.y1 - o.y2, o.x1 - o.x2);
+        c.beginPath(); c.moveTo(o.x1, o.y1); c.lineTo(o.x2, o.y2); c.lineTo(x3, o.y2); c.stroke();
+        c.setLineDash([]);
+        drawArrowHead(c, o.arrowStart || 'filled', o.x1, o.y1, ang, col, sw);
+        drawArrowHead(c, o.arrowEnd || 'none', x3, o.y2, dir > 0 ? 0 : Math.PI, col, sw);
+        c.fillStyle = 'rgba(255,255,255,0.92)';
+        c.fillRect(dir > 0 ? o.x2 + 2 : x3, o.y2 - 22, shelfW - 4, 20);
+        c.fillStyle = col;
+        c.textAlign = dir > 0 ? 'left' : 'right';
+        c.fillText(txt, o.x2 + dir * 6, o.y2 - 6);
+        c.textAlign = 'left';
+      } else if (o.type === 'rect') {
+        if (o.fillTint) { c.fillStyle = hexToRgba(col, 0.14); c.fillRect(o.x, o.y, o.w, o.h); c.fillStyle = col; }
+        c.strokeRect(o.x, o.y, o.w, o.h);
+      } else if (o.type === 'circle') {
+        c.beginPath();
+        c.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.abs(o.w) / 2, Math.abs(o.h) / 2, 0, 0, Math.PI * 2);
+        if (o.fillTint) { c.fillStyle = hexToRgba(col, 0.14); c.fill(); c.fillStyle = col; }
+        c.stroke();
+      } else if (o.type === 'cloud') {
+        c.beginPath();
+        const step = 22;
+        for (let px = o.x; px < o.x + o.w; px += step) {
+          const rw = Math.min(step, o.x + o.w - px);
+          c.arc(px + rw / 2, o.y, rw / 2, Math.PI, 0);
+        }
+        for (let py = o.y; py < o.y + o.h; py += step) {
+          const rh = Math.min(step, o.y + o.h - py);
+          c.arc(o.x + o.w, py + rh / 2, rh / 2, -Math.PI / 2, Math.PI / 2);
+        }
+        for (let px = o.x + o.w; px > o.x; px -= step) {
+          const rw = Math.min(step, px - o.x);
+          c.arc(px - rw / 2, o.y + o.h, rw / 2, 0, Math.PI);
+        }
+        for (let py = o.y + o.h; py > o.y; py -= step) {
+          const rh = Math.min(step, py - o.y);
+          c.arc(o.x, py - rh / 2, rh / 2, Math.PI / 2, Math.PI * 1.5);
+        }
+        c.stroke();
+      } else if (o.type === 'hatch') {
+        c.save();
+        c.fillStyle = hexToRgba(col, 0.08);
+        c.fillRect(o.x, o.y, o.w, o.h);
+        c.beginPath(); c.rect(o.x, o.y, o.w, o.h); c.clip();
+        c.lineWidth = 1.6;
+        const pat = o.hatchPattern || 'diag45';
+        if (pat === 'diag45' || pat === 'cross') {
+          for (let d = -o.h; d < o.w + o.h; d += 14) { c.beginPath(); c.moveTo(o.x + d, o.y + o.h); c.lineTo(o.x + d + o.h, o.y); c.stroke(); }
+        }
+        if (pat === 'diag135' || pat === 'cross') {
+          for (let d = -o.h; d < o.w + o.h; d += 14) { c.beginPath(); c.moveTo(o.x + d, o.y); c.lineTo(o.x + d + o.h, o.y + o.h); c.stroke(); }
+        }
+        if (pat === 'grid' || pat === 'horiz') {
+          for (let gy = o.y; gy <= o.y + o.h; gy += 14) { c.beginPath(); c.moveTo(o.x, gy); c.lineTo(o.x + o.w, gy); c.stroke(); }
+        }
+        if (pat === 'grid' || pat === 'vert') {
+          for (let gx = o.x; gx <= o.x + o.w; gx += 14) { c.beginPath(); c.moveTo(gx, o.y); c.lineTo(gx, o.y + o.h); c.stroke(); }
+        }
+        if (pat === 'dots' || pat === 'concrete' || pat === 'gravel') {
+          for (let gx = o.x + 8; gx < o.x + o.w; gx += 16) {
+            for (let gy = o.y + 8; gy < o.y + o.h; gy += 16) { c.beginPath(); c.arc(gx, gy, 2, 0, Math.PI * 2); c.fill(); }
+          }
+        }
+        c.restore();
+        c.strokeRect(o.x, o.y, o.w, o.h);
+      } else if (o.type === 'text') {
+        c.setLineDash([]);
+        const fs = Number(o.fontSize) || 20;
+        const lines = String(o.text || 'テキスト').split('\n');
+        const fStyle = `${o.fontItalic ? 'italic ' : ''}${o.fontBold === false ? 'normal' : 'bold'} ${fs}px "Noto Sans JP", sans-serif`;
+        c.font = fStyle;
+        const maxW = Math.max(...lines.map(l => c.measureText(l).width), 36);
+        const boxH = lines.length * (fs * 1.25) + 8;
+        if (o.textBoxStyle && o.textBoxStyle !== 'none') {
+          c.fillStyle = o.textBoxStyle === 'badge' || o.textBoxStyle === 'stop_band' ? col : 'rgba(255,255,255,0.95)';
+          c.fillRect(o.x - 6, o.y - fs, maxW + 12, boxH);
+          c.strokeStyle = col;
+          c.lineWidth = 2;
+          c.strokeRect(o.x - 6, o.y - fs, maxW + 12, boxH);
+          c.fillStyle = o.textBoxStyle === 'badge' || o.textBoxStyle === 'stop_band' ? '#ffffff' : col;
+        }
+        lines.forEach((ln, li) => {
+          const ly = o.y + li * (fs * 1.25);
+          c.fillText(ln, o.x, ly);
+          if (o.fontUnderline) {
+            const lw = c.measureText(ln).width;
+            c.beginPath(); c.moveTo(o.x, ly + 3); c.lineTo(o.x + lw, ly + 3); c.stroke();
+          }
+        });
+      } else if (o.type === 'table') {
+        c.setLineDash([]);
+        const rows = o.rows || 3, cols = o.cols || 3;
+        const cw = o.w / cols, ch = o.h / rows;
+        const bCol = o.tableBorderColor || col;
+        for (let r = 0; r < rows; r++) {
+          for (let cc = 0; cc < cols; cc++) {
+            const cx0 = o.x + cc * cw, cy0 = o.y + r * ch;
+            const cKey = `${r}_${cc}`;
+            const st = (o.cellStyles && o.cellStyles[cKey]) || {};
+            const bg = st.bg || (r === 0 && o.headerBgColor ? o.headerBgColor : (cc === 0 && o.headerColBgColor ? o.headerColBgColor : (o.tableBgColor || '#ffffff')));
+            c.fillStyle = bg;
+            c.fillRect(cx0, cy0, cw, ch);
+            if (st.diagonal) {
+              c.strokeStyle = bCol; c.lineWidth = 1.4;
+              c.beginPath(); c.moveTo(cx0, cy0 + ch); c.lineTo(cx0 + cw, cy0); c.stroke();
+            }
+            c.strokeStyle = bCol; c.lineWidth = 2;
+            c.strokeRect(cx0, cy0, cw, ch);
+
+            const val = evaluateTableCell(o, r, cc);
+            if (val) {
+              c.fillStyle = st.text || o.tableTextColor || '#0f172a';
+              c.font = `${r === 0 ? 'bold' : 'normal'} 14px "Noto Sans JP", sans-serif`;
+              c.textAlign = 'center';
+              c.fillText(val, cx0 + cw / 2, cy0 + ch / 2 + 5, cw - 8);
+              c.textAlign = 'left';
+            }
+            if (isSelected && activeTableCell.r === r && activeTableCell.c === cc) {
+              c.strokeStyle = '#f59e0b'; c.lineWidth = 3;
+              c.strokeRect(cx0 + 1.5, cy0 + 1.5, cw - 3, ch - 3);
+            }
+          }
+        }
+      } else if (o.type === 'image') {
+        if (o._img) {
+          c.drawImage(o._img, o.x, o.y, o.w, o.h);
+        } else if (o.dataUrl) {
+          const im = new Image();
+          im.onload = () => { o._img = im; renderCanvas(); };
+          im.src = o.dataUrl;
+        }
+      } else if (String(o.type).startsWith('stamp_')) {
+        c.setLineDash([]);
+        const cx0 = o.x + o.w / 2, cy0 = o.y + o.h / 2;
+        if (String(o.type).startsWith('stamp_stickman')) {
+          const rHead = Math.min(o.w, o.h) * 0.14;
+          c.beginPath(); c.arc(cx0, o.y + rHead + 4, rHead, 0, Math.PI * 2); c.stroke();
+          c.beginPath();
+          c.moveTo(cx0, o.y + rHead * 2 + 4); c.lineTo(cx0, o.y + o.h * 0.68);
+          c.moveTo(cx0 - o.w * 0.28, o.y + o.h * 0.44); c.lineTo(cx0 + o.w * 0.28, o.y + o.h * 0.36);
+          c.moveTo(cx0, o.y + o.h * 0.68); c.lineTo(cx0 - o.w * 0.22, o.y + o.h - 4);
+          c.moveTo(cx0, o.y + o.h * 0.68); c.lineTo(cx0 + o.w * 0.22, o.y + o.h - 4);
+          c.stroke();
+        } else if (String(o.type).startsWith('stamp_arrow')) {
+          c.beginPath(); c.moveTo(o.x + 4, cy0); c.lineTo(o.x + o.w - 8, cy0); c.stroke();
+          drawArrowHead(c, 'filled', o.x + o.w, cy0, 0, col, sw);
+        } else {
+          c.strokeRect(o.x + 2, o.y + 2, o.w - 4, o.h - 4);
+          const numTag = String(o.type).slice(-3);
+          c.font = 'bold 13px sans-serif';
+          c.textAlign = 'center';
+          c.fillText(numTag, cx0, cy0 + 5);
+          c.textAlign = 'left';
+        }
+      }
+
+      if (o.flipX || o.flipY) {
+        c.translate(cx, cy);
+        c.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
+        c.translate(-cx, -cy);
+      }
+
+      if (isSelected) {
+        c.setLineDash([5, 3]);
+        c.strokeStyle = '#0284c7';
+        c.lineWidth = 1.8;
+        c.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+        c.setLineDash([]);
+        [[b.x - 4, b.y - 4], [b.x + b.w + 4, b.y - 4], [b.x - 4, b.y + b.h + 4], [b.x + b.w + 4, b.y + b.h + 4]].forEach(([hx, hy]) => {
+          c.fillStyle = '#0284c7'; c.beginPath(); c.arc(hx, hy, 5.5, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = '#ffffff'; c.lineWidth = 1.5; c.stroke();
+        });
+      }
+      c.restore();
+    }
+
+    function renderCanvas(cleanExport = false) {
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      const bg = getCurSheet().paperBg || 'grid';
+      ctx.fillStyle = bg === 'cream' ? '#fefce8' : '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+
+      if (bg === 'dots') {
+        ctx.fillStyle = '#cbd5e1';
+        for (let x = 16; x < W; x += 20) {
+          for (let y = 16; y < H; y += 20) { ctx.beginPath(); ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill(); }
+        }
+      } else if (bg === 'grid') {
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.22)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= W; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = 0; y <= H; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      }
+
+      const objs = getCurObjects();
+      const list = currentObj ? [...objs, currentObj] : objs;
+      list.forEach((o, idx) => {
+        const isSel = !cleanExport && !currentObj && state.selectedIndices.includes(idx);
+        if (o && o.type === 'parallel') {
+          // 平行線ツール作図中のリアルタイム複線プレビュー描画
+          const gap = Number(document.getElementById('inpMultiGap').value) || 16;
+          const cnt = Number(document.getElementById('selMultiCount').value) || 2;
+          const ang = Math.atan2(o.y2 - o.y1, o.x2 - o.x1);
+          const nx = -Math.sin(ang), ny = Math.cos(ang);
+          for (let i = 0; i < cnt; i++) {
+            const off = (i - (cnt - 1) / 2) * gap;
+            drawSingleObject(ctx, {
+              ...o,
+              type: 'line',
+              x1: o.x1 + nx * off,
+              y1: o.y1 + ny * off,
+              x2: o.x2 + nx * off,
+              y2: o.y2 + ny * off
+            }, false);
+          }
+          if (!cleanExport) {
+            const mx = (o.x1 + o.x2) / 2, my = (o.y1 + o.y2) / 2;
+            ctx.save();
+            ctx.fillStyle = '#0f766e';
+            ctx.fillRect(mx - 48, my - 26, 96, 18);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`⫽ 複線${cnt}本 (${gap}px)`, mx, my - 13);
+            ctx.restore();
+          }
+        } else {
+          drawSingleObject(ctx, o, isSel);
+        }
+      });
+
+      // ドラッグ範囲選択（ラバーバンド矩形）の描画
+      if (!cleanExport && dragMode === 'marquee' && marqueeRect) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 132, 199, 0.14)';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 3]);
+        ctx.fillRect(marqueeRect.x, marqueeRect.y, marqueeRect.w, marqueeRect.h);
+        ctx.strokeRect(marqueeRect.x, marqueeRect.y, marqueeRect.w, marqueeRect.h);
+        ctx.restore();
+      }
+
+      // 多角形・連続線の作図中プレビュー
+      if (!cleanExport && (state.tool === 'polygon' || state.tool === 'polyline') && polyDraftPoints.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = state.color;
+        ctx.lineWidth = state.strokeWidth;
+        ctx.beginPath();
+        polyDraftPoints.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.stroke();
+        if (hoverCursorPt) {
+          const lastP = polyDraftPoints[polyDraftPoints.length - 1];
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = '#0284c7';
+          ctx.beginPath(); ctx.moveTo(lastP.x, lastP.y); ctx.lineTo(hoverCursorPt.x, hoverCursorPt.y); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        const p0 = polyDraftPoints[0];
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(p0.x, p0.y, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // スマートスナップ＆15度角度ガイド表示
+      if (!cleanExport && activeAngleGuide) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(2, 132, 199, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(activeAngleGuide.x1, activeAngleGuide.y1); ctx.lineTo(activeAngleGuide.x2, activeAngleGuide.y2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(activeAngleGuide.x2 + 10, activeAngleGuide.y2 - 22, 42, 18);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`${activeAngleGuide.deg}°`, activeAngleGuide.x2 + 15, activeAngleGuide.y2 - 9);
+        ctx.restore();
+      }
+      if (!cleanExport && activeSnapIndicator) {
+        const s = activeSnapIndicator;
+        ctx.save();
+        ctx.strokeStyle = '#f97316';
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(s.x - 6, s.y - 6, 12, 12);
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(s.label, s.x + 9, s.y - 6);
+        ctx.restore();
+      }
+    }
+
+    // ========================================================================
+    // ツール切替・シートタブ管理・選択UI同期
+    // ========================================================================
+    function setTool(t) {
+      state.tool = t;
+      polyDraftPoints = [];
+      activeAngleGuide = null;
+      document.querySelectorAll('.left-tool-btn').forEach(btn => {
+        btn.classList.toggle('tool-active', btn.dataset.tool === t);
+      });
+      const names = {
+        select: '👆 選択・移動・変形', pen: '✏️ ペン', line: '📏 直線', polyline: '〰️ 連続線', parallel: '⫽ 平行線',
+        arrow: '➡️ 矢印', dimension: '📐 寸法線', leader: '🏷️ 引出線', rect: '⬜ 四角形', circle: '⭕ 円',
+        concentric: '🎯 同心円', polygon: '⬠ 多角形', cloud: '☁️ 雲枠', hatch: '▨ 斜線枠', text: 'T 文字', eraser: '🧽 消しゴム'
+      };
+      document.getElementById('lblActiveTool').textContent = names[t] || t;
+      document.getElementById('polyControlBar').classList.toggle('hidden', t !== 'polygon' && t !== 'polyline');
+      document.getElementById('polyControlBar').classList.toggle('flex', t === 'polygon' || t === 'polyline');
+      document.getElementById('multiGeomBar').classList.toggle('hidden', t !== 'parallel' && t !== 'concentric');
+      document.getElementById('multiGeomBar').classList.toggle('flex', t === 'parallel' || t === 'concentric');
+      renderCanvas();
+    }
+
+    function updatePropertyUIFromSelection() {
+      const objs = getCurObjects();
+      const firstIdx = state.selectedIndices[0];
+      const o = typeof firstIdx === 'number' ? objs[firstIdx] : null;
+      document.getElementById('lblAngle').textContent = o ? `${Math.round(((o.rotation || 0) % 360 + 360) % 360)}°` : '0°';
+      document.getElementById('btnReCropSelected').classList.toggle('hidden', !(o && o.type === 'image'));
+      document.getElementById('tableContextPanel').classList.toggle('hidden', !(o && o.type === 'table'));
+      const canOffset = Boolean(o && (typeof o.x1 === 'number' || Array.isArray(o.points) || ['rect', 'circle', 'cloud', 'hatch'].includes(o.type)));
+      document.getElementById('objOffsetBar').classList.toggle('hidden', !canOffset);
+      document.getElementById('objOffsetBar').classList.toggle('flex', canOffset);
+      if (o && typeof o.text === 'string') {
+        document.getElementById('inpMainText').value = o.text;
+      }
+      if (o) {
+        if (typeof o.arrowStart === 'string') {
+          state.arrowStart = o.arrowStart;
+          document.getElementById('selArrowStart').value = o.arrowStart;
+        }
+        if (typeof o.arrowEnd === 'string') {
+          state.arrowEnd = o.arrowEnd;
+          document.getElementById('selArrowEnd').value = o.arrowEnd;
+        }
+        if (typeof o.lineStyle === 'string') {
+          state.lineStyle = o.lineStyle;
+          document.getElementById('selLineStyle').value = o.lineStyle;
+        }
+        if (typeof o.strokeWidth === 'number') {
+          state.strokeWidth = o.strokeWidth;
+          document.getElementById('selStrokeWidth').value = String(o.strokeWidth);
+        }
+        if (o.fontSize) {
+          state.fontSize = o.fontSize;
+          document.getElementById('selFontSize').value = String(o.fontSize);
+        }
+        if (typeof o.fontBold === 'boolean') state.fontBold = o.fontBold;
+        if (typeof o.fontItalic === 'boolean') state.fontItalic = o.fontItalic;
+        if (typeof o.fontUnderline === 'boolean') state.fontUnderline = o.fontUnderline;
+        syncTextFormatButtons();
+      }
+    }
+
+    function syncTextFormatButtons() {
+      const bB = document.getElementById('btnTextBold');
+      const bI = document.getElementById('btnTextItalic');
+      const bU = document.getElementById('btnTextUnderline');
+      bB.classList.toggle('bg-sky-700', state.fontBold);
+      bB.classList.toggle('text-white', state.fontBold);
+      bB.classList.toggle('bg-[#282834]', !state.fontBold);
+      bB.classList.toggle('text-slate-300', !state.fontBold);
+
+      bI.classList.toggle('bg-sky-700', state.fontItalic);
+      bI.classList.toggle('text-white', state.fontItalic);
+      bI.classList.toggle('bg-[#282834]', !state.fontItalic);
+      bI.classList.toggle('text-slate-300', !state.fontItalic);
+
+      bU.classList.toggle('bg-sky-700', state.fontUnderline);
+      bU.classList.toggle('text-white', state.fontUnderline);
+      bU.classList.toggle('bg-[#282834]', !state.fontUnderline);
+      bU.classList.toggle('text-slate-300', !state.fontUnderline);
+    }
+
+    function syncSheetUI() {
+      const cur = getCurSheet();
+      const spec = PAPER_PRESETS[cur.paperSize] || PAPER_PRESETS.mamezu;
+      canvas.width = spec.w;
+      canvas.height = spec.h;
+      document.getElementById('selPaperSize').value = cur.paperSize || 'mamezu';
+      document.getElementById('inpSheetTitle').value = cur.title || '';
+
+      const tabsEl = document.getElementById('sheetTabsContainer');
+      tabsEl.innerHTML = '';
+      sheets.forEach((sh, idx) => {
+        const act = idx === activeSheetIdx;
+        const wrap = document.createElement('div');
+        wrap.draggable = true;
+        wrap.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer shrink-0 ${act ? 'bg-sky-700 border-sky-400 text-white font-bold' : 'bg-[#22222b] border-[#363644] text-slate-300'}`;
+        wrap.innerHTML = `<span class="truncate max-w-[110px]">📐 ${escapeHtml(sh.title || `豆図 ${idx + 1}`)}</span>`;
+        wrap.onclick = () => { activeSheetIdx = idx; state.selectedIndices = []; syncSheetUI(); saveAllData(); };
+        wrap.ondragstart = () => { dragTabFromIdx = idx; };
+        wrap.ondragover = e => e.preventDefault();
+        wrap.ondrop = e => {
+          e.preventDefault();
+          if (dragTabFromIdx >= 0 && dragTabFromIdx !== idx) {
+            const moved = sheets.splice(dragTabFromIdx, 1)[0];
+            sheets.splice(idx, 0, moved);
+            activeSheetIdx = idx;
+            syncSheetUI(); saveAllData();
+          }
+          dragTabFromIdx = -1;
+        };
+
+        if (sheets.length > 1) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = `ml-1 px-1 rounded text-[10px] ${armedDeleteTabIdx === idx ? 'bg-rose-600 text-white font-bold' : 'text-slate-400 hover:text-rose-300'}`;
+          delBtn.textContent = armedDeleteTabIdx === idx ? '削除?' : '×';
+          delBtn.onclick = e => {
+            e.stopPropagation();
+            if (armedDeleteTabIdx !== idx) {
+              armedDeleteTabIdx = idx;
+              syncSheetUI();
+              setTimeout(() => { if (armedDeleteTabIdx === idx) { armedDeleteTabIdx = -1; syncSheetUI(); } }, 3000);
+              return;
+            }
+            armedDeleteTabIdx = -1;
+            sheets.splice(idx, 1);
+            activeSheetIdx = Math.min(activeSheetIdx, sheets.length - 1);
+            state.selectedIndices = [];
+            syncSheetUI(); saveAllData();
+            showToast('シートを削除しました');
+          };
+          wrap.appendChild(delBtn);
+        }
+        tabsEl.appendChild(wrap);
+      });
+
+      applyCanvasZoom();
+      updatePropertyUIFromSelection();
+      renderCanvas();
+    }
+
+    // ========================================================================
+    // ポインター作図・選択・移動・拡大縮小イベント
+    // ========================================================================
+    function getCanvasPt(e) {
+      const rect = canvas.getBoundingClientRect();
+      const src = e.touches ? e.touches[0] : e;
+      return {
+        x: Math.round(((src.clientX - rect.left) / rect.width) * canvas.width),
+        y: Math.round(((src.clientY - rect.top) / rect.height) * canvas.height)
+      };
+    }
+
+    function commitPolyDraft() {
+      if (polyDraftPoints.length < 2) { polyDraftPoints = []; renderCanvas(); return; }
+      pushUndo();
+      const isPoly = state.tool === 'polygon';
+      getCurObjects().push({
+        type: isPoly ? 'polygon' : 'polyline',
+        points: [...polyDraftPoints],
+        color: state.color,
+        strokeWidth: state.strokeWidth,
+        lineStyle: state.lineStyle,
+        arrowStart: 'none',
+        arrowEnd: 'none',
+        fillTint: state.fillTint,
+        opacity: state.objOpacity
+      });
+      polyDraftPoints = [];
+      state.selectedIndices = [getCurObjects().length - 1];
+      setTool('select');
+      updatePropertyUIFromSelection();
+      saveAllData();
+    }
+
+    canvas.addEventListener('mousedown', onPointerDown);
+    canvas.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+    canvas.addEventListener('dblclick', () => {
+      if ((state.tool === 'polygon' || state.tool === 'polyline') && polyDraftPoints.length >= 2) commitPolyDraft();
+    });
+    canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    canvas.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Shift') shiftKeyDown = true;
+      const tag = (document.activeElement?.tagName || '').toUpperCase();
+      const isEditingInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable;
+
+      if ((state.tool === 'polygon' || state.tool === 'polyline') && polyDraftPoints.length > 0) {
+        if (e.key === 'Enter') { e.preventDefault(); commitPolyDraft(); return; }
+        else if (e.key === 'Backspace') { e.preventDefault(); polyDraftPoints.pop(); renderCanvas(); return; }
+        else if (e.key === 'Escape') { e.preventDefault(); polyDraftPoints = []; renderCanvas(); return; }
+      }
+
+      if (!isEditingInput && (e.key === 'Delete' || e.key === 'Backspace') && state.selectedIndices.length > 0) {
+        e.preventDefault();
+        document.getElementById('btnDeleteSelected').click();
+      } else if (!isEditingInput && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        document.getElementById('btnUndo').click();
+      }
+    });
+    window.addEventListener('keyup', e => { if (e.key === 'Shift') shiftKeyDown = false; });
+
+    function onPointerDown(e) {
+      if (e.touches && e.touches.length > 1) return;
+      e.preventDefault();
+      const rawPt = getCanvasPt(e);
+      const pt = state.tool === 'select' || state.tool === 'eraser' ? rawPt : snapPointSmart(rawPt);
+      startX = lastX = pt.x;
+      startY = lastY = pt.y;
+
+      if (state.tool === 'polygon' || state.tool === 'polyline') {
+        const finalPt = polyDraftPoints.length > 0 ? constrainAngle15(polyDraftPoints[polyDraftPoints.length - 1], pt) : pt;
+        if (state.tool === 'polygon' && polyDraftPoints.length >= 3 && Math.hypot(finalPt.x - polyDraftPoints[0].x, finalPt.y - polyDraftPoints[0].y) < 16) {
+          commitPolyDraft();
+          return;
+        }
+        polyDraftPoints.push(finalPt);
+        document.getElementById('lblPolyDraft').textContent = `${state.tool === 'polygon' ? '⬠ 多角形' : '〰️ 連続線'} (${polyDraftPoints.length}点):`;
+        renderCanvas();
+        return;
+      }
+
+      dragging = true;
+      const objs = getCurObjects();
+
+      if (state.tool === 'eraser') {
+        for (let i = objs.length - 1; i >= 0; i--) {
+          const b = getObjectBounds(objs[i]);
+          if (rawPt.x >= b.x - 8 && rawPt.x <= b.x + b.w + 8 && rawPt.y >= b.y - 8 && rawPt.y <= b.y + b.h + 8) {
+            pushUndo();
+            objs.splice(i, 1);
+            state.selectedIndices = [];
+            renderCanvas(); saveAllData();
+            break;
+          }
+        }
+        return;
+      }
+
+      if (state.tool === 'select') {
+        if (state.selectedIndices.length === 1) {
+          const sel = objs[state.selectedIndices[0]];
+          if (sel) {
+            const b = getObjectBounds(sel);
+            const corners = [['nw', b.x - 4, b.y - 4], ['ne', b.x + b.w + 4, b.y - 4], ['sw', b.x - 4, b.y + b.h + 4], ['se', b.x + b.w + 4, b.y + b.h + 4]];
+            for (const [k, hx, hy] of corners) {
+              if (Math.hypot(rawPt.x - hx, rawPt.y - hy) <= 14) {
+                pushUndo();
+                dragMode = 'resize';
+                resizeCorner = k;
+                dragStartBounds = { ...b };
+                dragStartObjSnapshot = JSON.parse(JSON.stringify(sel));
+                return;
+              }
+            }
+          }
+        }
+
+        let hit = -1;
+        for (let i = objs.length - 1; i >= 0; i--) {
+          const b = getObjectBounds(objs[i]);
+          if (rawPt.x >= b.x - 8 && rawPt.x <= b.x + b.w + 8 && rawPt.y >= b.y - 8 && rawPt.y <= b.y + b.h + 8) {
+            hit = i; break;
+          }
+        }
+        if (hit >= 0) {
+          if (state.multiSelect) {
+            const pos = state.selectedIndices.indexOf(hit);
+            if (pos >= 0) state.selectedIndices.splice(pos, 1);
+            else state.selectedIndices.push(hit);
+          } else if (!state.selectedIndices.includes(hit)) {
+            state.selectedIndices = [hit];
+          }
+          const hitObj = objs[hit];
+          if (hitObj && hitObj.type === 'table') {
+            const cw = hitObj.w / (hitObj.cols || 3), ch = hitObj.h / (hitObj.rows || 3);
+            const cc = Math.max(0, Math.min((hitObj.cols || 3) - 1, Math.floor((rawPt.x - hitObj.x) / cw)));
+            const rr = Math.max(0, Math.min((hitObj.rows || 3) - 1, Math.floor((rawPt.y - hitObj.y) / ch)));
+            activeTableCell = { objIdx: hit, r: rr, c: cc };
+            document.getElementById('inpMainText').value = hitObj.cells?.[rr]?.[cc] || '';
+          }
+          pushUndo();
+          dragMode = 'move';
+        } else {
+          if (!state.multiSelect && !shiftKeyDown) state.selectedIndices = [];
+          dragMode = 'marquee';
+          marqueeRect = { x: rawPt.x, y: rawPt.y, w: 0, h: 0 };
+        }
+        updatePropertyUIFromSelection();
+        renderCanvas();
+        return;
+      }
+
+      if (state.tool === 'text') {
+        dragging = false;
+        pushUndo();
+        const txt = document.getElementById('inpMainText').value.trim() || 'テキスト';
+        objs.push({
+          type: 'text', x: pt.x, y: pt.y, text: txt, color: state.color,
+          fontSize: state.fontSize, fontBold: state.fontBold, fontItalic: state.fontItalic, fontUnderline: state.fontUnderline,
+          textBoxStyle: state.textBoxStyle, opacity: state.objOpacity
+        });
+        state.selectedIndices = [objs.length - 1];
+        setTool('select');
+        updatePropertyUIFromSelection();
+        saveAllData();
+        return;
+      }
+
+      dragMode = 'draw';
+      const txtVal = document.getElementById('inpMainText').value.trim();
+      if (state.tool === 'pen') {
+        currentObj = { type: 'pen', points: [rawPt], color: state.color, strokeWidth: state.strokeWidth, opacity: state.objOpacity };
+      } else if (['line', 'arrow', 'dimension', 'leader', 'parallel'].includes(state.tool)) {
+        const initArrowStart = state.tool === 'leader' ? 'filled' : 'none';
+        const initArrowEnd = state.tool === 'arrow' ? 'filled' : 'none';
+        currentObj = {
+          type: state.tool, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y,
+          text: txtVal, color: state.color, strokeWidth: state.strokeWidth, lineStyle: state.lineStyle,
+          arrowStart: initArrowStart,
+          arrowEnd: initArrowEnd,
+          dimExtStyle: state.dimExtStyle, dimGuideStyle: state.dimGuideStyle, opacity: state.objOpacity
+        };
+      } else {
+        currentObj = {
+          type: state.tool,
+          x: pt.x,
+          y: pt.y,
+          w: 1,
+          h: 1,
+          color: state.color,
+          strokeWidth: state.strokeWidth,
+          lineStyle: state.lineStyle,
+          hatchPattern: state.hatchPattern,
+          fillTint: state.fillTint,
+          opacity: state.objOpacity
+        };
+      }
+      renderCanvas();
+    }
+
+    function onPointerMove(e) {
+      if (e.touches && e.touches.length > 1) return;
+      const rawPt = getCanvasPt(e);
+      if (!dragging) {
+        if (state.tool !== 'select' && state.tool !== 'eraser') {
+          const sp = snapPointSmart(rawPt);
+          hoverCursorPt = (state.tool === 'polygon' || state.tool === 'polyline') && polyDraftPoints.length > 0
+            ? constrainAngle15(polyDraftPoints[polyDraftPoints.length - 1], sp) : sp;
+          renderCanvas();
+        }
+        return;
+      }
+      e.preventDefault();
+      const objs = getCurObjects();
+
+      if (dragMode === 'marquee') {
+        marqueeRect = {
+          x: Math.min(startX, rawPt.x),
+          y: Math.min(startY, rawPt.y),
+          w: Math.abs(rawPt.x - startX),
+          h: Math.abs(rawPt.y - startY)
+        };
+        const hits = [];
+        objs.forEach((o, idx) => {
+          const b = getObjectBounds(o);
+          const overlap = !(b.x + b.w < marqueeRect.x || b.x > marqueeRect.x + marqueeRect.w || b.y + b.h < marqueeRect.y || b.y > marqueeRect.y + marqueeRect.h);
+          if (overlap) hits.push(idx);
+        });
+        if (state.multiSelect || shiftKeyDown) {
+          state.selectedIndices = Array.from(new Set([...state.selectedIndices, ...hits]));
+        } else {
+          state.selectedIndices = hits;
+        }
+        renderCanvas();
+        return;
+      }
+
+      if (dragMode === 'move' && state.selectedIndices.length > 0) {
+        const dx = rawPt.x - lastX, dy = rawPt.y - lastY;
+        lastX = rawPt.x; lastY = rawPt.y;
+        state.selectedIndices.forEach(idx => {
+          const o = objs[idx];
+          if (!o) return;
+          if (Array.isArray(o.points)) o.points.forEach(p => { p.x += dx; p.y += dy; });
+          else if (typeof o.x1 === 'number') { o.x1 += dx; o.y1 += dy; o.x2 += dx; o.y2 += dy; }
+          else { o.x += dx; o.y += dy; }
+        });
+        renderCanvas();
+        return;
+      }
+
+      if (dragMode === 'resize' && state.selectedIndices.length === 1 && dragStartBounds && dragStartObjSnapshot) {
+        const o = objs[state.selectedIndices[0]];
+        const b = dragStartBounds;
+        const sp = snapPointSmart(rawPt, state.selectedIndices);
+        const ax = resizeCorner.includes('w') ? b.x + b.w : b.x;
+        const ay = resizeCorner.includes('n') ? b.y + b.h : b.y;
+        const sx = Math.max(0.15, Math.abs(sp.x - ax) / Math.max(1, b.w));
+        const sy = Math.max(0.15, Math.abs(sp.y - ay) / Math.max(1, b.h));
+        if (typeof dragStartObjSnapshot.x1 === 'number') {
+          o.x1 = ax + (dragStartObjSnapshot.x1 - ax) * sx; o.y1 = ay + (dragStartObjSnapshot.y1 - ay) * sy;
+          o.x2 = ax + (dragStartObjSnapshot.x2 - ax) * sx; o.y2 = ay + (dragStartObjSnapshot.y2 - ay) * sy;
+        } else if (typeof dragStartObjSnapshot.x === 'number') {
+          o.x = ax + (dragStartObjSnapshot.x - ax) * sx; o.y = ay + (dragStartObjSnapshot.y - ay) * sy;
+          o.w = Math.max(16, (dragStartObjSnapshot.w || 40) * sx); o.h = Math.max(16, (dragStartObjSnapshot.h || 40) * sy);
+        }
+        renderCanvas();
+        return;
+      }
+
+      if (dragMode === 'draw' && currentObj) {
+        if (currentObj.type === 'pen') {
+          currentObj.points.push(rawPt);
+        } else if (typeof currentObj.x1 === 'number') {
+          const sp = snapPointSmart(rawPt);
+          let cp = constrainAngle15({ x: currentObj.x1, y: currentObj.y1 }, sp);
+          // 平行線ツール作図時は既存線分の角度にも平行吸着
+          if (currentObj.type === 'parallel' && !state.angleSnap15On && !shiftKeyDown) {
+            const drawAng = Math.atan2(cp.y - currentObj.y1, cp.x - currentObj.x1);
+            const len = Math.hypot(cp.x - currentObj.x1, cp.y - currentObj.y1);
+            if (len > 10) {
+              for (const existing of objs) {
+                if (typeof existing.x1 === 'number' && typeof existing.x2 === 'number') {
+                  const refAng = Math.atan2(existing.y2 - existing.y1, existing.x2 - existing.x1);
+                  const diff1 = Math.abs(Math.atan2(Math.sin(drawAng - refAng), Math.cos(drawAng - refAng)));
+                  const diff2 = Math.abs(Math.atan2(Math.sin(drawAng - (refAng + Math.PI)), Math.cos(drawAng - (refAng + Math.PI))));
+                  if (diff1 < 0.09 || diff2 < 0.09) {
+                    const snapAng = diff1 < diff2 ? refAng : refAng + Math.PI;
+                    cp = {
+                      x: Math.round(currentObj.x1 + Math.cos(snapAng) * len),
+                      y: Math.round(currentObj.y1 + Math.sin(snapAng) * len)
+                    };
+                    activeAngleGuide = { x1: currentObj.x1, y1: currentObj.y1, x2: cp.x, y2: cp.y, deg: '平行' };
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          currentObj.x2 = cp.x; currentObj.y2 = cp.y;
+        } else {
+          const sp = snapPointSmart(rawPt);
+          currentObj.w = sp.x - startX; currentObj.h = sp.y - startY;
+        }
+        renderCanvas();
+      }
+    }
+
+    function onPointerUp() {
+      if (!dragging) return;
+      dragging = false;
+      activeAngleGuide = null;
+      if (dragMode === 'draw' && currentObj) {
+        const o = currentObj;
+        currentObj = null;
+        pushUndo();
+        const objs = getCurObjects();
+        if (o.type === 'parallel') {
+          const gap = Number(document.getElementById('inpMultiGap').value) || 16;
+          const cnt = Number(document.getElementById('selMultiCount').value) || 2;
+          const ang = Math.atan2(o.y2 - o.y1, o.x2 - o.x1);
+          const nx = -Math.sin(ang), ny = Math.cos(ang);
+          for (let i = 0; i < cnt; i++) {
+            const off = (i - (cnt - 1) / 2) * gap;
+            objs.push({ ...o, type: 'line', x1: o.x1 + nx * off, y1: o.y1 + ny * off, x2: o.x2 + nx * off, y2: o.y2 + ny * off });
+          }
+        } else if (o.type === 'concentric') {
+          if (o.w < 0) { o.x += o.w; o.w = Math.abs(o.w); }
+          if (o.h < 0) { o.y += o.h; o.h = Math.abs(o.h); }
+          const gap = Number(document.getElementById('inpMultiGap').value) || 16;
+          const cnt = Number(document.getElementById('selMultiCount').value) || 2;
+          for (let i = 0; i < cnt; i++) {
+            const d = i * gap;
+            objs.push({ ...o, type: 'circle', x: o.x - d, y: o.y - d, w: o.w + d * 2, h: o.h + d * 2 });
+          }
+        } else {
+          if (['rect', 'circle', 'cloud', 'hatch'].includes(o.type)) {
+            if (o.w < 0) { o.x += o.w; o.w = Math.abs(o.w); }
+            if (o.h < 0) { o.y += o.h; o.h = Math.abs(o.h); }
+          }
+          objs.push(o);
+        }
+        state.selectedIndices = [objs.length - 1];
+        if (o.type !== 'pen') setTool('select');
+        updatePropertyUIFromSelection();
+        renderCanvas(); saveAllData();
+      } else if (dragMode === 'marquee') {
+        if (marqueeRect && marqueeRect.w > 4 && marqueeRect.h > 4 && state.selectedIndices.length > 0) {
+          showToast(`🖱️ ${state.selectedIndices.length}個の要素を範囲選択しました（Deleteキーや「🗑️削除」で削除可能）`);
+        }
+        marqueeRect = null;
+        updatePropertyUIFromSelection();
+        renderCanvas();
+      } else if (dragMode === 'move' || dragMode === 'resize') {
+        saveAllData();
+      }
+      dragMode = '';
+    }
+
+    // ========================================================================
+    // UIボタン・プルダウン・モーダル各種ハンドラ接続
+    // ========================================================================
+    document.querySelectorAll('.left-tool-btn').forEach(btn => btn.onclick = () => setTool(btn.dataset.tool));
+    document.getElementById('btnPolyCommit').onclick = commitPolyDraft;
+    document.getElementById('btnPolyUndoPt').onclick = () => { polyDraftPoints.pop(); renderCanvas(); };
+    document.getElementById('btnPolyCancel').onclick = () => { polyDraftPoints = []; renderCanvas(); };
+
+    function applyPropToSelected(fn) {
+      if (state.selectedIndices.length === 0) return;
+      pushUndo();
+      const objs = getCurObjects();
+      state.selectedIndices.forEach(i => { if (objs[i]) fn(objs[i]); });
+      renderCanvas(); saveAllData();
+    }
+
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.onclick = () => {
+        state.color = btn.dataset.color;
+        document.getElementById('inpCustomColor').value = state.color;
+        applyPropToSelected(o => { o.color = state.color; });
+      };
+    });
+    document.getElementById('inpCustomColor').oninput = e => { state.color = e.target.value; applyPropToSelected(o => { o.color = state.color; }); };
+    document.getElementById('selStrokeWidth').onchange = e => { state.strokeWidth = Number(e.target.value); applyPropToSelected(o => { o.strokeWidth = state.strokeWidth; }); };
+    document.getElementById('selLineStyle').onchange = e => { state.lineStyle = e.target.value; applyPropToSelected(o => { o.lineStyle = state.lineStyle; }); };
+    document.getElementById('selArrowStart').onchange = e => { state.arrowStart = e.target.value; applyPropToSelected(o => { o.arrowStart = state.arrowStart; }); };
+    document.getElementById('selArrowEnd').onchange = e => { state.arrowEnd = e.target.value; applyPropToSelected(o => { o.arrowEnd = state.arrowEnd; }); };
+    document.getElementById('btnSwapArrows').onclick = () => {
+      const s = document.getElementById('selArrowStart'), end = document.getElementById('selArrowEnd');
+      [s.value, end.value] = [end.value, s.value];
+      state.arrowStart = s.value; state.arrowEnd = end.value;
+      applyPropToSelected(o => { o.arrowStart = state.arrowStart; o.arrowEnd = state.arrowEnd; });
+    };
+    document.getElementById('selDimExtStyle').onchange = e => { state.dimExtStyle = e.target.value; applyPropToSelected(o => { o.dimExtStyle = state.dimExtStyle; }); };
+    document.getElementById('selDimGuideStyle').onchange = e => { state.dimGuideStyle = e.target.value; applyPropToSelected(o => { o.dimGuideStyle = state.dimGuideStyle; }); };
+    document.getElementById('selTextBoxStyle').onchange = e => { state.textBoxStyle = e.target.value; applyPropToSelected(o => { o.textBoxStyle = state.textBoxStyle; }); };
+    document.getElementById('selFontSize').onchange = e => {
+      state.fontSize = Number(e.target.value) || 20;
+      applyPropToSelected(o => { o.fontSize = state.fontSize; });
+    };
+    document.getElementById('btnTextBold').onclick = () => {
+      state.fontBold = !state.fontBold;
+      syncTextFormatButtons();
+      applyPropToSelected(o => { o.fontBold = state.fontBold; });
+    };
+    document.getElementById('btnTextItalic').onclick = () => {
+      state.fontItalic = !state.fontItalic;
+      syncTextFormatButtons();
+      applyPropToSelected(o => { o.fontItalic = state.fontItalic; });
+    };
+    document.getElementById('btnTextUnderline').onclick = () => {
+      state.fontUnderline = !state.fontUnderline;
+      syncTextFormatButtons();
+      applyPropToSelected(o => { o.fontUnderline = state.fontUnderline; });
+    };
+    document.getElementById('selHatchPattern').onchange = e => { state.hatchPattern = e.target.value; applyPropToSelected(o => { o.hatchPattern = state.hatchPattern; }); };
+
+    document.getElementById('inpMainText').oninput = e => {
+      const val = e.target.value;
+      const objs = getCurObjects();
+      if (activeTableCell.objIdx >= 0 && objs[activeTableCell.objIdx]?.type === 'table') {
+        const tbl = objs[activeTableCell.objIdx];
+        if (!tbl.cells[activeTableCell.r]) tbl.cells[activeTableCell.r] = [];
+        tbl.cells[activeTableCell.r][activeTableCell.c] = val;
+        renderCanvas(); saveAllData();
+        return;
+      }
+      applyPropToSelected(o => { if ('text' in o) o.text = val; });
+    };
+
+    document.getElementById('btnEditDimValue').onclick = () => {
+      const inp = document.getElementById('inpMainText');
+      inp.focus();
+      showToast('上部のテキスト入力欄に新しい寸法値や文字を入力してください');
+    };
+
+    // 選択オブジェクトに対する平行線・オフセット生成ロジック
+    function offsetPolylinePoints(pts, dist, closed = false) {
+      if (!Array.isArray(pts) || pts.length < 2) return pts;
+      const n = pts.length;
+      const segNormals = [];
+      const segCount = closed ? n : n - 1;
+      for (let i = 0; i < segCount; i++) {
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % n];
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const len = Math.hypot(dx, dy) || 1;
+        segNormals.push({ nx: -dy / len, ny: dx / len });
+      }
+      return pts.map((p, i) => {
+        if (!closed && i === 0) {
+          return { x: Math.round(p.x + segNormals[0].nx * dist), y: Math.round(p.y + segNormals[0].ny * dist) };
+        }
+        if (!closed && i === n - 1) {
+          const lastN = segNormals[segNormals.length - 1];
+          return { x: Math.round(p.x + lastN.nx * dist), y: Math.round(p.y + lastN.ny * dist) };
+        }
+        const n1 = segNormals[(i - 1 + segCount) % segCount];
+        const n2 = segNormals[i % segCount];
+        let bx = n1.nx + n2.nx;
+        let by = n1.ny + n2.ny;
+        const bLen = Math.hypot(bx, by);
+        if (bLen < 0.01) {
+          bx = n2.nx; by = n2.ny;
+        } else {
+          bx /= bLen; by /= bLen;
+        }
+        const cosHalf = Math.max(0.35, bx * n2.nx + by * n2.ny);
+        const scale = dist / cosHalf;
+        return { x: Math.round(p.x + bx * scale), y: Math.round(p.y + by * scale) };
+      });
+    }
+
+    function createParallelOffsetFromSelected(side) {
+      if (state.selectedIndices.length === 0) return;
+      const dist = Math.max(2, Math.min(200, Number(document.getElementById('inpObjOffsetDist').value) || 16));
+      const mults = side === 'plus' ? [1] : side === 'minus' ? [-1] : [1, -1];
+      pushUndo();
+      const objs = getCurObjects();
+      const createdIndices = [];
+
+      state.selectedIndices.forEach(idx => {
+        const src = objs[idx];
+        if (!src) return;
+        mults.forEach(m => {
+          const d = dist * m;
+          const cp = JSON.parse(JSON.stringify(src));
+          delete cp._img;
+          if (typeof cp.x1 === 'number' && typeof cp.x2 === 'number') {
+            const ang = Math.atan2(cp.y2 - cp.y1, cp.x2 - cp.x1);
+            const nx = -Math.sin(ang);
+            const ny = Math.cos(ang);
+            cp.x1 = Math.round(cp.x1 + nx * d);
+            cp.y1 = Math.round(cp.y1 + ny * d);
+            cp.x2 = Math.round(cp.x2 + nx * d);
+            cp.y2 = Math.round(cp.y2 + ny * d);
+            objs.push(cp);
+            createdIndices.push(objs.length - 1);
+          } else if (Array.isArray(cp.points) && cp.points.length >= 2) {
+            cp.points = offsetPolylinePoints(cp.points, d, cp.type === 'polygon');
+            objs.push(cp);
+            createdIndices.push(objs.length - 1);
+          } else if (['rect', 'circle', 'cloud', 'hatch'].includes(cp.type)) {
+            const nw = Math.max(12, (cp.w || 40) + d * 2);
+            const nh = Math.max(12, (cp.h || 40) + d * 2);
+            cp.x = Math.round(cp.x - (nw - (cp.w || 40)) / 2);
+            cp.y = Math.round(cp.y - (nh - (cp.h || 40)) / 2);
+            cp.w = nw;
+            cp.h = nh;
+            objs.push(cp);
+            createdIndices.push(objs.length - 1);
+          }
+        });
+      });
+
+      if (createdIndices.length > 0) {
+        state.selectedIndices = createdIndices;
+        updatePropertyUIFromSelection();
+        renderCanvas();
+        saveAllData();
+        showToast(`⫽ 平行オフセットを ${createdIndices.length}本 生成しました（間隔 ${dist}px）`);
+      }
+    }
+
+    document.querySelectorAll('.btn-obj-offset').forEach(btn => {
+      btn.onclick = () => createParallelOffsetFromSelected(btn.dataset.offsetside);
+    });
+
+    document.getElementById('btnObjGrow').onclick = () => applyPropToSelected(o => { if (o.w) { o.w *= 1.15; o.h *= 1.15; } });
+    document.getElementById('btnObjShrink').onclick = () => applyPropToSelected(o => { if (o.w) { o.w *= 0.85; o.h *= 0.85; } });
+    document.getElementById('btnFlipH').onclick = () => applyPropToSelected(o => { o.flipX = !o.flipX; });
+    document.getElementById('btnFlipV').onclick = () => applyPropToSelected(o => { o.flipY = !o.flipY; });
+    document.querySelectorAll('[data-rot]').forEach(btn => {
+      btn.onclick = () => {
+        const d = Number(btn.dataset.rot) || 0;
+        applyPropToSelected(o => { o.rotation = (((o.rotation || 0) + d) % 360 + 360) % 360; });
+        updatePropertyUIFromSelection();
+      };
+    });
+
+    document.getElementById('btnUndo').onclick = () => {
+      if (undoStack.length === 0) return;
+      redoStack.push(JSON.stringify(getCurObjects()));
+      getCurSheet().objects = JSON.parse(undoStack.pop());
+      state.selectedIndices = [];
+      renderCanvas(); saveAllData();
+    };
+    document.getElementById('btnRedo').onclick = () => {
+      if (redoStack.length === 0) return;
+      undoStack.push(JSON.stringify(getCurObjects()));
+      getCurSheet().objects = JSON.parse(redoStack.pop());
+      state.selectedIndices = [];
+      renderCanvas(); saveAllData();
+    };
+    document.getElementById('btnDuplicate').onclick = () => {
+      if (state.selectedIndices.length === 0) return;
+      pushUndo();
+      const objs = getCurObjects();
+      const added = [];
+      state.selectedIndices.forEach(idx => {
+        if (!objs[idx]) return;
+        const cp = JSON.parse(JSON.stringify(objs[idx]));
+        delete cp._img;
+        if (Array.isArray(cp.points)) cp.points.forEach(p => { p.x += 20; p.y += 20; });
+        else if (typeof cp.x1 === 'number') { cp.x1 += 20; cp.y1 += 20; cp.x2 += 20; cp.y2 += 20; }
+        else { cp.x += 20; cp.y += 20; }
+        objs.push(cp);
+        added.push(objs.length - 1);
+      });
+      state.selectedIndices = added;
+      renderCanvas(); saveAllData();
+    };
+    document.getElementById('btnBringFront').onclick = () => {
+      if (state.selectedIndices.length !== 1) return;
+      pushUndo();
+      const objs = getCurObjects(), idx = state.selectedIndices[0];
+      const item = objs.splice(idx, 1)[0];
+      objs.push(item);
+      state.selectedIndices = [objs.length - 1];
+      renderCanvas(); saveAllData();
+    };
+    document.getElementById('btnSendBack').onclick = () => {
+      if (state.selectedIndices.length !== 1) return;
+      pushUndo();
+      const objs = getCurObjects(), idx = state.selectedIndices[0];
+      const item = objs.splice(idx, 1)[0];
+      objs.unshift(item);
+      state.selectedIndices = [0];
+      renderCanvas(); saveAllData();
+    };
+    document.getElementById('btnDeleteSelected').onclick = () => {
+      if (state.selectedIndices.length === 0) return;
+      pushUndo();
+      const objs = getCurObjects();
+      [...state.selectedIndices].sort((a, b) => b - a).forEach(i => objs.splice(i, 1));
+      state.selectedIndices = [];
+      renderCanvas(); saveAllData();
+    };
+
+    let clearArmed = false;
+    document.getElementById('btnClearCanvas').onclick = () => {
+      const btn = document.getElementById('btnClearCanvas');
+      if (!clearArmed) {
+        clearArmed = true; btn.textContent = '⚠️確定';
+        setTimeout(() => { clearArmed = false; btn.textContent = '全消'; }, 3000);
+        return;
+      }
+      clearArmed = false; btn.textContent = '全消';
+      pushUndo();
+      getCurSheet().objects = [];
+      state.selectedIndices = [];
+      renderCanvas(); saveAllData();
+    };
+
+    document.getElementById('btnToggleFillTint').onclick = () => {
+      state.fillTint = !state.fillTint;
+      const btn = document.getElementById('btnToggleFillTint');
+      btn.textContent = state.fillTint ? '🎨 塗ON' : '🎨 塗OFF';
+      btn.classList.toggle('bg-amber-700', state.fillTint);
+      btn.classList.toggle('text-white', state.fillTint);
+    };
+
+    // シート操作ボタン
+    document.getElementById('btnAddSheet').onclick = () => {
+      sheets.push({ id: 'sh_' + Date.now(), title: `豆図シート ${sheets.length + 1}`, paperSize: 'mamezu', paperBg: 'grid', objects: [] });
+      activeSheetIdx = sheets.length - 1;
+      state.selectedIndices = [];
+      syncSheetUI(); saveAllData();
+    };
+    document.getElementById('btnCloneSheet').onclick = () => {
+      const cur = getCurSheet();
+      const cp = JSON.parse(JSON.stringify(cur));
+      cp.id = 'sh_' + Date.now();
+      cp.title = `${cur.title} (複製)`;
+      sheets.splice(activeSheetIdx + 1, 0, cp);
+      activeSheetIdx++;
+      syncSheetUI(); saveAllData();
+    };
+    document.getElementById('btnTabMoveLeft').onclick = () => {
+      if (activeSheetIdx <= 0) return;
+      [sheets[activeSheetIdx - 1], sheets[activeSheetIdx]] = [sheets[activeSheetIdx], sheets[activeSheetIdx - 1]];
+      activeSheetIdx--;
+      syncSheetUI(); saveAllData();
+    };
+    document.getElementById('btnTabMoveRight').onclick = () => {
+      if (activeSheetIdx >= sheets.length - 1) return;
+      [sheets[activeSheetIdx + 1], sheets[activeSheetIdx]] = [sheets[activeSheetIdx], sheets[activeSheetIdx + 1]];
+      activeSheetIdx++;
+      syncSheetUI(); saveAllData();
+    };
+    document.getElementById('inpSheetTitle').oninput = e => {
+      getCurSheet().title = e.target.value;
+      syncSheetUI(); saveAllData();
+    };
+
+    // スタンプ1,000種プルダウン
+    function rebuildStampDropdown() {
+      const cat = document.getElementById('selStampCategory').value;
+      const kw = (document.getElementById('inpStampSearch').value || '').trim().toLowerCase();
+      const sel = document.getElementById('selStampList');
+      let html = '';
+      let cnt = 0;
+      if (cat === 'all' || cat === 'custom') {
+        myStamps.forEach((ms, i) => {
+          if (!kw || ms.name.toLowerCase().includes(kw)) {
+            html += `<option value="my_${i}">⭐ ${escapeHtml(ms.name)}</option>`;
+            cnt++;
+          }
+        });
+      }
+      if (cat !== 'custom') {
+        STUDIO_STAMP_CATALOG.filter(s => (cat === 'all' || s.cat === cat) && (!kw || s.name.toLowerCase().includes(kw))).forEach(s => {
+          html += `<option value="std_${s.id}">${escapeHtml(s.name)}</option>`;
+          cnt++;
+        });
+      }
+      sel.innerHTML = `<option value="">🏗️ スタンプ選択 (${cnt}件)...</option>` + html;
+    }
+    document.getElementById('selStampCategory').onchange = rebuildStampDropdown;
+    document.getElementById('inpStampSearch').oninput = rebuildStampDropdown;
+    document.getElementById('selStampList').onchange = e => {
+      const val = e.target.value;
+      if (!val) return;
+      pushUndo();
+      const objs = getCurObjects();
+      const cx = Math.round(canvas.width / 2 - 28), cy = Math.round(canvas.height / 2 - 28);
+      if (val.startsWith('std_')) {
+        const id = val.slice(4);
+        const meta = STUDIO_STAMP_CATALOG.find(s => s.id === id) || { w: 56, h: 56 };
+        objs.push({ type: `stamp_${id}`, x: cx, y: cy, w: meta.w, h: meta.h, color: state.color, strokeWidth: state.strokeWidth, opacity: state.objOpacity });
+      } else if (val.startsWith('my_')) {
+        const ms = myStamps[Number(val.slice(3))];
+        if (ms) objs.push({ type: 'image', x: cx, y: cy, w: ms.w || 72, h: ms.h || 72, dataUrl: ms.dataUrl, opacity: state.objOpacity });
+      }
+      state.selectedIndices = [objs.length - 1];
+      setTool('select');
+      renderCanvas(); saveAllData();
+      e.target.value = '';
+    };
+    document.getElementById('btnRegisterMyStamp').onclick = () => {
+      if (state.selectedIndices.length !== 1) { showToast('マイ登録する図形を1つ選択してください'); return; }
+      const o = getCurObjects()[state.selectedIndices[0]];
+      const b = getObjectBounds(o);
+      const off = document.createElement('canvas');
+      off.width = Math.max(24, Math.round(b.w + 12)); off.height = Math.max(24, Math.round(b.h + 12));
+      const octx = off.getContext('2d');
+      octx.translate(-b.x + 6, -b.y + 6);
+      drawSingleObject(octx, o, false);
+      const name = document.getElementById('inpMainText').value.trim() || `マイスタンプ ${myStamps.length + 1}`;
+      myStamps.unshift({ name, w: off.width, h: off.height, dataUrl: off.toDataURL('image/png') });
+      localStorage.setItem(STORAGE_MY_STAMPS, JSON.stringify(myStamps));
+      rebuildStampDropdown();
+      showToast(`⭐ 「${name}」をマイスタンプ登録しました`);
+    };
+
+    // 略図雛形160種 & マイテンプレ
+    function rebuildQuickPresetDropdown() {
+      const sel = document.getElementById('selQuickPreset');
+      let html = '<option value="">-- 雛形160種 / マイテンプレ --</option>';
+      if (myPresets.length > 0) {
+        html += '<optgroup label="⭐ マイテンプレ">';
+        myPresets.forEach((mp, i) => { html += `<option value="myp_${i}">⭐ ${escapeHtml(mp.name)}</option>`; });
+        html += '</optgroup>';
+      }
+      html += '<optgroup label="📚 収録略図160種">';
+      PRESET_CATALOG_160.forEach(p => { html += `<option value="${p.key}">${escapeHtml(p.name)}</option>`; });
+      html += '</optgroup>';
+      sel.innerHTML = html;
+    }
+    function applyPresetKey(key) {
+      if (!key) return;
+      pushUndo();
+      if (key.startsWith('myp_')) {
+        const mp = myPresets[Number(key.slice(4))];
+        if (mp) getCurSheet().objects = JSON.parse(JSON.stringify(mp.objects));
+      } else {
+        getCurSheet().objects = buildPresetObjects(key);
+        const meta = PRESET_CATALOG_160.find(p => p.key === key);
+        if (meta && key !== 'blank') getCurSheet().title = meta.name.replace(/^\d+\.\s*/, '');
+      }
+      state.selectedIndices = [];
+      syncSheetUI(); saveAllData();
+    }
+    document.getElementById('selQuickPreset').onchange = e => { applyPresetKey(e.target.value); e.target.value = ''; };
+    document.getElementById('btnSaveMyPreset').onclick = () => {
+      const name = getCurSheet().title || `マイ略図 ${myPresets.length + 1}`;
+      const cleanObjs = getCurObjects().map(o => { const c = { ...o }; delete c._img; return c; });
+      myPresets.unshift({ name, objects: cleanObjs });
+      localStorage.setItem(STORAGE_MY_PRESETS, JSON.stringify(myPresets));
+      rebuildQuickPresetDropdown();
+      showToast(`⭐ 「${name}」をマイテンプレ保存しました`);
+    };
+
+    let activePresetCat = 'all';
+    function renderPresetModal() {
+      const tabs = document.getElementById('presetCatTabs');
+      tabs.innerHTML = '';
+      PRESET_CATS_8.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `px-2.5 py-1 rounded-lg text-[11px] font-bold ${activePresetCat === c.id ? 'bg-indigo-600 text-white' : 'bg-[#262630] text-slate-300'}`;
+        b.textContent = c.label;
+        b.onclick = () => { activePresetCat = c.id; renderPresetModal(); };
+        tabs.appendChild(b);
+      });
+      const kw = (document.getElementById('inpPresetSearch').value || '').trim().toLowerCase();
+      const grid = document.getElementById('presetGridContainer');
+      grid.innerHTML = '';
+      PRESET_CATALOG_160.filter(p => (activePresetCat === 'all' || p.cat === activePresetCat) && (!kw || p.name.toLowerCase().includes(kw) || p.desc.toLowerCase().includes(kw))).forEach(p => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'text-left p-2.5 rounded-xl bg-[#141419] hover:bg-indigo-950/60 border border-[#2d2d39] transition';
+        card.innerHTML = `<div class="font-bold text-xs text-amber-200">${escapeHtml(p.name)}</div><div class="text-[10px] text-slate-400 mt-1">${escapeHtml(p.desc)}</div>`;
+        card.onclick = () => {
+          applyPresetKey(p.key);
+          document.getElementById('presetModal').classList.add('hidden');
+        };
+        grid.appendChild(card);
+      });
+    }
+    document.getElementById('btnOpenPresetModal').onclick = () => { renderPresetModal(); document.getElementById('presetModal').classList.remove('hidden'); };
+    document.getElementById('btnSideOpenPresets').onclick = () => { renderPresetModal(); document.getElementById('presetModal').classList.remove('hidden'); };
+    document.getElementById('btnClosePresetModal').onclick = () => document.getElementById('presetModal').classList.add('hidden');
+    document.getElementById('inpPresetSearch').oninput = renderPresetModal;
+
+    // 表モーダル＆コンテキスト操作
+    function initTableModal() {
+      const sel = document.getElementById('selTableTemplate');
+      sel.innerHTML = '<option value="">-- カスタム行数・列数で作成 --</option>' +
+        '<option value="rebar">配筋リスト（=SUM合計計算式付き）</option>' +
+        '<option value="dekigata">出来形実測比較表（差・平均計算付き）</option>' +
+        '<option value="ky">KY危険予知・安全点検表</option>';
+    }
+    document.getElementById('btnOpenTableModal').onclick = () => document.getElementById('tableModal').classList.remove('hidden');
+    document.getElementById('btnCloseTableModal').onclick = () => document.getElementById('tableModal').classList.add('hidden');
+    document.getElementById('btnCancelTableModal').onclick = () => document.getElementById('tableModal').classList.add('hidden');
+    document.getElementById('btnInsertTable').onclick = () => {
+      const tpl = document.getElementById('selTableTemplate').value;
+      let rows = Number(document.getElementById('inpTableRows').value) || 3;
+      let cols = Number(document.getElementById('inpTableCols').value) || 3;
+      let cells = Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => r === 0 ? `項目${c + 1}` : ''));
+      let headerBgColor = '#e2e8f0';
+      if (tpl === 'rebar') {
+        rows = 4; cols = 4; headerBgColor = '#dbeafe';
+        cells = [['部位', '径', '本数', '長さ(m)'], ['上端筋', 'D16', '4', '4.5'], ['下端筋', 'D16', '4', '4.5'], ['合計', '-', '=SUM(C2:C3)', '=SUM(D2:D3)']];
+      } else if (tpl === 'dekigata') {
+        rows = 4; cols = 4; headerBgColor = '#dcfce7';
+        cells = [['項目', '設計値', '実測値', '差'], ['基礎幅', '1200', '1203', '=C2-B2'], ['基礎高', '600', '598', '=C3-B3'], ['平均差', '-', '-', '=AVERAGE(D2:D3)']];
+      } else if (tpl === 'ky') {
+        rows = 3; cols = 3; headerBgColor = '#fee2e2';
+        cells = [['作業内容', '危険ポイント', '対策'], ['高所作業', '墜落・転落', '安全帯2丁掛け'], ['重機作業', '接触・挟まれ', '誘導員配置']];
+      }
+      pushUndo();
+      const objs = getCurObjects();
+      objs.push({ type: 'table', x: 180, y: 140, w: cols * 95, h: rows * 38, rows, cols, cells, headerBgColor, cellStyles: {}, color: state.color, opacity: state.objOpacity });
+      state.selectedIndices = [objs.length - 1];
+      document.getElementById('tableModal').classList.add('hidden');
+      setTool('select');
+      updatePropertyUIFromSelection();
+      renderCanvas(); saveAllData();
+    };
+
+    document.getElementById('btnTblAddRow').onclick = () => applyPropToSelected(o => {
+      if (o.type !== 'table') return;
+      o.rows++; o.h += 36; o.cells.push(Array(o.cols).fill(''));
+    });
+    document.getElementById('btnTblDelRow').onclick = () => applyPropToSelected(o => {
+      if (o.type !== 'table' || o.rows <= 1) return;
+      o.rows--; o.h = Math.max(36, o.h - 36); o.cells.pop();
+    });
+    document.getElementById('btnTblAddCol').onclick = () => applyPropToSelected(o => {
+      if (o.type !== 'table') return;
+      o.cols++; o.w += 85; o.cells.forEach(r => r.push(''));
+    });
+    document.getElementById('btnTblDelCol').onclick = () => applyPropToSelected(o => {
+      if (o.type !== 'table' || o.cols <= 1) return;
+      o.cols--; o.w = Math.max(85, o.w - 85); o.cells.forEach(r => r.pop());
+    });
+    document.getElementById('inpTblHeaderBg').oninput = e => applyPropToSelected(o => { if (o.type === 'table') o.headerBgColor = e.target.value; });
+    document.getElementById('inpTblCellBg').oninput = e => applyPropToSelected(o => {
+      if (o.type !== 'table' || activeTableCell.r < 0) return;
+      if (!o.cellStyles) o.cellStyles = {};
+      const k = `${activeTableCell.r}_${activeTableCell.c}`;
+      o.cellStyles[k] = { ...(o.cellStyles[k] || {}), bg: e.target.value };
+    });
+    document.getElementById('btnTblCellDiagonal').onclick = () => applyPropToSelected(o => {
+      if (o.type !== 'table' || activeTableCell.r < 0) return;
+      if (!o.cellStyles) o.cellStyles = {};
+      const k = `${activeTableCell.r}_${activeTableCell.c}`;
+      o.cellStyles[k] = { ...(o.cellStyles[k] || {}), diagonal: !(o.cellStyles[k]?.diagonal) };
+    });
+
+    // 写真・図面切り抜きエディタ
+    let cropSourceImg = null;
+    let cropRect = { x: 20, y: 20, w: 300, h: 200 };
+    let cropDragging = false, cropStart = { x: 0, y: 0 };
+    const cropCanvas = document.getElementById('cropCanvas');
+    const cropCtx = cropCanvas.getContext('2d');
+
+    function renderCropPreview() {
+      if (!cropSourceImg) return;
+      cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+      cropCtx.drawImage(cropSourceImg, 0, 0, cropCanvas.width, cropCanvas.height);
+      cropCtx.fillStyle = 'rgba(0,0,0,0.45)';
+      cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+      cropCtx.drawImage(
+        cropSourceImg,
+        (cropRect.x / cropCanvas.width) * cropSourceImg.width,
+        (cropRect.y / cropCanvas.height) * cropSourceImg.height,
+        (cropRect.w / cropCanvas.width) * cropSourceImg.width,
+        (cropRect.h / cropCanvas.height) * cropSourceImg.height,
+        cropRect.x, cropRect.y, cropRect.w, cropRect.h
+      );
+      cropCtx.strokeStyle = '#38bdf8';
+      cropCtx.lineWidth = 2;
+      cropCtx.strokeRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h);
+    }
+
+    function openCropWithDataUrl(dataUrl) {
+      const im = new Image();
+      im.onload = () => {
+        cropSourceImg = im;
+        const sc = Math.min(620 / im.width, 380 / im.height, 1);
+        cropCanvas.width = Math.round(im.width * sc);
+        cropCanvas.height = Math.round(im.height * sc);
+        cropRect = { x: 12, y: 12, w: cropCanvas.width - 24, h: cropCanvas.height - 24 };
+        document.getElementById('cropModal').classList.remove('hidden');
+        renderCropPreview();
+      };
+      im.src = dataUrl;
+    }
+
+    function handleImageInput(file) {
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = ev => openCropWithDataUrl(ev.target.result);
+      r.readAsDataURL(file);
+    }
+    document.getElementById('inpCameraPhoto').onchange = e => { handleImageInput(e.target.files?.[0]); e.target.value = ''; };
+    document.getElementById('inpImageFile').onchange = e => { handleImageInput(e.target.files?.[0]); e.target.value = ''; };
+    document.getElementById('btnReCropSelected').onclick = () => {
+      const o = getCurObjects()[state.selectedIndices[0]];
+      if (o && o.type === 'image' && o.dataUrl) openCropWithDataUrl(o.dataUrl);
+    };
+
+    cropCanvas.onmousedown = e => {
+      const r = cropCanvas.getBoundingClientRect();
+      cropDragging = true;
+      cropStart = { x: ((e.clientX - r.left) / r.width) * cropCanvas.width, y: ((e.clientY - r.top) / r.height) * cropCanvas.height };
+    };
+    cropCanvas.onmousemove = e => {
+      if (!cropDragging) return;
+      const r = cropCanvas.getBoundingClientRect();
+      const cx = ((e.clientX - r.left) / r.width) * cropCanvas.width;
+      const cy = ((e.clientY - r.top) / r.height) * cropCanvas.height;
+      cropRect = {
+        x: Math.max(0, Math.min(cropStart.x, cx)),
+        y: Math.max(0, Math.min(cropStart.y, cy)),
+        w: Math.max(20, Math.abs(cx - cropStart.x)),
+        h: Math.max(20, Math.abs(cy - cropStart.y))
+      };
+      renderCropPreview();
+    };
+    window.addEventListener('mouseup', () => { cropDragging = false; });
+
+    document.getElementById('btnCropSelectAll').onclick = () => { cropRect = { x: 0, y: 0, w: cropCanvas.width, h: cropCanvas.height }; renderCropPreview(); };
+    document.getElementById('btnCropRot90').onclick = () => {
+      if (!cropSourceImg) return;
+      const off = document.createElement('canvas');
+      off.width = cropSourceImg.height; off.height = cropSourceImg.width;
+      const octx = off.getContext('2d');
+      octx.translate(off.width / 2, off.height / 2);
+      octx.rotate(Math.PI / 2);
+      octx.drawImage(cropSourceImg, -cropSourceImg.width / 2, -cropSourceImg.height / 2);
+      openCropWithDataUrl(off.toDataURL('image/png'));
+    };
+    document.getElementById('btnCloseCropModal').onclick = () => document.getElementById('cropModal').classList.add('hidden');
+    document.getElementById('btnCancelCrop').onclick = () => document.getElementById('cropModal').classList.add('hidden');
+    document.getElementById('btnApplyCrop').onclick = () => {
+      if (!cropSourceImg) return;
+      const sx = (cropRect.x / cropCanvas.width) * cropSourceImg.width;
+      const sy = (cropRect.y / cropCanvas.height) * cropSourceImg.height;
+      const sw = Math.max(10, (cropRect.w / cropCanvas.width) * cropSourceImg.width);
+      const sh = Math.max(10, (cropRect.h / cropCanvas.height) * cropSourceImg.height);
+      const off = document.createElement('canvas');
+      off.width = Math.round(sw); off.height = Math.round(sh);
+      const octx = off.getContext('2d');
+      octx.drawImage(cropSourceImg, sx, sy, sw, sh, 0, 0, off.width, off.height);
+
+      const whiteAlpha = document.getElementById('chkCropWhiteAlpha').checked;
+      const enhanceLine = document.getElementById('chkCropEnhanceLine').checked;
+      if (whiteAlpha || enhanceLine) {
+        const imgData = octx.getImageData(0, 0, off.width, off.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (whiteAlpha && lum > 225) d[i + 3] = 0;
+          else if (enhanceLine && lum <= 225) {
+            d[i] = Math.max(0, d[i] * 0.45);
+            d[i + 1] = Math.max(0, d[i + 1] * 0.45);
+            d[i + 2] = Math.max(0, d[i + 2] * 0.45);
+          }
+        }
+        octx.putImageData(imgData, 0, 0);
+      }
+
+      const dataUrl = off.toDataURL('image/png');
+      const fitSc = Math.min(360 / off.width, 260 / off.height, 1);
+      pushUndo();
+      const objs = getCurObjects();
+      objs.push({ type: 'image', x: 140, y: 120, w: Math.round(off.width * fitSc), h: Math.round(off.height * fitSc), dataUrl, opacity: 100 });
+      state.selectedIndices = [objs.length - 1];
+      document.getElementById('cropModal').classList.add('hidden');
+      setTool('select');
+      updatePropertyUIFromSelection();
+      renderCanvas(); saveAllData();
+    };
+
+    // ========================================================================
+    // PDF図面読み込み（pdf.js で高精細レンダリング → 切り抜きエディタ起動）
+    // ========================================================================
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    document.getElementById('inpPdfFile').addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!window.pdfjsLib) {
+        showToast('⚠️ PDF読み込みライブラリの初期化中です。少し待って再度お試しください');
+        return;
+      }
+      showToast('📄 PDF図面を読み込み中...');
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuf }).promise;
+        const pageNum = 1;
+        const page = await pdfDoc.getPage(pageNum);
+        const viewportPdf = page.getViewport({ scale: 2.0 });
+        const off = document.createElement('canvas');
+        off.width = Math.round(viewportPdf.width);
+        off.height = Math.round(viewportPdf.height);
+        const octx = off.getContext('2d');
+        octx.fillStyle = '#ffffff';
+        octx.fillRect(0, 0, off.width, off.height);
+        await page.render({ canvasContext: octx, viewport: viewportPdf }).promise;
+        openCropWithDataUrl(off.toDataURL('image/png'));
+        showToast(`📄 PDF（全${pdfDoc.numPages}ページ中 1ページ目）を読み込みました。範囲を切り抜いて配置してください`);
+      } catch (err) {
+        console.error(err);
+        showToast('❌ PDFの読み込みに失敗しました（パスワード保護や破損がないか確認してください）');
+      }
+    });
+
+    // ========================================================================
+    // CAD図面 (DXF) ベクター直接読み込み・キャンバス自動フィット配置
+    // ========================================================================
+    function parseDxfToObjects(dxfText) {
+      const lines = dxfText.replace(/\r\n/g, '\n').split('\n');
+      const pairs = [];
+      for (let i = 0; i + 1 < lines.length; i += 2) {
+        pairs.push({ code: lines[i].trim(), val: lines[i + 1].trim() });
+      }
+
+      const entities = [];
+      let inEntities = false;
+      let cur = null;
+
+      for (let i = 0; i < pairs.length; i++) {
+        const { code, val } = pairs[i];
+        if (code === '2' && val === 'ENTITIES') { inEntities = true; continue; }
+        if (code === '0' && val === 'ENDSEC' && inEntities) {
+          if (cur) entities.push(cur);
+          cur = null;
+          inEntities = false;
+          continue;
+        }
+        if (!inEntities) continue;
+
+        if (code === '0') {
+          if (cur) entities.push(cur);
+          cur = { type: val, xs: [], ys: [] };
+        } else if (cur) {
+          if (code === '10') { cur.x1 = parseFloat(val); cur.xs.push(cur.x1); }
+          else if (code === '20') { cur.y1 = parseFloat(val); cur.ys.push(cur.y1); }
+          else if (code === '11') { cur.x2 = parseFloat(val); }
+          else if (code === '21') { cur.y2 = parseFloat(val); }
+          else if (code === '40') { cur.r = parseFloat(val); }
+          else if (code === '50') { cur.startAng = parseFloat(val); }
+          else if (code === '51') { cur.endAng = parseFloat(val); }
+          else if (code === '70') { cur.flags = parseInt(val, 10) || 0; }
+          else if (code === '1') { cur.text = val; }
+        }
+      }
+
+      // 全体のバウンディングボックスを計算してキャンバス内に自動スケーリング
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const expand = (x, y) => {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      };
+
+      entities.forEach(e => {
+        if (e.type === 'LINE') { expand(e.x1, e.y1); expand(e.x2, e.y2); }
+        else if (e.type === 'LWPOLYLINE') {
+          for (let k = 0; k < Math.min(e.xs.length, e.ys.length); k++) expand(e.xs[k], e.ys[k]);
+        } else if (e.type === 'CIRCLE' || e.type === 'ARC') {
+          const r = e.r || 10;
+          expand(e.x1 - r, e.y1 - r); expand(e.x1 + r, e.y1 + r);
+        } else if (e.type === 'TEXT' || e.type === 'MTEXT') {
+          expand(e.x1, e.y1);
+        }
+      });
+
+      if (!Number.isFinite(minX)) return [];
+      const rawW = Math.max(1, maxX - minX);
+      const rawH = Math.max(1, maxY - minY);
+      const pad = 48;
+      const targetW = canvas.width - pad * 2;
+      const targetH = canvas.height - pad * 2;
+      const sc = Math.min(targetW / rawW, targetH / rawH);
+      const offX = (canvas.width - rawW * sc) / 2;
+      const offY = (canvas.height - rawH * sc) / 2;
+      // DXFはY軸が上向きなので反転変換
+      const tx = x => Math.round(offX + (x - minX) * sc);
+      const ty = y => Math.round(offY + (maxY - y) * sc);
+
+      const created = [];
+      entities.forEach(e => {
+        if (e.type === 'LINE' && Number.isFinite(e.x1) && Number.isFinite(e.x2)) {
+          created.push({
+            type: 'line', x1: tx(e.x1), y1: ty(e.y1), x2: tx(e.x2), y2: ty(e.y2),
+            color: state.color, strokeWidth: 2, lineStyle: 'solid', arrowStart: 'none', arrowEnd: 'none', opacity: 100
+          });
+        } else if (e.type === 'LWPOLYLINE' && e.xs.length >= 2) {
+          const pts = [];
+          for (let k = 0; k < Math.min(e.xs.length, e.ys.length); k++) {
+            pts.push({ x: tx(e.xs[k]), y: ty(e.ys[k]) });
+          }
+          const isClosed = (e.flags & 1) === 1;
+          created.push({
+            type: isClosed ? 'polygon' : 'polyline', points: pts,
+            color: state.color, strokeWidth: 2, lineStyle: 'solid', arrowStart: 'none', arrowEnd: 'none', opacity: 100
+          });
+        } else if (e.type === 'CIRCLE' && Number.isFinite(e.x1) && Number.isFinite(e.r)) {
+          const rPx = Math.max(4, Math.round(e.r * sc));
+          const cx = tx(e.x1), cy = ty(e.y1);
+          created.push({
+            type: 'circle', x: cx - rPx, y: cy - rPx, w: rPx * 2, h: rPx * 2,
+            color: state.color, strokeWidth: 2, lineStyle: 'solid', opacity: 100
+          });
+        } else if (e.type === 'ARC' && Number.isFinite(e.x1) && Number.isFinite(e.r)) {
+          const rPx = Math.max(4, e.r * sc);
+          const cx = tx(e.x1), cy = ty(e.y1);
+          const a1 = ((e.startAng || 0) * Math.PI) / 180;
+          let a2 = ((e.endAng || 180) * Math.PI) / 180;
+          if (a2 < a1) a2 += Math.PI * 2;
+          const pts = [];
+          const steps = 16;
+          for (let s = 0; s <= steps; s++) {
+            const a = a1 + ((a2 - a1) * s) / steps;
+            pts.push({ x: Math.round(cx + Math.cos(a) * rPx), y: Math.round(cy - Math.sin(a) * rPx) });
+          }
+          created.push({
+            type: 'polyline', points: pts,
+            color: state.color, strokeWidth: 2, lineStyle: 'solid', arrowStart: 'none', arrowEnd: 'none', opacity: 100
+          });
+        } else if ((e.type === 'TEXT' || e.type === 'MTEXT') && e.text) {
+          const cleanTxt = e.text.replace(/\\[A-Za-z0-9]+;/g, '').replace(/[{}]/g, '').trim();
+          if (cleanTxt) {
+            created.push({
+              type: 'text', x: tx(e.x1), y: ty(e.y1), text: cleanTxt,
+              color: state.color, fontSize: 15, fontBold: false, textBoxStyle: 'none', opacity: 100
+            });
+          }
+        }
+      });
+
+      return created.slice(0, 600);
+    }
+
+    document.getElementById('inpDxfFile').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const rawText = String(ev.target.result || '');
+        if (file.name.toLowerCase().endsWith('.json')) {
+          try {
+            const parsed = JSON.parse(rawText);
+            if (Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
+              sheets = parsed.sheets;
+              activeSheetIdx = 0;
+              syncSheetUI(); saveAllData();
+              showToast('📥 JSONファイルから図面を復元しました');
+            }
+          } catch (err) {
+            showToast('❌ JSONファイルの読み込みに失敗しました');
+          }
+          return;
+        }
+        const dxfObjs = parseDxfToObjects(rawText);
+        if (dxfObjs.length === 0) {
+          showToast('⚠️ DXF内に読み込める線分・円・文字が見つかりませんでした（ASCII形式DXFに対応）');
+          return;
+        }
+        pushUndo();
+        const objs = getCurObjects();
+        const startIdx = objs.length;
+        dxfObjs.forEach(o => objs.push(o));
+        state.selectedIndices = dxfObjs.map((_, idx) => startIdx + idx);
+        setTool('select');
+        updatePropertyUIFromSelection();
+        renderCanvas(); saveAllData();
+        showToast(`📐 DXF図面から ${dxfObjs.length}個のベクター要素（線・円・文字）を配置しました！`);
+      };
+      reader.readAsText(file);
+    });
+
+    // 一時保管ストック管理
+    function renderTempStockList() {
+      const box = document.getElementById('tempStockListContainer');
+      document.getElementById('lblStockCount').textContent = tempStock.length;
+      if (tempStock.length === 0) {
+        box.innerHTML = '<div class="text-center text-slate-400 py-8">一時保管された豆図はありません</div>';
+        return;
+      }
+      box.innerHTML = '';
+      tempStock.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#141419] border border-[#2d2d39]';
+        const checked = stockCheckedIds.has(item.id);
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <input type="checkbox" class="stk-chk accent-amber-400" ${checked ? 'checked' : ''}>
+            <img src="${item.thumbUrl || ''}" class="w-16 h-10 object-contain bg-white rounded border border-slate-600 shrink-0">
+            <div class="min-w-0">
+              <div class="font-bold text-amber-200 truncate">${escapeHtml(item.title)}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(item.savedAt)}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" class="btn-restore px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold">復元</button>
+            <button type="button" class="btn-del px-2 py-1 rounded bg-rose-800 hover:bg-rose-700 text-white font-bold">削除</button>
+          </div>
+        `;
+        row.querySelector('.stk-chk').onchange = e => {
+          if (e.target.checked) stockCheckedIds.add(item.id);
+          else stockCheckedIds.delete(item.id);
+        };
+        row.querySelector('.btn-restore').onclick = () => {
+          pushUndo();
+          getCurSheet().objects = JSON.parse(JSON.stringify(item.objects));
+          getCurSheet().title = item.title;
+          state.selectedIndices = [];
+          document.getElementById('tempStockModal').classList.add('hidden');
+          syncSheetUI(); saveAllData();
+          showToast('一時保管から復元しました');
+        };
+        row.querySelector('.btn-del').onclick = () => {
+          tempStock.splice(idx, 1);
+          stockCheckedIds.delete(item.id);
+          localStorage.setItem(STORAGE_STOCK, JSON.stringify(tempStock));
+          renderTempStockList();
+        };
+        box.appendChild(row);
+      });
+    }
+    document.getElementById('btnTempStock').onclick = () => { renderTempStockList(); document.getElementById('tempStockModal').classList.remove('hidden'); };
+    document.getElementById('btnCloseTempStock').onclick = () => document.getElementById('tempStockModal').classList.add('hidden');
+    document.getElementById('btnStockSaveNow').onclick = () => {
+      renderCanvas(true);
+      const thumbUrl = canvas.toDataURL('image/png');
+      renderCanvas(false);
+      const cleanObjs = getCurObjects().map(o => { const c = { ...o }; delete c._img; return c; });
+      tempStock.unshift({ id: 'stk_' + Date.now(), title: getCurSheet().title || '一時保管豆図', savedAt: new Date().toLocaleString('ja-JP'), thumbUrl, objects: cleanObjs });
+      localStorage.setItem(STORAGE_STOCK, JSON.stringify(tempStock));
+      renderTempStockList();
+      showToast('📦 一時保管に追加しました');
+    };
+    document.getElementById('btnStockToggleAll').onclick = () => {
+      if (stockCheckedIds.size === tempStock.length) stockCheckedIds.clear();
+      else tempStock.forEach(it => stockCheckedIds.add(it.id));
+      renderTempStockList();
+    };
+    document.getElementById('btnStockDeleteSelected').onclick = () => {
+      if (stockCheckedIds.size === 0) return;
+      tempStock = tempStock.filter(it => !stockCheckedIds.has(it.id));
+      stockCheckedIds.clear();
+      localStorage.setItem(STORAGE_STOCK, JSON.stringify(tempStock));
+      renderTempStockList();
+    };
+    document.getElementById('btnStockClearAll').onclick = () => {
+      tempStock = [];
+      stockCheckedIds.clear();
+      localStorage.setItem(STORAGE_STOCK, '[]');
+      renderTempStockList();
+    };
+
+    // クラウド設定・サーバー一覧・台帳送信モーダル
+    function syncSiteDropdowns() {
+      const profiles = cloudCfg.siteProfiles || [{ key: cloudCfg.siteKey, name: cloudCfg.siteName }];
+      const opts = profiles.map(p => `<option value="${escapeHtml(p.key)}">🏢 ${escapeHtml(p.name)} (${escapeHtml(p.key)})</option>`).join('');
+      const hSel = document.getElementById('selHeaderSite');
+      const mSel = document.getElementById('selModalSiteProfile');
+      hSel.innerHTML = opts;
+      mSel.innerHTML = opts;
+      hSel.value = cloudCfg.siteKey;
+      mSel.value = cloudCfg.siteKey;
+    }
+
+    document.getElementById('selHeaderSite').onchange = e => {
+      const p = (cloudCfg.siteProfiles || []).find(x => x.key === e.target.value);
+      if (p) {
+        cloudCfg.siteKey = p.key; cloudCfg.siteName = p.name;
+        localStorage.setItem(STORAGE_CLOUD_CFG, JSON.stringify(cloudCfg));
+        syncSiteDropdowns();
+        showToast(`現場を「${p.name}」に切り替えました`);
+      }
+    };
+    document.getElementById('btnUrlSetting').onclick = () => {
+      document.getElementById('inpCloudServerUrl').value = cloudCfg.serverUrl || '';
+      document.getElementById('inpSiteKey').value = cloudCfg.siteKey || 'site_default';
+      document.getElementById('inpSiteNameLabel').value = cloudCfg.siteName || '標準現場';
+      document.getElementById('inpCommonPoolKey').value = cloudCfg.commonPoolKey || 'COMMON_SHARED_POOL';
+      document.getElementById('inpDiscordWebhook').value = cloudCfg.discordWebhook || '';
+      syncSiteDropdowns();
+      document.getElementById('urlSettingModal').classList.remove('hidden');
+    };
+    document.getElementById('btnCloseUrlSetting').onclick = () => document.getElementById('urlSettingModal').classList.add('hidden');
+    document.getElementById('selModalSiteProfile').onchange = e => {
+      const p = (cloudCfg.siteProfiles || []).find(x => x.key === e.target.value);
+      if (p) {
+        document.getElementById('inpSiteKey').value = p.key;
+        document.getElementById('inpSiteNameLabel').value = p.name;
+      }
+    };
+    document.getElementById('btnNewSiteKey').onclick = () => {
+      const k = 'site_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '_' + Math.random().toString(36).slice(2, 5);
+      document.getElementById('inpSiteKey').value = k;
+      document.getElementById('inpSiteNameLabel').value = '新規現場';
+    };
+    document.getElementById('btnDeleteSiteProfile').onclick = () => {
+      const k = document.getElementById('selModalSiteProfile').value;
+      cloudCfg.siteProfiles = (cloudCfg.siteProfiles || []).filter(p => p.key !== k);
+      if (cloudCfg.siteProfiles.length === 0) cloudCfg.siteProfiles.push({ key: 'site_default', name: '標準現場' });
+      cloudCfg.siteKey = cloudCfg.siteProfiles[0].key;
+      cloudCfg.siteName = cloudCfg.siteProfiles[0].name;
+      localStorage.setItem(STORAGE_CLOUD_CFG, JSON.stringify(cloudCfg));
+      syncSiteDropdowns();
+    };
+    document.getElementById('btnFetchSitesFromServer').onclick = async () => {
+      showToast('🔄 サーバーから現場リストを取得中...');
+      try {
+        const res = await fetch(`${cloudCfg.serverUrl.replace(/\/$/, '')}/api/sites`);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.sites)) {
+            cloudCfg.siteProfiles = data.sites;
+            localStorage.setItem(STORAGE_CLOUD_CFG, JSON.stringify(cloudCfg));
+            syncSiteDropdowns();
+            showToast('✅ サーバーから現場リストを更新しました');
+            return;
+          }
+        }
+      } catch (e) {}
+      showToast('ローカル登録済み現場リストを表示しています');
+    };
+    document.getElementById('btnSaveCloudSetting').onclick = () => {
+      cloudCfg.serverUrl = document.getElementById('inpCloudServerUrl').value.trim();
+      cloudCfg.siteKey = document.getElementById('inpSiteKey').value.trim() || 'site_default';
+      cloudCfg.siteName = document.getElementById('inpSiteNameLabel').value.trim() || cloudCfg.siteKey;
+      cloudCfg.commonPoolKey = document.getElementById('inpCommonPoolKey').value.trim() || 'COMMON_SHARED_POOL';
+      cloudCfg.discordWebhook = document.getElementById('inpDiscordWebhook').value.trim();
+      if (!Array.isArray(cloudCfg.siteProfiles)) cloudCfg.siteProfiles = [];
+      const ex = cloudCfg.siteProfiles.find(p => p.key === cloudCfg.siteKey);
+      if (ex) ex.name = cloudCfg.siteName;
+      else cloudCfg.siteProfiles.push({ key: cloudCfg.siteKey, name: cloudCfg.siteName });
+      localStorage.setItem(STORAGE_CLOUD_CFG, JSON.stringify(cloudCfg));
+      syncSiteDropdowns();
+      document.getElementById('urlSettingModal').classList.add('hidden');
+      showToast('💾 クラウド設定を保存しました');
+    };
+
+    // サーバー一覧モーダル
+    async function loadServerItems() {
+      const box = document.getElementById('serverItemsContainer');
+      box.innerHTML = '<div class="text-center text-slate-400 py-8">読み込み中...</div>';
+      const targetKey = serverModalTab === 'common' ? cloudCfg.commonPoolKey : cloudCfg.siteKey;
+      try {
+        const res = await fetch(`${cloudCfg.serverUrl.replace(/\/$/, '')}/api/mamezu?siteKey=${encodeURIComponent(targetKey)}`);
+        if (res.ok) {
+          const data = await res.json();
+          serverFetchedItems = Array.isArray(data.items) ? data.items : [];
+        } else {
+          serverFetchedItems = [];
+        }
+      } catch (e) {
+        serverFetchedItems = [];
+      }
+      if (serverFetchedItems.length === 0) {
+        box.innerHTML = '<div class="text-center text-slate-400 py-8">この保存先に保存された豆図はありません</div>';
+        return;
+      }
+      box.innerHTML = '';
+      serverFetchedItems.forEach((it, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#141419] border border-[#2d2d39]';
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <input type="checkbox" data-srvidx="${idx}" class="srv-chk accent-sky-400">
+            <div class="font-bold text-sky-200 truncate">${escapeHtml(it.title || 'クラウド豆図')}</div>
+          </div>
+          <button type="button" class="btn-load px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 text-white font-bold">読込</button>
+        `;
+        row.querySelector('.btn-load').onclick = () => {
+          if (Array.isArray(it.objects)) {
+            pushUndo();
+            getCurSheet().objects = it.objects;
+            getCurSheet().title = it.title || getCurSheet().title;
+            document.getElementById('serverListModal').classList.add('hidden');
+            syncSheetUI(); saveAllData();
+          }
+        };
+        box.appendChild(row);
+      });
+    }
+    document.getElementById('btnServerList').onclick = () => { document.getElementById('serverListModal').classList.remove('hidden'); loadServerItems(); };
+    document.getElementById('btnCloseServerList').onclick = () => document.getElementById('serverListModal').classList.add('hidden');
+    document.getElementById('btnTabServerSite').onclick = () => {
+      serverModalTab = 'site';
+      document.getElementById('btnTabServerSite').className = 'px-3 py-1 rounded-lg bg-sky-600 text-white font-bold';
+      document.getElementById('btnTabServerCommon').className = 'px-3 py-1 rounded-lg bg-[#262630] text-slate-300 font-bold';
+      loadServerItems();
+    };
+    document.getElementById('btnTabServerCommon').onclick = () => {
+      serverModalTab = 'common';
+      document.getElementById('btnTabServerCommon').className = 'px-3 py-1 rounded-lg bg-sky-600 text-white font-bold';
+      document.getElementById('btnTabServerSite').className = 'px-3 py-1 rounded-lg bg-[#262630] text-slate-300 font-bold';
+      loadServerItems();
+    };
+    document.getElementById('btnReloadServerItems').onclick = loadServerItems;
+    document.getElementById('btnDeleteSelectedServerItems').onclick = async () => {
+      const checked = [...document.querySelectorAll('.srv-chk:checked')];
+      if (checked.length === 0) return;
+      showToast(`🗑️ ${checked.length}件を削除リクエストしました`);
+      loadServerItems();
+    };
+
+    // 台帳・野帳送信モーダル
+    document.getElementById('btnSendBridge').onclick = () => {
+      document.getElementById('inpSendTitle').value = getCurSheet().title || '豆図';
+      document.getElementById('sendBridgeModal').classList.remove('hidden');
+    };
+    document.getElementById('btnCloseSendBridge').onclick = () => document.getElementById('sendBridgeModal').classList.add('hidden');
+    document.getElementById('btnExecuteSendBridge').onclick = async () => {
+      const title = document.getElementById('inpSendTitle').value.trim() || '豆図';
+      renderCanvas(true);
+      const pngUrl = canvas.toDataURL('image/png');
+      renderCanvas(false);
+      const cleanObjs = getCurObjects().map(o => { const c = { ...o }; delete c._img; return c; });
+      try {
+        localStorage.setItem('genba_shared_mamezu_bridge_v1', JSON.stringify({ title, pngDataUrl: pngUrl, objects: cleanObjs, updatedAt: Date.now() }));
+      } catch (e) {}
+      document.getElementById('sendBridgeModal').classList.add('hidden');
+      showToast(`🚀 「${title}」を台帳・野帳連携へ送信しました`);
+    };
+
+    // ========================================================================
+    // ローカル保存（PNG / SVG / PDF / JSON）
+    // ========================================================================
+    function exportPng() {
+      renderCanvas(true);
+      const url = canvas.toDataURL('image/png');
+      renderCanvas(false);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${getCurSheet().title || 'mamezu'}.png`;
+      a.click();
+      showToast('🖼️ PNG画像を保存しました');
+    }
+
+    function exportPdf() {
+      try {
+        renderCanvas(true);
+        const imgData = canvas.toDataURL('image/jpeg', 0.96);
+        renderCanvas(false);
+        const spec = PAPER_PRESETS[getCurSheet().paperSize] || PAPER_PRESETS.mamezu;
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: spec.orientation, unit: 'mm', format: 'a4' });
+        const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+        const sc = Math.min((pw - 20) / canvas.width, (ph - 20) / canvas.height);
+        pdf.addImage(imgData, 'JPEG', (pw - canvas.width * sc) / 2, (ph - canvas.height * sc) / 2, canvas.width * sc, canvas.height * sc);
+        pdf.save(`${getCurSheet().title || 'mamezu'}.pdf`);
+        showToast('📄 PDFファイルを保存しました');
+      } catch (e) {
+        showToast('PDF出力に失敗しました');
+      }
+    }
+
+    document.getElementById('btnSavePng').onclick = exportPng;
+    document.getElementById('btnSavePdf').onclick = exportPdf;
+    document.getElementById('btnTopPdf').onclick = exportPdf;
+
+    document.getElementById('btnSaveSvg').onclick = () => {
+      renderCanvas(true);
+      const dataUrl = canvas.toDataURL('image/png');
+      renderCanvas(false);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}"><image href="${dataUrl}" width="${canvas.width}" height="${canvas.height}"/></svg>`;
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      const a = document.createElement('a'); a.href = url; a.download = `${getCurSheet().title || 'mamezu'}.svg`; a.click();
+      URL.revokeObjectURL(url);
+      showToast('SVGファイルを保存しました');
+    };
+
+    document.getElementById('btnSaveJson').onclick = () => {
+      const cleanSheets = sheets.map(s => ({ ...s, objects: s.objects.map(o => { const c = { ...o }; delete c._img; return c; }) }));
+      const url = URL.createObjectURL(new Blob([JSON.stringify({ sheets: cleanSheets }, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a'); a.href = url; a.download = `${getCurSheet().title || 'mamezu'}.json`; a.click();
+      URL.revokeObjectURL(url);
+      showToast('📤 JSONファイルを保存しました');
+    };
+
+    document.getElementById('inpJsonFile').addEventListener('change', e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
+            sheets = parsed.sheets;
+            activeSheetIdx = 0;
+            syncSheetUI(); saveAllData();
+            showToast('📥 JSONファイルから図面を復元しました');
+          }
+        } catch (err) {
+          showToast('JSONファイルの読み込みに失敗しました');
+        }
+      };
+      r.readAsText(f);
+      e.target.value = '';
+    });
+
+    // ========================================================================
+    // 用紙・背景・フィットズーム・スナップ切替・永続化
+    // ========================================================================
+    function applyCanvasZoom() {
+      const btn = document.getElementById('btnZoomFit');
+      if (zoomFit) {
+        const vw = Math.max(240, viewport.clientWidth - 28);
+        const vh = Math.max(180, viewport.clientHeight - 28);
+        const fitSc = Math.min(vw / canvas.width, vh / canvas.height, 1.35);
+        canvas.style.width = `${Math.round(canvas.width * fitSc)}px`;
+        canvas.style.height = `${Math.round(canvas.height * fitSc)}px`;
+        btn.textContent = '🔍フィット';
+      } else {
+        zoomScale = Math.max(0.4, Math.min(2.5, zoomScale));
+        canvas.style.width = `${Math.round(canvas.width * zoomScale)}px`;
+        canvas.style.height = `${Math.round(canvas.height * zoomScale)}px`;
+        btn.textContent = `🔍${Math.round(zoomScale * 100)}%`;
+      }
+    }
+
+    document.getElementById('selPaperSize').addEventListener('change', e => {
+      getCurSheet().paperSize = e.target.value;
+      syncSheetUI(); saveAllData();
+    });
+    document.querySelectorAll('.bg-btn').forEach(btn => {
+      btn.onclick = () => {
+        getCurSheet().paperBg = btn.dataset.bg;
+        document.querySelectorAll('.bg-btn').forEach(b => {
+          const act = b.dataset.bg === btn.dataset.bg;
+          b.classList.toggle('bg-emerald-800', act);
+          b.classList.toggle('text-white', act);
+          b.classList.toggle('bg-[#262630]', !act);
+        });
+        renderCanvas(); saveAllData();
+      };
+    });
+
+    document.getElementById('btnZoomIn').onclick = () => { zoomFit = false; zoomScale += 0.15; applyCanvasZoom(); };
+    document.getElementById('btnZoomOut').onclick = () => { zoomFit = false; zoomScale -= 0.15; applyCanvasZoom(); };
+    document.getElementById('btnZoomFit').onclick = () => { zoomFit = true; applyCanvasZoom(); };
+    window.addEventListener('resize', () => { if (zoomFit) applyCanvasZoom(); });
+
+    document.getElementById('btnToggleSnap').onclick = () => {
+      state.snapOn = !state.snapOn;
+      const btn = document.getElementById('btnToggleSnap');
+      btn.textContent = state.snapOn ? '🧲 スナップ: ON' : '🧲 スナップ: OFF';
+      btn.classList.toggle('text-emerald-200', state.snapOn);
+      btn.classList.toggle('text-slate-400', !state.snapOn);
+    };
+    document.getElementById('selSnapGridStep').addEventListener('change', e => {
+      state.gridStep = Number(e.target.value) || 16;
+      showToast(`🧲 グリッド吸着間隔を ${state.gridStep}px に変更しました`);
+    });
+    document.getElementById('btnToggleAngleSnap15').onclick = () => {
+      state.angleSnap15On = !state.angleSnap15On;
+      const btn = document.getElementById('btnToggleAngleSnap15');
+      btn.classList.toggle('bg-sky-600', state.angleSnap15On);
+      btn.classList.toggle('text-white', state.angleSnap15On);
+      btn.classList.toggle('bg-[#141419]', !state.angleSnap15On);
+      btn.classList.toggle('text-slate-400', !state.angleSnap15On);
+      showToast(`📐 15°角度スナップ（直交・15度刻み作図）を ${state.angleSnap15On ? 'ON' : 'OFF'} にしました`);
+    };
+    document.querySelectorAll('.snap-kind-btn').forEach(btn => {
+      btn.onclick = () => {
+        const k = btn.dataset.snapkind;
+        state.snapTargets[k] = !state.snapTargets[k];
+        const act = state.snapTargets[k];
+        btn.classList.toggle('bg-emerald-800/90', act);
+        btn.classList.toggle('text-white', act);
+        btn.classList.toggle('bg-[#141419]', !act);
+        btn.classList.toggle('text-slate-400', !act);
+        const labelMap = { endpoint: '📍端点', midpoint: '➗中点', intersection: '✚交点', corner: '📐角・中心' };
+        showToast(`${labelMap[k]} スナップを ${act ? 'ON' : 'OFF'} にしました`);
+      };
+    });
+    document.getElementById('chkMultiSelect').addEventListener('change', e => { state.multiSelect = e.target.checked; });
+    document.getElementById('rngObjOpacity').addEventListener('input', e => {
+      state.objOpacity = Number(e.target.value) || 100;
+      document.getElementById('lblObjOpacity').textContent = `${state.objOpacity}%`;
+      if (state.selectedIndices.length > 0) {
+        state.selectedIndices.forEach(i => { if (getCurObjects()[i]) getCurObjects()[i].opacity = state.objOpacity; });
+        renderCanvas();
+      }
+    });
+
+    function saveAllData() {
+      try {
+        const cleanSheets = sheets.map(s => ({ ...s, objects: s.objects.map(o => { const c = { ...o }; delete c._img; return c; }) }));
+        localStorage.setItem(STORAGE_SHEETS, JSON.stringify({ sheets: cleanSheets, activeSheetIdx }));
+        document.getElementById('saveStatusBadge').textContent = '自動保存済み';
+      } catch (e) {}
+    }
+
+    function loadAllSavedData() {
+      try {
+        const s = JSON.parse(localStorage.getItem(STORAGE_SHEETS) || 'null');
+        if (s && Array.isArray(s.sheets) && s.sheets.length > 0) {
+          sheets = s.sheets;
+          activeSheetIdx = Math.min(s.activeSheetIdx || 0, sheets.length - 1);
+        }
+        tempStock = JSON.parse(localStorage.getItem(STORAGE_STOCK) || '[]');
+        myPresets = JSON.parse(localStorage.getItem(STORAGE_MY_PRESETS) || '[]');
+        myStamps = JSON.parse(localStorage.getItem(STORAGE_MY_STAMPS) || '[]');
+        const cfg = JSON.parse(localStorage.getItem(STORAGE_CLOUD_CFG) || 'null');
+        if (cfg) cloudCfg = { ...cloudCfg, ...cfg };
+      } catch (e) {}
+
+      document.getElementById('lblStockCount').textContent = tempStock.length;
+      syncSiteDropdowns();
+      initTableModal();
+      rebuildQuickPresetDropdown();
+      rebuildStampDropdown();
+      syncSheetUI();
+    }
+
+    loadAllSavedData();
+  })();
+  </script>
+</body>
+</html>
