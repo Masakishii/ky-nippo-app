@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, getScopedDbKey, AccessContext } from "@/lib/access";
+import { mergeCoreSitesIntoKouban, syncKoubanSitesToCore } from "@/lib/siteBridge";
 import fs from "fs/promises";
 import path from "path";
 
@@ -54,8 +55,10 @@ async function handleRequest(
   if (route === "sites") {
     const dbKey = getScopedDbKey("ky_nippo_kouban_sites_v1", ctx);
     if (method === "GET") {
-      const sites = await readJsonSetting<any[]>(dbKey, []);
-      return NextResponse.json({ ok: true, sites });
+      const rawSites = await readJsonSetting<any[]>(dbKey, []);
+      const { merged, addedCount } = await mergeCoreSitesIntoKouban(ctx, rawSites);
+      if (addedCount > 0) await writeJsonSetting(dbKey, merged);
+      return NextResponse.json({ ok: true, sites: merged });
     }
     if (method === "DELETE") {
       if (!ctx.isManager) {
@@ -94,6 +97,7 @@ async function handleRequest(
     if (idx >= 0) sites[idx] = entry;
     else sites.unshift(entry);
     await writeJsonSetting(dbKey, sites);
+    await syncKoubanSitesToCore(ctx, [entry]);
     return NextResponse.json({ ok: true, site: entry });
   }
 

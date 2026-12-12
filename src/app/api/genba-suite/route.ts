@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, getScopedDbKey } from "@/lib/access";
+import { mergeCoreSitesIntoKouban, syncKoubanSitesToCore } from "@/lib/siteBridge";
 
 const KEY_MAP: Record<string, string> = {
   photo_ledger: "ky_nippo_photo_ledgers_v1",
@@ -45,7 +46,12 @@ export async function GET(req: Request) {
   const dbKey = getScopedDbKey(baseKey, ctx, forcePersonal);
 
   try {
-    const items = await readList(dbKey);
+    let items = await readList(dbKey);
+    if (kind === "kouban") {
+      const { merged, addedCount } = await mergeCoreSitesIntoKouban(ctx, items);
+      items = merged;
+      if (addedCount > 0) await writeList(dbKey, items);
+    }
     const siteSet = new Set<string>();
     const memberSet = new Set<string>();
 
@@ -57,7 +63,7 @@ export async function GET(req: Request) {
           .catch(() => []),
       ]);
       for (const s of Array.isArray(orgSites) ? orgSites : []) {
-        if (s?.name) siteSet.add(String(s.name).trim());
+        const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim());
       }
       for (const m of Array.isArray(orgMembers) ? orgMembers : []) {
         if (m?.status !== "retired" && m?.isActive !== false && m?.name) {
@@ -72,7 +78,7 @@ export async function GET(req: Request) {
           ?.findMany?.({ where: { userId: ctx.userId }, take: 50, orderBy: { createdAt: "desc" } })
           .catch(() => []),
       ]);
-      for (const s of Array.isArray(mySites) ? mySites : []) if (s?.name) siteSet.add(String(s.name).trim());
+      for (const s of Array.isArray(mySites) ? mySites : []) const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim());
       for (const r of Array.isArray(myRecords) ? myRecords : []) if (r?.siteName) siteSet.add(String(r.siteName).trim());
       for (const m of Array.isArray(myMembers) ? myMembers : []) if (m?.name) memberSet.add(String(m.name).trim());
     }
@@ -134,6 +140,7 @@ export async function POST(req: Request) {
 
     if (body.action === "replace_all" && Array.isArray(body.items)) {
       await writeList(dbKey, body.items);
+      if (kind === "kouban") await syncKoubanSitesToCore(ctx, body.items);
       return NextResponse.json({ ok: true, items: body.items });
     }
 
