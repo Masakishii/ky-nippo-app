@@ -165,6 +165,7 @@ export default function KoubanManagerPage() {
           }
         }
       }
+      /*__FORCE_LOCAL_SYNC__*/ loadedSettings.syncUrl = "/api/genba-sync";
       setSettings(loadedSettings);
       setDraftSettings(loadedSettings);
 

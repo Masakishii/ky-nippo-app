@@ -296,6 +296,7 @@ export default function StickyBoardPage() {
       const savedCfg = localStorage.getItem(STORAGE_CFG_KEY);
       if (savedCfg) {
         loadedCfg = { ...cfg, ...JSON.parse(savedCfg) };
+        /*__FORCE_LOCAL_SYNC__*/ loadedCfg.serverApiUrl = "/api/genba-sync";
         setCfg(loadedCfg);
       }
       const savedBoard = localStorage.getItem(STORAGE_BOARD_KEY);
