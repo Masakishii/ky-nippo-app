@@ -19,7 +19,21 @@ export type AccessContext = {
   email: string;
   name: string;
   isManager: boolean;
+  organizationId: string | null;
+  organizationName: string;
+  accountType: "organization" | "personal";
+  scopeKey: string;
+  personalScopeKey: string;
 };
+
+export function getScopedDbKey(
+  baseKey: string,
+  ctx: AccessContext,
+  forcePersonal = false
+): string {
+  const scope = forcePersonal ? ctx.personalScopeKey : ctx.scopeKey;
+  return `${baseKey}__${scope}`;
+}
 
 export async function getAccessContext(): Promise<AccessContext | null> {
   const session = await getSessionUser();
@@ -35,17 +49,25 @@ export async function getAccessContext(): Promise<AccessContext | null> {
   const name = String(user.name || "").trim();
 
   let isManager = false;
+  let organizationId: string | null = null;
+  let organizationName = "";
+
   try {
     const ownedOrg = await (prisma as any).organization?.findFirst?.({
       where: { ownerUserId: user.id },
-      select: { id: true },
+      select: { id: true, name: true },
     });
     if (ownedOrg) {
       isManager = true;
+      organizationId = String(ownedOrg.id);
+      organizationName = String(ownedOrg.name || "");
     } else if (((prisma as any).orgMember || (prisma as any).organizationMember)?.findMany) {
-      const allMembers = await ((prisma as any).orgMember || (prisma as any).organizationMember).findMany({
-        select: { role: true, loginId: true, name: true, userId: true },
-      }).catch(() => []);
+      const memberModel = (prisma as any).orgMember || (prisma as any).organizationMember;
+      const allMembers = await memberModel
+        .findMany({
+          select: { role: true, loginId: true, name: true, userId: true, organizationId: true },
+        })
+        .catch(() => []);
       const normName = name.replace(/\s+/g, "");
       const memberships = Array.isArray(allMembers)
         ? allMembers.filter((m: any) => {
@@ -54,22 +76,21 @@ export async function getAccessContext(): Promise<AccessContext | null> {
             if (normName && String(m.name || "").replace(/\s+/g, "") === normName) return true;
             return false;
           })
-        : await ((prisma as any).orgMember || (prisma as any).organizationMember).findMany({
-        where: {
-          OR: [
-            ...(email ? [{ loginId: email }] : []),
-            ...(name ? [{ name }] : []),
-          ],
-        },
-        select: { role: true },
-      });
-      if (
-        Array.isArray(memberships) &&
-        memberships.some((m: any) => MANAGER_ROLES.has(String(m?.role || "").toLowerCase()))
-      ) {
-        isManager = true;
-      } else if (Array.isArray(memberships) && memberships.length === 0) {
-        // 組織メンバー未所属の単独アカウントは自身のワークスペース管理者扱い
+        : [];
+
+      if (memberships.length > 0) {
+        organizationId = memberships[0]?.organizationId ? String(memberships[0].organizationId) : null;
+        if (organizationId) {
+          const orgRow = await (prisma as any).organization
+            ?.findUnique?.({ where: { id: organizationId }, select: { name: true } })
+            .catch(() => null);
+          organizationName = String(orgRow?.name || "");
+        }
+        if (memberships.some((m: any) => MANAGER_ROLES.has(String(m?.role || "").toLowerCase()))) {
+          isManager = true;
+        }
+      } else {
+        // 組織メンバー未所属の単独（個人）アカウント
         isManager = true;
       }
     } else {
@@ -79,11 +100,20 @@ export async function getAccessContext(): Promise<AccessContext | null> {
     isManager = false;
   }
 
+  const accountType: "organization" | "personal" = organizationId ? "organization" : "personal";
+  const personalScopeKey = `user:${user.id}`;
+  const scopeKey = organizationId ? `org:${organizationId}` : personalScopeKey;
+
   return {
     userId: user.id,
     email,
     name,
     isManager,
+    organizationId,
+    organizationName: organizationName || (accountType === "personal" ? `${name || email} (個人)` : "所属組織"),
+    accountType,
+    scopeKey,
+    personalScopeKey,
   };
 }
 

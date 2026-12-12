@@ -192,6 +192,31 @@ export default function KoubanManagerPage() {
     } catch {
       // ignore
     }
+    /*__TENANT_SCOPE_SYNC__*/
+    fetch("/api/genba-suite?kind=kouban", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (!res?.scope?.scopeKey) return;
+        const prevScope = localStorage.getItem("ky_active_scope_key");
+        if (prevScope && prevScope !== res.scope.scopeKey) {
+          for (const k of [
+            "genba_kouban_sites_v1",
+            "sticky_board_data_v1",
+            "sticky_board_cfg_v1",
+            "health_check_members",
+            "health_check_state",
+            "genba_shared_mamezu_bridge_v1",
+          ]) {
+            localStorage.removeItem(k);
+          }
+        }
+        localStorage.setItem("ky_active_scope_key", res.scope.scopeKey);
+        if (Array.isArray(res.items)) {
+          setSites(res.items);
+          localStorage.setItem(STORAGE_KEY_SITES, JSON.stringify(res.items));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const persistSites = (next: KoubanSiteItem[]) => {

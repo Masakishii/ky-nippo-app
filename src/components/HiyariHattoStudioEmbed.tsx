@@ -40,6 +40,7 @@ export default function HiyariHattoStudioEmbed({
   const [activeApp, setActiveApp] = useState<GenbaAppTab>(initialApp);
   const [fullView, setFullView] = useState<boolean>(false);
   const [extraQuery, setExtraQuery] = useState<string>("");
+  const [scopeBadge, setScopeBadge] = useState<string>("");
 
   useEffect(() => {
     if (initialApp) setActiveApp(initialApp);
@@ -49,6 +50,31 @@ export default function HiyariHattoStudioEmbed({
       const q = sp.toString();
       setExtraQuery(q ? `?${q}` : "");
     } catch {}
+    fetch("/api/genba-suite?kind=kouban", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (!res?.scope?.scopeKey) return;
+        const prevScope = localStorage.getItem("ky_active_scope_key");
+        if (prevScope && prevScope !== res.scope.scopeKey) {
+          for (const k of [
+            "genba_kouban_sites_v1",
+            "sticky_board_data_v1",
+            "sticky_board_cfg_v1",
+            "health_check_members",
+            "health_check_state",
+            "genba_shared_mamezu_bridge_v1",
+          ]) {
+            localStorage.removeItem(k);
+          }
+        }
+        localStorage.setItem("ky_active_scope_key", res.scope.scopeKey);
+        setScopeBadge(
+          res.scope.accountType === "organization"
+            ? `🏢 ${res.scope.organizationName}`
+            : `👤 ${res.scope.userName}`
+        );
+      })
+      .catch(() => {});
   }, [initialApp]);
 
   const currentTab = APP_TABS.find((t) => t.id === activeApp) || APP_TABS[0];
@@ -79,6 +105,11 @@ export default function HiyariHattoStudioEmbed({
         </div>
 
         <div className="flex items-center gap-1.5 ml-auto">
+          {scopeBadge && (
+            <span className="bg-emerald-900/80 border border-emerald-500/60 text-emerald-200 font-extrabold px-2 py-1 rounded whitespace-nowrap">
+              {scopeBadge}
+            </span>
+          )}
           <a
             href={iframeSrc}
             target="_blank"

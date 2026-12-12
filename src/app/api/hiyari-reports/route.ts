@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/access";
+import { requireAuth, getScopedDbKey } from "@/lib/access";
 
 const DB_KEY = "ky_nippo_hiyari_reports_v1";
 

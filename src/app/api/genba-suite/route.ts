@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/access";
+import { requireAuth, getScopedDbKey } from "@/lib/access";
 
 const KEY_MAP: Record<string, string> = {
   photo_ledger: "ky_nippo_photo_ledgers_v1",
@@ -34,35 +34,76 @@ async function writeList(dbKey: string, list: any[]): Promise<void> {
 export async function GET(req: Request) {
   const guard = await requireAuth();
   if (guard.error) return guard.error;
+  const { ctx } = guard;
 
   const { searchParams } = new URL(req.url);
   const kind = searchParams.get("kind") || "photo_ledger";
-  const dbKey = KEY_MAP[kind] || KEY_MAP.photo_ledger;
+  const baseKey = KEY_MAP[kind] || KEY_MAP.photo_ledger;
+  const dbKey = getScopedDbKey(baseKey, ctx);
 
   try {
-    const [items, org, members, recentRecords] = await Promise.all([
-      readList(dbKey),
-      (prisma as any).organization?.findFirst?.().catch(() => null),
-      (prisma as any).orgMember?.findMany?.({ orderBy: { createdAt: "asc" } }).catch(() => []),
-      (prisma as any).kyRecord?.findMany?.({ take: 80, orderBy: { createdAt: "desc" } }).catch(() => []),
-    ]);
-
+    const items = await readList(dbKey);
     const siteSet = new Set<string>();
-    for (const r of Array.isArray(recentRecords) ? recentRecords : []) {
-      if (r?.siteName) siteSet.add(String(r.siteName).trim());
+    const memberSet = new Set<string>();
+
+    if (ctx.organizationId) {
+      // 法人アカウント：自組織の OrgSite / OrgMember のみ取得
+      const [orgSites, orgMembers] = await Promise.all([
+        (prisma as any).orgSite
+          ?.findMany?.({ where: { organizationId: ctx.organizationId } })
+          .catch(() => []),
+        (prisma as any).orgMember
+          ?.findMany?.({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "asc" } })
+          .catch(() => []),
+      ]);
+      for (const s of Array.isArray(orgSites) ? orgSites : []) {
+        if (s?.name) siteSet.add(String(s.name).trim());
+      }
+      for (const m of Array.isArray(orgMembers) ? orgMembers : []) {
+        if (m?.status !== "retired" && m?.isActive !== false && m?.name) {
+          memberSet.add(String(m.name).trim());
+        }
+      }
+    } else {
+      // 個人アカウント：本人の Site / Member / KyRecord のみ取得
+      const [mySites, myMembers, myRecords] = await Promise.all([
+        (prisma as any).site?.findMany?.({ where: { userId: ctx.userId } }).catch(() => []),
+        (prisma as any).member?.findMany?.({ where: { userId: ctx.userId } }).catch(() => []),
+        (prisma as any).kyRecord
+          ?.findMany?.({ where: { userId: ctx.userId }, take: 50, orderBy: { createdAt: "desc" } })
+          .catch(() => []),
+      ]);
+      for (const s of Array.isArray(mySites) ? mySites : []) {
+        if (s?.name) siteSet.add(String(s.name).trim());
+      }
+      for (const r of Array.isArray(myRecords) ? myRecords : []) {
+        if (r?.siteName) siteSet.add(String(r.siteName).trim());
+      }
+      for (const m of Array.isArray(myMembers) ? myMembers : []) {
+        if (m?.name) memberSet.add(String(m.name).trim());
+      }
     }
 
-    const activeMembers = (Array.isArray(members) ? members : [])
-      .filter((m: any) => m.status !== "retired" && m.isActive !== false)
-      .map((m: any) => String(m.name || "").trim())
-      .filter(Boolean);
+    // 自スコープの工番マスタに登録されている現場名も候補へ追加
+    const koubanItems = await readList(getScopedDbKey(KEY_MAP.kouban, ctx));
+    for (const k of koubanItems) {
+      if (k?.site_name) siteSet.add(String(k.site_name).trim());
+    }
 
     return NextResponse.json({
       items,
+      scope: {
+        scopeKey: ctx.scopeKey,
+        accountType: ctx.accountType,
+        organizationId: ctx.organizationId,
+        organizationName: ctx.organizationName,
+        userId: ctx.userId,
+        userName: ctx.name || ctx.email,
+      },
       masters: {
-        orgName: org?.name || "",
+        orgName: ctx.organizationName,
         sites: Array.from(siteSet).filter(Boolean),
-        members: activeMembers,
+        members: Array.from(memberSet).filter(Boolean),
       },
     });
   } catch (err) {
@@ -74,11 +115,13 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const guard = await requireAuth();
   if (guard.error) return guard.error;
+  const { ctx } = guard;
 
   try {
     const body = await req.json();
     const kind = String(body.kind || "photo_ledger");
-    const dbKey = KEY_MAP[kind] || KEY_MAP.photo_ledger;
+    const baseKey = KEY_MAP[kind] || KEY_MAP.photo_ledger;
+    const dbKey = getScopedDbKey(baseKey, ctx);
     const list = await readList(dbKey);
 
     if (body.action === "delete" && body.id) {
@@ -96,7 +139,7 @@ export async function POST(req: Request) {
     const record = {
       id,
       title: String(body.title || "現場データ"),
-      savedBy: guard.ctx?.name || guard.ctx?.email || "担当者",
+      savedBy: ctx.name || ctx.email || "担当者",
       updatedAt: new Date().toISOString(),
       payload: body.payload || {},
     };
