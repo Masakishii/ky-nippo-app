@@ -4380,6 +4380,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <a href="/genba-suite?app=fieldnote" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-teal-50 text-teal-950 border-teal-400 hover:bg-teal-100 shadow-xs">📓 現場測量・野帳</a>
                 <a href="/genba-suite?app=photo_ledger" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-orange-50 text-orange-950 border-orange-400 hover:bg-orange-100 shadow-xs">📷 工事写真台帳</a>
                 <a href="/genba-suite?app=mamezu_cad" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-sky-50 text-sky-950 border-sky-400 hover:bg-sky-100 shadow-xs">📏 豆図Pro(旧CAD)</a>
+                <a href="/settings/storage" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-indigo-50 text-indigo-950 border-indigo-400 hover:bg-indigo-100 shadow-xs">☁️ 外部保存設定</a>
                 <a
                   href="/hiyari"
                   className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-rose-50 text-rose-950 border-rose-400 hover:bg-rose-100 shadow-xs"

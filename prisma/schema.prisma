@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -23,6 +23,8 @@ model User {
   sites          Site[]
   managerPin     String       @default("1234")
   members        Member[]
+  deletedAt      DateTime?
+  purgeAt        DateTime?
 }
 
 model KyRecord {
@@ -125,6 +127,8 @@ model Organization {
   defaultDailyWage    Int      @default(12000)
   defaultOvertimeRate Int      @default(2000)
   createdAt           DateTime @default(now())
+  deletedAt      DateTime?
+  purgeAt        DateTime?
 }
 
 model OrgMember {
@@ -275,4 +279,19 @@ model AuditLog {
   summary     String
   detailJson  String   @default("{}")
   createdAt   DateTime @default(now())
+}
+
+model StorageSyncConfig {
+  id             String    @id @default(cuid())
+  scopeKey       String    // ctx.scopeKey または ctx.personalScopeKey（safeFilePart後）
+  provider       String    // "nextcloud" | "sharepoint" | "gdrive" | "sftp" | "smb"
+  remotePath     String    // 例: "KY-Nippo/Backups"
+  credentialsEnc String    // AES-256-GCM で暗号化した接続情報JSON
+  isActive       Boolean   @default(true)
+  lastSyncAt     DateTime?
+  lastStatus     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([scopeKey, provider])
 }

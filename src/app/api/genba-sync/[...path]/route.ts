@@ -5,7 +5,8 @@ import { mergeCoreSitesIntoKouban, syncKoubanSitesToCore } from "@/lib/siteBridg
 import fs from "fs/promises";
 import path from "path";
 
-const MEDIA_DIR = path.join(process.cwd(), "public", "uploads", "genba-media");
+const STORAGE_ROOT = process.env.STORAGE_ROOT || "/home/ubuntu/ky-nippo-storage";
+const MEDIA_DIR = path.join(STORAGE_ROOT, "media");
 
 async function readJsonSetting<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -141,7 +142,7 @@ async function handleRequest(
     const fileName = `${mediaId}_${Date.now()}.${ext}`;
     const buf = Buffer.from(await file.arrayBuffer());
     await fs.writeFile(path.join(dir, fileName), buf);
-    const storageUrl = `/uploads/genba-media/${scopeFolder}/${fileName}`;
+    const storageUrl = `/api/files/${scopeFolder}/${fileName}`;
 
     const dbKey = getScopedDbKey("ky_nippo_media_pool_v1", ctx, usePersonal);
     const pool = await readJsonSetting<Record<string, any[]>>(dbKey, {});
