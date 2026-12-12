@@ -572,7 +572,7 @@ export async function DELETE(request: NextRequest) {
     .replace("navigator.serviceWorker.register('/sw.js')", "Promise.resolve()")
     .replace(
       "const res = await fetch(`${baseUrl}/api/sticky/push`, {",
-      "await fetch('/api/sticky/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_key: resolvedSiteKey, kouban_no: resolvedKouban, boardId: isPrivate ? 'PRIVATE' : undefined, source_app: 'logmemo', title: autoTitle, body: note.content, media_url: firstImg, ref_id: note.id }) }).catch(() => {});\n      const res = await fetch(`${baseUrl}/api/sticky/push`, {"
+      "await fetch('/api/sticky/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_key: resolvedSiteKey, kouban_no: resolvedKouban, boardId: isPrivate ? 'PRIVATE' : undefined, source_app: 'logmemo', title: firstLine, body: bodyLines || "（画像メモ）", media_url: params.imageUrl || "", ref_id: params.trackingId || "" }) }).catch(() => {});\n      const res = await fetch(`${baseUrl}/api/sticky/push`, {"
     );
   fs.writeFileSync("src/app/logmemo/page.tsx", mmPage, "utf8");
   console.log("✅ Integrated /logmemo");

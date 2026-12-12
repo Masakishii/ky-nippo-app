@@ -1876,7 +1876,7 @@ export default function App() {
 
     setPushingStickyIds((prev) => [...prev, trackId]);
     try {
-      await fetch('/api/sticky/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_key: resolvedSiteKey, kouban_no: resolvedKouban, boardId: isPrivate ? 'PRIVATE' : undefined, source_app: 'logmemo', title: autoTitle, body: note.content, media_url: firstImg, ref_id: note.id }) }).catch(() => {});
+      await fetch('/api/sticky/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_key: resolvedSiteKey, kouban_no: resolvedKouban, boardId: isPrivate ? 'PRIVATE' : undefined, source_app: 'logmemo', title: firstLine, body: bodyLines || "（画像メモ）", media_url: params.imageUrl || "", ref_id: params.trackingId || "" }) }).catch(() => {});
       const res = await fetch(`${baseUrl}/api/sticky/push`, {
         method: 'POST',
         headers: {
