@@ -63,7 +63,7 @@ export async function GET(req: Request) {
           .catch(() => []),
       ]);
       for (const s of Array.isArray(orgSites) ? orgSites : []) {
-        const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim());
+        { const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim()); }
       }
       for (const m of Array.isArray(orgMembers) ? orgMembers : []) {
         if (m?.status !== "retired" && m?.isActive !== false && m?.name) {
@@ -78,7 +78,7 @@ export async function GET(req: Request) {
           ?.findMany?.({ where: { userId: ctx.userId }, take: 50, orderBy: { createdAt: "desc" } })
           .catch(() => []),
       ]);
-      for (const s of Array.isArray(mySites) ? mySites : []) const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim());
+      for (const s of Array.isArray(mySites) ? mySites : []) { const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim()); }
       for (const r of Array.isArray(myRecords) ? myRecords : []) if (r?.siteName) siteSet.add(String(r.siteName).trim());
       for (const m of Array.isArray(myMembers) ? myMembers : []) if (m?.name) memberSet.add(String(m.name).trim());
     }

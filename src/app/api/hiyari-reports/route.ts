@@ -54,7 +54,7 @@ export async function GET(req: Request) {
         .filter((m: any) => m.status !== "retired" && m.isActive !== false)
         .map((m: any) => ({ id: m.id, name: m.name, jobType: m.jobType || m.roleLabel || "" }));
       branches = Array.isArray(orgBranches) ? orgBranches : [];
-      for (const s of Array.isArray(orgSites) ? orgSites : []) const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim());
+      for (const s of Array.isArray(orgSites) ? orgSites : []) { const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim()); }
     } else {
       const [myMembers, mySites] = await Promise.all([
         (prisma as any).member?.findMany?.({ where: { userId: ctx.userId } }).catch(() => []),
@@ -63,7 +63,7 @@ export async function GET(req: Request) {
       activeMembers = (Array.isArray(myMembers) ? myMembers : []).map((m: any) => ({
         id: m.id, name: m.name, jobType: "",
       }));
-      for (const s of Array.isArray(mySites) ? mySites : []) const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim());
+      for (const s of Array.isArray(mySites) ? mySites : []) { const sn = s?.siteName || s?.name; if (sn) siteSet.add(String(sn).trim()); }
     }
 
     return NextResponse.json({
