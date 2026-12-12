@@ -88,6 +88,7 @@ function normalizeMembers(raw: unknown, defaultStart = '', defaultEnd = ''): Dis
 
 export default function KoubanManagerPage() {
   const [sites, setSites] = useState<KoubanSiteItem[]>([]);
+  const [isManager, setIsManager] = useState<boolean>(true);
   const [settings, setSettings] = useState<IntegrationSettings>({
     syncUrl: '',
     mamezuAppUrl: '/genba-suite?app=mamezu_new',
@@ -146,8 +147,8 @@ export default function KoubanManagerPage() {
       }
 
       if (!loadedSettings.syncUrl) {
-        loadedSettings.syncUrl = 'https://genba-sync.thanksadd.workers.dev';
-        loadedSettings.syncUrl = 'https://genba-sync.thanksadd.workers.dev';
+        loadedSettings.syncUrl = '/api/genba-sync';
+        loadedSettings.syncUrl = '/api/genba-sync';
         for (const k of [
           'mamezu_studio_cloud_cfg_v1',
           'genba_cloud_sync_config_v1',
@@ -211,6 +212,7 @@ export default function KoubanManagerPage() {
           }
         }
         localStorage.setItem("ky_active_scope_key", res.scope.scopeKey);
+        if (typeof res.scope.isManager === "boolean") setIsManager(res.scope.isManager);
         if (Array.isArray(res.items)) {
           setSites(res.items);
           localStorage.setItem(STORAGE_KEY_SITES, JSON.stringify(res.items));
@@ -321,7 +323,7 @@ export default function KoubanManagerPage() {
   };
 
     const fetchNextAutoKoubanNo = async (targetYear?: string): Promise<string> => {
-    const base = (settings.syncUrl.trim() || 'https://genba-sync.thanksadd.workers.dev').replace(/\/+$/, '');
+    const base = (settings.syncUrl.trim() || '/api/genba-sync').replace(/\/+$/, '');
     const year = targetYear || String(new Date().getFullYear());
     const res = await fetch(`${base}/api/kouban/next?year=${encodeURIComponent(year)}`, { cache: 'no-store' });
     const data = await res.json();
@@ -350,7 +352,7 @@ export default function KoubanManagerPage() {
 
   const handlePromoteToOfficialKouban = async (site: KoubanSiteItem) => {
     if (promotingSiteKey) return;
-    const base = (settings.syncUrl.trim() || 'https://genba-sync.thanksadd.workers.dev').replace(/\/+$/, '');
+    const base = (settings.syncUrl.trim() || '/api/genba-sync').replace(/\/+$/, '');
     setPromotingSiteKey(site.site_key);
     try {
       const nextCode = await fetchNextAutoKoubanNo();
@@ -397,7 +399,7 @@ export default function KoubanManagerPage() {
 
   const handlePushSiteToStickyBoard = async (site: KoubanSiteItem) => {
     if (pushingStickyKey) return;
-    const base = (settings.syncUrl.trim() || 'https://genba-sync.thanksadd.workers.dev').replace(/\/+$/, '');
+    const base = (settings.syncUrl.trim() || '/api/genba-sync').replace(/\/+$/, '');
     const isPrivate = site.site_key.toUpperCase() === 'PRIVATE' || site.site_key.toLowerCase().startsWith('private_');
     const boardCode = isPrivate ? 'PRIVATE' : (site.kouban_no.trim() || site.site_key);
 
@@ -633,9 +635,17 @@ export default function KoubanManagerPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-800 pb-16">
+    <div className={`min-h-screen bg-slate-100 text-slate-800 pb-16 ${!isManager ? "kouban-readonly-mode" : ""}`}>
+      {!isManager && (
+        <style>{`
+          .kouban-readonly-mode button[title*="削除"],
+          .kouban-readonly-mode button[title*="編集"],
+          .kouban-readonly-mode button[title*="設定"],
+          .kouban-readonly-mode button[title*="新規"] { display: none !important; }
+        `}</style>
+      )}
       <div className="bg-indigo-950 text-white px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-indigo-800">
-        <span className="font-extrabold text-amber-300">🏗️ 自社統合システム連動：工番・現場統括ハブ</span>
+        <span className="font-extrabold text-amber-300">🏗️ 自社統合システム連動：工番・現場統括ハブ {!isManager && "（👁️ 一般作業員：閲覧専用）"}</span>
         <div className="flex items-center gap-2">
           <a href="/genba-suite" className="bg-indigo-700 hover:bg-indigo-600 px-2.5 py-1 rounded font-bold">統合スイート画面</a>
           <a href="/sticky-board" className="bg-amber-500 hover:bg-amber-400 text-slate-950 px-2.5 py-1 rounded font-extrabold">📌 付箋ボード</a>
@@ -1000,7 +1010,7 @@ export default function KoubanManagerPage() {
                       type="button"
                       onClick={() =>
                         openRelatedApp(
-                          settings.stickyAppUrl || 'https://sticky-board.thanksadd.workers.dev',
+                          settings.stickyAppUrl || '/sticky-board',
                           site,
                           '現場付箋ボード'
                         )
@@ -1032,7 +1042,7 @@ export default function KoubanManagerPage() {
               <h3 className="font-bold text-sm">✏️ 工番・現場情報の登録・整理</h3>
               <button
                 type="button"
-                onClick={() => setEditingSite(null)}
+                onClick={() => isManager && setEditingSite(null)}
                 className="text-slate-300 hover:text-white px-2"
               >
                 ✕
@@ -1382,7 +1392,7 @@ export default function KoubanManagerPage() {
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setEditingSite(null)}
+                onClick={() => isManager && setEditingSite(null)}
                 className="px-4 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700"
               >
                 キャンセル
@@ -1423,7 +1433,7 @@ export default function KoubanManagerPage() {
                   type="url"
                   value={draftSettings.syncUrl}
                   onChange={(e) => setDraftSettings({ ...draftSettings, syncUrl: e.target.value })}
-                  placeholder="https://genba-sync.thanksadd.workers.dev"
+                  placeholder="/api/genba-sync"
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono"
                 />
               </div>
@@ -1500,7 +1510,7 @@ export default function KoubanManagerPage() {
                     onChange={(e) =>
                       setDraftSettings({ ...draftSettings, stickyAppUrl: e.target.value })
                     }
-                    placeholder="https://sticky-board.thanksadd.workers.dev"
+                    placeholder="/sticky-board"
                     className="w-full border border-slate-300 rounded-xl px-3 py-1.5 font-mono"
                   />
                 </div>

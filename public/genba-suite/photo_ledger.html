@@ -1555,7 +1555,7 @@
       const photo = proj.photos[idx];
       if (!photo) return;
 
-      const baseUrl = ((cloudSyncConfig.activeUrl || '').trim() || 'https://genba-sync.thanksadd.workers.dev').replace(/\/+$/, '');
+      const baseUrl = ((cloudSyncConfig.activeUrl || '').trim() || '/api/genba-sync').replace(/\/+$/, '');
       const siteKey = (cloudSyncConfig.activeSiteKey || '').trim();
       const activeSite = (cloudSyncConfig.savedSites || []).find(s => s.siteKey === siteKey);
       const koubanSource = `${activeSite?.siteName || ''} ${proj.projectName || ''} ${siteKey}`;

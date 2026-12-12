@@ -1853,7 +1853,7 @@ export default function App() {
     const trackId = params.trackingId || 'draft_form';
     if (pushingStickyIds.includes(trackId)) return;
 
-    const baseUrl = (settings.syncUrl.trim() || 'https://genba-sync.thanksadd.workers.dev').replace(/\/+$/, '');
+    const baseUrl = (settings.syncUrl.trim() || '/api/genba-sync').replace(/\/+$/, '');
     const isPrivate =
       currentSpace?.category === 'private' ||
       settings.siteKey === DEFAULT_PRIVATE_KEY ||

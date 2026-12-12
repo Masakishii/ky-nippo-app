@@ -1291,7 +1291,7 @@
     }
 
     async function fetchFnCloudSitesList() {
-      const rawUrl = (document.getElementById('fn-cloud-url-input')?.value || fnCloudConfig.activeUrl || 'https://genba-sync.thanksadd.workers.dev').trim().replace(/\/+$/, '');
+      const rawUrl = (document.getElementById('fn-cloud-url-input')?.value || fnCloudConfig.activeUrl || '/api/genba-sync').trim().replace(/\/+$/, '');
       const msgEl = document.getElementById('fn-cloud-status-msg');
       if (msgEl) msgEl.textContent = '⏳ サーバーから工番・現場マスタを取得中...';
       try {
@@ -1323,7 +1323,7 @@
     }
 
     async function pushFieldnoteToStickyBoard(onlySelected = false) {
-      const rawUrl = (fnCloudConfig.activeUrl || 'https://genba-sync.thanksadd.workers.dev').trim().replace(/\/+$/, '');
+      const rawUrl = (fnCloudConfig.activeUrl || '/api/genba-sync').trim().replace(/\/+$/, '');
       const siteKey = (fnCloudConfig.activeSiteKey || 'PRIVATE').trim();
       const activeSite = (fnCloudConfig.savedSites || []).find(s => s.siteKey === siteKey);
       const koubanMatch = (activeSite?.siteName || '').match(/([A-Z]\d{4}-[0-9A-Z]{2})/);

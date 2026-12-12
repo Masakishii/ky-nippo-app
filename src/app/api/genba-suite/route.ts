@@ -7,6 +7,7 @@ const KEY_MAP: Record<string, string> = {
   fieldnote: "ky_nippo_fieldnotes_v1",
   health_check: "ky_nippo_health_checks_v1",
   kouban: "ky_nippo_kouban_sites_v1",
+  mamezu: "ky_nippo_mamezu_saved_v1",
 };
 
 async function readList(dbKey: string): Promise<any[]> {
@@ -38,8 +39,10 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const kind = searchParams.get("kind") || "photo_ledger";
+  const scopeParam = searchParams.get("scope") || "org";
+  const forcePersonal = scopeParam === "personal";
   const baseKey = KEY_MAP[kind] || KEY_MAP.photo_ledger;
-  const dbKey = getScopedDbKey(baseKey, ctx);
+  const dbKey = getScopedDbKey(baseKey, ctx, forcePersonal);
 
   try {
     const items = await readList(dbKey);
@@ -47,11 +50,8 @@ export async function GET(req: Request) {
     const memberSet = new Set<string>();
 
     if (ctx.organizationId) {
-      // 法人アカウント：自組織の OrgSite / OrgMember のみ取得
       const [orgSites, orgMembers] = await Promise.all([
-        (prisma as any).orgSite
-          ?.findMany?.({ where: { organizationId: ctx.organizationId } })
-          .catch(() => []),
+        (prisma as any).orgSite?.findMany?.({ where: { organizationId: ctx.organizationId } }).catch(() => []),
         (prisma as any).orgMember
           ?.findMany?.({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "asc" } })
           .catch(() => []),
@@ -65,7 +65,6 @@ export async function GET(req: Request) {
         }
       }
     } else {
-      // 個人アカウント：本人の Site / Member / KyRecord のみ取得
       const [mySites, myMembers, myRecords] = await Promise.all([
         (prisma as any).site?.findMany?.({ where: { userId: ctx.userId } }).catch(() => []),
         (prisma as any).member?.findMany?.({ where: { userId: ctx.userId } }).catch(() => []),
@@ -73,28 +72,21 @@ export async function GET(req: Request) {
           ?.findMany?.({ where: { userId: ctx.userId }, take: 50, orderBy: { createdAt: "desc" } })
           .catch(() => []),
       ]);
-      for (const s of Array.isArray(mySites) ? mySites : []) {
-        if (s?.name) siteSet.add(String(s.name).trim());
-      }
-      for (const r of Array.isArray(myRecords) ? myRecords : []) {
-        if (r?.siteName) siteSet.add(String(r.siteName).trim());
-      }
-      for (const m of Array.isArray(myMembers) ? myMembers : []) {
-        if (m?.name) memberSet.add(String(m.name).trim());
-      }
+      for (const s of Array.isArray(mySites) ? mySites : []) if (s?.name) siteSet.add(String(s.name).trim());
+      for (const r of Array.isArray(myRecords) ? myRecords : []) if (r?.siteName) siteSet.add(String(r.siteName).trim());
+      for (const m of Array.isArray(myMembers) ? myMembers : []) if (m?.name) memberSet.add(String(m.name).trim());
     }
 
-    // 自スコープの工番マスタに登録されている現場名も候補へ追加
     const koubanItems = await readList(getScopedDbKey(KEY_MAP.kouban, ctx));
-    for (const k of koubanItems) {
-      if (k?.site_name) siteSet.add(String(k.site_name).trim());
-    }
+    for (const k of koubanItems) if (k?.site_name) siteSet.add(String(k.site_name).trim());
 
     return NextResponse.json({
       items,
       scope: {
         scopeKey: ctx.scopeKey,
+        personalScopeKey: ctx.personalScopeKey,
         accountType: ctx.accountType,
+        isManager: ctx.isManager,
         organizationId: ctx.organizationId,
         organizationName: ctx.organizationName,
         userId: ctx.userId,
@@ -120,8 +112,18 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const kind = String(body.kind || "photo_ledger");
+    const forcePersonal = body.scope === "personal";
+
+    // 工番マスタの更新は管理者のみ許可
+    if (kind === "kouban" && !ctx.isManager) {
+      return NextResponse.json(
+        { error: "工番マスタの編集・削除は管理者アカウントのみ可能です" },
+        { status: 403 }
+      );
+    }
+
     const baseKey = KEY_MAP[kind] || KEY_MAP.photo_ledger;
-    const dbKey = getScopedDbKey(baseKey, ctx);
+    const dbKey = getScopedDbKey(baseKey, ctx, forcePersonal);
     const list = await readList(dbKey);
 
     if (body.action === "delete" && body.id) {
@@ -139,6 +141,7 @@ export async function POST(req: Request) {
     const record = {
       id,
       title: String(body.title || "現場データ"),
+      scope: forcePersonal ? "personal" : "org",
       savedBy: ctx.name || ctx.email || "担当者",
       updatedAt: new Date().toISOString(),
       payload: body.payload || {},

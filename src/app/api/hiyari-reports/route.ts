@@ -4,11 +4,9 @@ import { requireAuth, getScopedDbKey } from "@/lib/access";
 
 const DB_KEY = "ky_nippo_hiyari_reports_v1";
 
-async function readReports(): Promise<any[]> {
+async function readReports(dbKey: string): Promise<any[]> {
   try {
-    const row = await (prisma as any).adminSetting?.findUnique?.({
-      where: { key: DB_KEY },
-    });
+    const row = await (prisma as any).adminSetting?.findUnique?.({ where: { key: dbKey } });
     if (row?.value) {
       const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
       if (Array.isArray(parsed)) return parsed;
@@ -17,50 +15,67 @@ async function readReports(): Promise<any[]> {
   return [];
 }
 
-async function writeReports(list: any[]): Promise<void> {
+async function writeReports(dbKey: string, list: any[]): Promise<void> {
   const payload = JSON.stringify(list);
-  if ((prisma as any).adminSetting?.upsert) {
-    await (prisma as any).adminSetting.upsert({
-      where: { key: DB_KEY },
-      update: { value: payload },
-      create: { key: DB_KEY, value: payload },
-    });
-  }
+  await (prisma as any).adminSetting?.upsert?.({
+    where: { key: dbKey },
+    update: { value: payload },
+    create: { key: dbKey, value: payload },
+  });
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const guard = await requireAuth();
   if (guard.error) return guard.error;
+  const { ctx } = guard;
+
+  const { searchParams } = new URL(req.url);
+  const scope = searchParams.get("scope") === "personal" ? "personal" : "org";
+  const dbKey = getScopedDbKey(DB_KEY, ctx, scope === "personal");
 
   try {
-    const [reports, org, members, branches, recentRecords] = await Promise.all([
-      readReports(),
-      (prisma as any).organization?.findFirst?.().catch(() => null),
-      (prisma as any).orgMember?.findMany?.({ orderBy: { createdAt: "asc" } }).catch(() => []),
-      (prisma as any).orgBranch?.findMany?.({ orderBy: { sortOrder: "asc" } }).catch(() => []),
-      (prisma as any).kyRecord?.findMany?.({ take: 80, orderBy: { createdAt: "desc" } }).catch(() => []),
+    const [reports, personalReports, orgReports] = await Promise.all([
+      readReports(dbKey),
+      readReports(getScopedDbKey(DB_KEY, ctx, true)),
+      readReports(getScopedDbKey(DB_KEY, ctx, false)),
     ]);
 
     const siteSet = new Set<string>();
-    for (const r of Array.isArray(recentRecords) ? recentRecords : []) {
-      if (r?.siteName) siteSet.add(String(r.siteName).trim());
+    let activeMembers: Array<{ id: string; name: string; jobType: string }> = [];
+    let branches: any[] = [];
+
+    if (ctx.organizationId) {
+      const [orgMembers, orgBranches, orgSites] = await Promise.all([
+        (prisma as any).orgMember?.findMany?.({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "asc" } }).catch(() => []),
+        (prisma as any).orgBranch?.findMany?.({ where: { organizationId: ctx.organizationId }, orderBy: { sortOrder: "asc" } }).catch(() => []),
+        (prisma as any).orgSite?.findMany?.({ where: { organizationId: ctx.organizationId } }).catch(() => []),
+      ]);
+      activeMembers = (Array.isArray(orgMembers) ? orgMembers : [])
+        .filter((m: any) => m.status !== "retired" && m.isActive !== false)
+        .map((m: any) => ({ id: m.id, name: m.name, jobType: m.jobType || m.roleLabel || "" }));
+      branches = Array.isArray(orgBranches) ? orgBranches : [];
+      for (const s of Array.isArray(orgSites) ? orgSites : []) if (s?.name) siteSet.add(String(s.name).trim());
+    } else {
+      const [myMembers, mySites] = await Promise.all([
+        (prisma as any).member?.findMany?.({ where: { userId: ctx.userId } }).catch(() => []),
+        (prisma as any).site?.findMany?.({ where: { userId: ctx.userId } }).catch(() => []),
+      ]);
+      activeMembers = (Array.isArray(myMembers) ? myMembers : []).map((m: any) => ({
+        id: m.id, name: m.name, jobType: "",
+      }));
+      for (const s of Array.isArray(mySites) ? mySites : []) if (s?.name) siteSet.add(String(s.name).trim());
     }
 
-    const activeMembers = (Array.isArray(members) ? members : [])
-      .filter((m: any) => m.status !== "retired" && m.isActive !== false)
-      .map((m: any) => ({
-        id: m.id,
-        name: m.name,
-        jobType: m.jobType || m.roleLabel || "",
-      }));
-
     return NextResponse.json({
+      scope,
       reports,
+      counts: { personal: personalReports.length, org: orgReports.length },
       masters: {
-        orgName: org?.name || "",
-        currentUserName: guard.ctx?.name || "",
+        orgName: ctx.organizationName,
+        accountType: ctx.accountType,
+        currentUserName: ctx.name || ctx.email,
         members: activeMembers,
-        branches: Array.isArray(branches) ? branches : [],
+        branches,
         sites: Array.from(siteSet).filter(Boolean),
       },
     });
@@ -73,54 +88,34 @@ export async function GET() {
 export async function POST(req: Request) {
   const guard = await requireAuth();
   if (guard.error) return guard.error;
+  const { ctx } = guard;
 
   try {
     const body = await req.json();
-    const list = await readReports();
+    const scope = body.scope === "personal" ? "personal" : "org";
+    const dbKey = getScopedDbKey(DB_KEY, ctx, scope === "personal");
+    const list = await readReports(dbKey);
 
     if (body.action === "delete" && body.id) {
       const next = list.filter((x) => x.id !== body.id);
-      await writeReports(next);
+      await writeReports(dbKey, next);
       return NextResponse.json({ ok: true, reports: next });
     }
 
-    const data = body.data || {};
-    const f = data.fields || {};
-    const id = body.id || `hyr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const dateLabel =
-      f.year && f.month && f.day
-        ? `${f.year}-${String(f.month).padStart(2, "0")}-${String(f.day).padStart(2, "0")}`
-        : new Date().toISOString().slice(0, 10);
-
+    const id = body.id || `hiyari_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     const record = {
+      ...body,
       id,
-      title:
-        String(body.title || "").trim() ||
-        `${dateLabel} ${f.siteName || "現場未入力"}（${f.workerName || guard.ctx?.name || "報告者"}）`,
-      siteName: String(f.siteName || ""),
-      workerName: String(f.workerName || guard.ctx?.name || ""),
-      occurredDate: dateLabel,
-      where: String(f.where || ""),
-      situation: String(f.situation || "").slice(0, 200),
-      hasSketchOrPhoto: Boolean(data.sketchDataUrl || data.photoDataUrl),
-      submittedBy: guard.ctx?.name || guard.ctx?.email || "ユーザー",
+      scope,
+      savedBy: ctx.name || ctx.email || "担当者",
       updatedAt: new Date().toISOString(),
-      data,
     };
-
-    const existingIdx = list.findIndex((x) => x.id === id);
-    let next: any[];
-    if (existingIdx >= 0) {
-      next = [...list];
-      next[existingIdx] = record;
-    } else {
-      next = [record, ...list].slice(0, 500);
-    }
-
-    await writeReports(next);
+    const idx = list.findIndex((x) => x.id === id);
+    const next = idx >= 0 ? list.map((x, i) => (i === idx ? record : x)) : [record, ...list].slice(0, 200);
+    await writeReports(dbKey, next);
     return NextResponse.json({ ok: true, report: record, reports: next });
   } catch (err) {
     console.error("POST /api/hiyari-reports error:", err);
-    return NextResponse.json({ error: "ヒヤリハット報告書のDB保存に失敗しました" }, { status: 500 });
+    return NextResponse.json({ error: "保存に失敗しました" }, { status: 500 });
   }
 }

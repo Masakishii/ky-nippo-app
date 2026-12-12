@@ -71,7 +71,7 @@
 
     async function loadCloudData() {
       try {
-        const res = await fetch("/api/hiyari-reports", { cache: "no-store" });
+        const res = await /*__HIYARI_2LAYER__*/ fetch("/api/hiyari-reports?scope=" + (window.__hiyariScope || "org"), { cache: "no-store" });
         if (!res.ok) return;
         const json = await res.json();
         cachedReports = Array.isArray(json.reports) ? json.reports : [];
@@ -246,4 +246,37 @@
   } else {
     initKyNippoBridge();
   }
+})();
+
+;(function(){
+  function addScopeSwitch(){
+    const bar = document.getElementById("kyNippoBridgeBar") || document.body.firstElementChild;
+    if (!bar || document.getElementById("kyHiyariScopeSelect")) return;
+    const sel = document.createElement("select");
+    sel.id = "kyHiyariScopeSelect";
+    sel.style.cssText = "background:#0f172a;color:#fde68a;border:1px solid #fbbf24;border-radius:6px;padding:3px 6px;font-size:11px;font-weight:800;margin-left:6px;";
+    sel.innerHTML = "<option value=\"org\">🏢 組織共有(提出)</option><option value=\"personal\">👤 個人用(下書き)</option>";
+    sel.value = localStorage.getItem("ky_hiyari_scope") || "org";
+    window.__hiyariScope = sel.value;
+    sel.onchange = () => {
+      window.__hiyariScope = sel.value;
+      localStorage.setItem("ky_hiyari_scope", sel.value);
+      location.reload();
+    };
+    bar.appendChild(sel);
+
+    const origFetch = window.fetch;
+    window.fetch = function(input, init) {
+      try {
+        const u = typeof input === "string" ? input : input?.url || "";
+        if (u.startsWith("/api/hiyari-reports") && init && init.method === "POST" && typeof init.body === "string") {
+          const parsed = JSON.parse(init.body);
+          if (!parsed.scope) parsed.scope = window.__hiyariScope || "org";
+          init = { ...init, body: JSON.stringify(parsed) };
+        }
+      } catch(_){}
+      return origFetch.call(this, input, init);
+    };
+  }
+  setTimeout(addScopeSwitch, 600);
 })();

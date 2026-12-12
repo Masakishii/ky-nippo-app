@@ -643,7 +643,7 @@
 
         <div>
           <label class="block font-bold text-slate-300 mb-1">☁️ 同期サーバーURL (Cloudflare Workers)</label>
-          <input type="url" id="inpCloudServerUrl" value="https://genba-sync.thanksadd.workers.dev" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-white font-mono">
+          <input type="url" id="inpCloudServerUrl" value="/api/genba-sync" class="w-full bg-[#121216] border border-[#363644] rounded-lg px-3 py-1.5 text-white font-mono">
         </div>
 
         <div class="grid grid-cols-2 gap-2">
@@ -826,7 +826,7 @@
     let myPresets = [];
     let myStamps = [];
     let cloudCfg = {
-      serverUrl: 'https://genba-sync.thanksadd.workers.dev',
+      serverUrl: '/api/genba-sync',
       siteKey: 'site_default',
       siteName: '標準現場',
       commonPoolKey: 'COMMON_SHARED_POOL',
@@ -3441,5 +3441,6 @@
     loadAllSavedData();
   })();
   </script>
+  <script src="/genba-suite/ky_mamezu_cloud.js"></script>
 </body>
 </html>

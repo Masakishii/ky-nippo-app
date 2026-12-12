@@ -271,7 +271,7 @@ export default function StickyBoardPage() {
     boardName: '📌 現場・業務付箋ボード',
     projects: DEFAULT_PROJECTS,
     discordWebhookUrl: '',
-    serverApiUrl: 'https://genba-sync.thanksadd.workers.dev',
+    serverApiUrl: '/api/genba-sync',
     geminiApiKey: '',
     includeMascotInSns: true,
     includeSecretInSns: false,
@@ -422,7 +422,7 @@ export default function StickyBoardPage() {
 
   // 工番システム（genba-sync-api の /api/sites）から工番マスタを自動取得・統合
   const syncProjectsFromMaster = async (targetCfg: StickySyncConfig = cfg, silent = false) => {
-    const baseUrl = (targetCfg.serverApiUrl || 'https://genba-sync.thanksadd.workers.dev').replace(/\/+$/, '');
+    const baseUrl = (targetCfg.serverApiUrl || '/api/genba-sync').replace(/\/+$/, '');
     try {
       const res = await fetch(`${baseUrl}/api/sites`);
       if (!res.ok) return;

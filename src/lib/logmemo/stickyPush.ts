@@ -11,7 +11,7 @@ export interface StickyPushPayload {
 }
 
 export async function pushLogMemoToSticky(params: StickyPushPayload) {
-  const baseUrl = (params.apiBase || 'https://genba-sync.thanksadd.workers.dev').replace(/\/+$/, '');
+  const baseUrl = (params.apiBase || '/api/genba-sync').replace(/\/+$/, '');
   const isPrivate =
     params.spaceCategory === 'private' ||
     (params.siteKey || '').toUpperCase() === 'PRIVATE';
