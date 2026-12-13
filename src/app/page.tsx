@@ -2285,8 +2285,19 @@ const [reportFormat, setReportFormat] = useState<
     setSiteName(rec.siteName);
     setJobType(rec.jobType);
     setWorkSummary(rec.workSummary);
-    setSafetyGoal(rec.safetyGoal);
-    setDetails(rec.details.map((d, i) => ({ ...d, id: `copy-${Date.now()}-${i}` })));
+    setSafetyGoal("");
+    setDetails(
+      rec.details.length > 0
+        ? [
+            Object.fromEntries(
+              Object.entries(rec.details[0]).map(([k, v]) => [
+                k,
+                k === "id" ? `copy-${Date.now()}-0` : typeof v === "string" ? "" : v,
+              ])
+            ) as (typeof rec.details)[0],
+          ]
+        : []
+    );
     setWorkersList(
       rec.workersList.length > 0
         ? rec.workersList.map((w) => ({ ...w }))
@@ -2317,7 +2328,7 @@ const [reportFormat, setReportFormat] = useState<
       breakfast: false,
     });
     setShowCopyModal(false);
-    showToast("前回の現場・明細をコピーしました（日付と体調はリセット済み）");
+    showToast("前回の現場・作業員・経費をコピーしました（日付・体調・KY内容はリセット済み）");
   };
 
   const handleApplyTemplate = (tpl: KyTemplate) => {
@@ -4123,10 +4134,30 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <label className="block text-xs font-bold text-emerald-700 mb-1">
                   最重点安全目標
                 </label>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setSafetyGoal(e.target.value);
+                  }}
+                  className="w-full px-3 py-2 mb-2 border border-emerald-300 bg-emerald-50/50 rounded-lg text-sm font-medium text-slate-700"
+                >
+                  <option value="">-- 定番の安全目標から選択（任意） --</option>
+                  <option value="墜落・転落災害ゼロ（安全帯・フルハーネス完全使用）">墜落・転落災害ゼロ（安全帯・フルハーネス完全使用）</option>
+                  <option value="挟まれ・巻き込まれ災害ゼロ（合図・確認の徹底）">挟まれ・巻き込まれ災害ゼロ（合図・確認の徹底）</option>
+                  <option value="飛来・落下災害ゼロ（上下作業禁止・立入禁止措置）">飛来・落下災害ゼロ（上下作業禁止・立入禁止措置）</option>
+                  <option value="重機・車両接触災害ゼロ（誘導員配置・旋回範囲立入禁止）">重機・車両接触災害ゼロ（誘導員配置・旋回範囲立入禁止）</option>
+                  <option value="感電・火傷・火災災害ゼロ（検電・火花養生・消火器確認）">感電・火傷・火災災害ゼロ（検電・火花養生・消火器確認）</option>
+                  <option value="転倒・つまずき災害ゼロ（通路確保・整理整頓の徹底）">転倒・つまずき災害ゼロ（通路確保・整理整頓の徹底）</option>
+                  <option value="熱中症・体調不良ゼロ（こまめな水分補給と休憩）">熱中症・体調不良ゼロ（こまめな水分補給と休憩）</option>
+                  <option value="第三者・公衆災害ゼロ（歩行者優先・区画養生の徹底）">第三者・公衆災害ゼロ（歩行者優先・区画養生の徹底）</option>
+                  <option value="交通労働災害ゼロ（制限速度遵守・バック時誘導徹底）">交通労働災害ゼロ（制限速度遵守・バック時誘導徹底）</option>
+                  <option value="指差呼称・KY活動の徹底で本日も無事故・無災害！">指差呼称・KY活動の徹底で本日も無事故・無災害！</option>
+                </select>
                 <input
                   type="text"
                   value={safetyGoal}
                   onChange={(e) => setSafetyGoal(e.target.value)}
+                  placeholder="上から選択、または自由入力"
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
