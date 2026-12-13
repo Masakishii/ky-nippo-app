@@ -315,6 +315,12 @@
           <button id="btn-manual-save" onclick="manualSaveNow()" class="px-1.5 py-0.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded font-extrabold text-[10px] cursor-pointer whitespace-nowrap" title="現在の台帳状態を今すぐ端末へ保存します">
             💾 保存
           </button>
+          <button id="btn-external-save" onclick="savePhotoLedgerToExternalStorage(false)" class="px-1.5 py-0.5 bg-indigo-700 hover:bg-indigo-600 text-white rounded font-extrabold text-[10px] cursor-pointer whitespace-nowrap" title="現在の台帳データをサーバー＆外部ストレージ（Nextcloud/SharePoint）へ保存します">
+            ☁️ 外部保存
+          </button>
+          <a href="/settings/storage" target="_blank" rel="noopener" class="px-1.5 py-0.5 bg-slate-700 hover:bg-slate-600 border border-indigo-400/60 text-indigo-200 rounded font-extrabold text-[10px] cursor-pointer whitespace-nowrap" title="Nextcloud / SharePoint 外部保存設定を開く">
+            ⚙️ 外部同期設定
+          </a>
         </div>
 
         <!-- 一時保存（端末保管 ＋ 一時保存用DiscordへPDF/JSON送信・圏外時は通信回復時に自動送信） -->
@@ -3057,9 +3063,44 @@
       await LedgerDB.save(appState);
     }
 
+    async function savePhotoLedgerToExternalStorage(silent = false) {
+      try {
+        if (!silent) showToast('☁️ 外部ストレージへ保存中...');
+        const payloadObj = (typeof state !== 'undefined' && state) ? state : {};
+        const title =
+          (payloadObj.projectName || payloadObj.siteName || payloadObj.title || '').trim() ||
+          '工事写真台帳';
+
+        const res = await fetch('/api/genba-suite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: 'photo_ledger',
+            title,
+            payload: {
+              ...payloadObj,
+              savedAt: new Date().toISOString(),
+            },
+          }),
+        });
+
+        if (!silent) {
+          if (res.ok) {
+            showToast('☁️ サーバー＆外部ストレージ（Nextcloud/SharePoint）へ保存しました');
+          } else {
+            showToast('⚠️ 外部保存に失敗しました（ログイン状態や外部保存設定を確認してください）');
+          }
+        }
+      } catch (e) {
+        console.error(e);
+        if (!silent) showToast('❌ 外部保存中にエラーが発生しました');
+      }
+    }
+
     async function manualSaveNow() {
       await persistState(true);
-      showToast('💾 現在の台帳状態を端末へ保存しました');
+      showToast('💾 現在の台帳状態を端末へ保存しました（外部同期も実行中）');
+      void savePhotoLedgerToExternalStorage(true);
     }
 
     // ==================== 台帳PDF 直接生成エンジン ====================
