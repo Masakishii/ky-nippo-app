@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>豆図シンプル（スマホ版）</title>
+  <title>豆図シンプル（スマホ版・Pro互換）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -15,27 +15,28 @@
     canvas { touch-action: none; display: block; }
     .tool-active { background: #0284c7 !important; border-color: #38bdf8 !important; color: #fff !important; }
     .sub-active { background: #d97706 !important; border-color: #fbbf24 !important; color: #fff !important; }
-    @media print { header, footer, #toast { display: none !important; } }
+    @media print { header, footer, #toast, #load-modal { display: none !important; } }
   </style>
 </head>
 <body class="flex flex-col h-[100dvh] w-screen select-none overflow-hidden">
 
-  <!-- 上部バー：タイトル・戻す/進む・消去・保存・Pro切替 -->
+  <!-- 上部バー：タイトル・戻す/進む・消去・読込・保存・Pro切替 -->
   <header class="bg-[#18181b] border-b border-zinc-800 px-2 py-1.5 flex items-center gap-1 shrink-0 z-20">
     <span class="text-sm font-black text-sky-400 shrink-0">📱豆図</span>
     <input id="inp-title" type="text" placeholder="タイトル（例：柱脚寸法）"
       class="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs font-bold text-white outline-none focus:border-sky-400" />
-    <button onclick="undo()" class="px-2 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold" title="戻す">↩️</button>
-    <button onclick="redo()" class="px-2 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold" title="進む">↪️</button>
-    <button onclick="clearAll()" class="px-2 py-1.5 rounded-lg bg-zinc-800 active:bg-rose-800 border border-zinc-700 text-xs font-bold" title="全消去">🗑️</button>
-    <button onclick="saveExternal(false)" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 active:bg-indigo-500 text-white text-xs font-extrabold whitespace-nowrap">☁️保存</button>
-    <a href="/genba-suite?app=mamezu_new" target="_top" class="px-2 py-1.5 rounded-lg bg-zinc-800 border border-amber-500/60 text-amber-300 text-[11px] font-bold whitespace-nowrap" title="PC・タブレット向けの詳細編集（Pro版）">💻Pro</a>
+    <button onclick="undo()" class="px-1.5 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold" title="戻す">↩️</button>
+    <button onclick="redo()" class="px-1.5 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold" title="進む">↪️</button>
+    <button onclick="clearAll()" class="px-1.5 py-1.5 rounded-lg bg-zinc-800 active:bg-rose-800 border border-zinc-700 text-xs font-bold" title="全消去">🗑️</button>
+    <button onclick="openServerLoadModal()" class="px-2 py-1.5 rounded-lg bg-sky-700 active:bg-sky-600 text-white text-xs font-extrabold whitespace-nowrap" title="サーバーから読込（Pro保存分も読込可）">📂読込</button>
+    <button onclick="saveExternal(false)" class="px-2 py-1.5 rounded-lg bg-indigo-600 active:bg-indigo-500 text-white text-xs font-extrabold whitespace-nowrap">☁️保存</button>
+    <a href="/genba-suite?app=mamezu_new" target="_top" onclick="saveDraft()" class="px-2 py-1.5 rounded-lg bg-zinc-800 border border-amber-500/60 text-amber-300 text-[11px] font-bold whitespace-nowrap" title="このままPro版で詳細編集する">💻Pro</a>
     <a href="/settings/storage" target="_blank" rel="noopener" class="px-1.5 py-1.5 rounded-lg bg-zinc-800 border border-indigo-500/60 text-indigo-200 text-xs font-bold" title="外部保存設定">⚙️</a>
   </header>
 
-  <!-- キャンバス領域 -->
-  <main id="canvas-wrap" class="relative flex-1 w-full bg-white overflow-hidden">
-    <canvas id="board" class="w-full h-full"></canvas>
+  <!-- キャンバス領域（Pro互換 960x560 を自動フィット表示） -->
+  <main id="canvas-wrap" class="relative flex-1 w-full bg-[#22222a] flex items-center justify-center overflow-hidden p-1.5">
+    <canvas id="board" class="bg-white shadow-2xl rounded-sm"></canvas>
     <input id="bg-file" type="file" accept="image/*" capture="environment" class="hidden" onchange="onBgSelected(event)" />
     <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-zinc-900/95 border border-zinc-600 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-xl whitespace-nowrap"></div>
   </main>
@@ -78,14 +79,14 @@
       <div class="flex items-center gap-1.5 shrink-0">
         <button onclick="setColor('#dc2626')" data-col="#dc2626" class="col-btn w-6 h-6 rounded-full bg-red-600 border-2 border-white"></button>
         <button onclick="setColor('#2563eb')" data-col="#2563eb" class="col-btn w-6 h-6 rounded-full bg-blue-600 border-2 border-transparent"></button>
-        <button onclick="setColor('#111827')" data-col="#111827" class="col-btn w-6 h-6 rounded-full bg-zinc-900 border-2 border-zinc-500"></button>
-        <button onclick="setColor('#16a34a')" data-col="#16a34a" class="col-btn w-6 h-6 rounded-full bg-green-600 border-2 border-transparent"></button>
+        <button onclick="setColor('#0f172a')" data-col="#0f172a" class="col-btn w-6 h-6 rounded-full bg-zinc-900 border-2 border-zinc-500"></button>
+        <button onclick="setColor('#059669')" data-col="#059669" class="col-btn w-6 h-6 rounded-full bg-emerald-600 border-2 border-transparent"></button>
         <button onclick="setColor('#d97706')" data-col="#d97706" class="col-btn w-6 h-6 rounded-full bg-amber-600 border-2 border-transparent"></button>
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <button onclick="setWidth(2.5)" data-w="2.5" class="w-btn px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold">細/小</button>
-        <button onclick="setWidth(4.5)" data-w="4.5" class="w-btn px-2 py-1 rounded bg-sky-700 border border-sky-400 text-[10px] font-bold">中</button>
-        <button onclick="setWidth(8)" data-w="8" class="w-btn px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold">太/大</button>
+        <button onclick="setWidth(4)" data-w="4" class="w-btn px-2 py-1 rounded bg-sky-700 border border-sky-400 text-[10px] font-bold">中</button>
+        <button onclick="setWidth(7.5)" data-w="7.5" class="w-btn px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold">太/大</button>
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <button id="btn-grid" onclick="toggleGrid()" class="px-2 py-1 rounded bg-sky-900/70 border border-sky-500/60 text-[10px] font-bold text-sky-200">方眼</button>
@@ -94,62 +95,63 @@
       </div>
     </div>
 
-    <!-- 2段目：描画ツール（横スクロール対応・親指サイズ） -->
+    <!-- 2段目：描画ツール -->
     <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
-      <button onclick="setTool('pen')" data-tool="pen" class="tool-btn tool-active min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">✏️</span><span class="mt-0.5">手描き</span>
-      </button>
-      <button onclick="setTool('line')" data-tool="line" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">📏</span><span class="mt-0.5">直線</span>
-      </button>
-      <button onclick="setTool('arrow')" data-tool="arrow" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">➡️</span><span class="mt-0.5">矢印</span>
-      </button>
-      <button onclick="setTool('dim')" data-tool="dim" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">📐</span><span class="mt-0.5">寸法</span>
-      </button>
-      <button onclick="setTool('hatch')" data-tool="hatch" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">▨</span><span class="mt-0.5">ハッチ</span>
-      </button>
-      <button onclick="setTool('rect')" data-tool="rect" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">⬜</span><span class="mt-0.5">四角</span>
-      </button>
-      <button onclick="setTool('circle')" data-tool="circle" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">⭕</span><span class="mt-0.5">丸</span>
-      </button>
-      <button onclick="setTool('cloud')" data-tool="cloud" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">☁️</span><span class="mt-0.5">雲</span>
-      </button>
-      <button onclick="setTool('stamp')" data-tool="stamp" class="tool-btn min-w-[56px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">👷</span><span class="mt-0.5">スタンプ</span>
-      </button>
-      <button onclick="setTool('text')" data-tool="text" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
-        <span class="text-base leading-none">🔤</span><span class="mt-0.5">文字</span>
-      </button>
+      <button onclick="setTool('pen')" data-tool="pen" class="tool-btn tool-active min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">✏️</span><span class="mt-0.5">手描き</span></button>
+      <button onclick="setTool('line')" data-tool="line" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">📏</span><span class="mt-0.5">直線</span></button>
+      <button onclick="setTool('arrow')" data-tool="arrow" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">➡️</span><span class="mt-0.5">矢印</span></button>
+      <button onclick="setTool('dim')" data-tool="dim" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">📐</span><span class="mt-0.5">寸法</span></button>
+      <button onclick="setTool('hatch')" data-tool="hatch" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">▨</span><span class="mt-0.5">ハッチ</span></button>
+      <button onclick="setTool('rect')" data-tool="rect" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">⬜</span><span class="mt-0.5">四角</span></button>
+      <button onclick="setTool('circle')" data-tool="circle" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">⭕</span><span class="mt-0.5">丸</span></button>
+      <button onclick="setTool('cloud')" data-tool="cloud" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">☁️</span><span class="mt-0.5">雲</span></button>
+      <button onclick="setTool('stamp')" data-tool="stamp" class="tool-btn min-w-[56px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">👷</span><span class="mt-0.5">スタンプ</span></button>
+      <button onclick="setTool('text')" data-tool="text" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">🔤</span><span class="mt-0.5">文字</span></button>
     </div>
   </footer>
 
+  <!-- サーバー読込モーダル -->
+  <div id="load-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+    <div class="bg-[#18181b] border border-zinc-700 rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-zinc-800 flex items-center justify-between">
+        <span class="font-extrabold text-sm text-sky-300">📂 サーバー保存済み豆図（Simple / Pro共通）</span>
+        <button onclick="document.getElementById('load-modal').classList.add('hidden')" class="px-2 py-1 rounded bg-zinc-800 text-xs font-bold">✕</button>
+      </div>
+      <div id="load-list" class="p-3 space-y-2 overflow-y-auto flex-1 text-xs">読み込み中...</div>
+    </div>
+  </div>
+
 <script>
-const STORAGE_KEY = 'mamezu_simple_draft_v1';
+// Pro と完全共通の保存キー・用紙サイズ
+const STORAGE_SHEETS = 'mamezu_studio_sheets_v5';
+const PAPER_SIZES = {
+  mamezu: { w: 960, h: 560 },
+  wide:   { w: 1120, h: 480 },
+  square: { w: 720, h: 720 },
+  a4_h:   { w: 1123, h: 794 },
+  a4_v:   { w: 794, h: 1123 },
+};
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const wrap = document.getElementById('canvas-wrap');
 
-let state = {
-  tool: 'pen',
-  color: '#dc2626',
-  width: 4.5,
-  grid: true,
-  stamp: '👷',
-  arrowStyle: 'single',
-  hatchStyle: 'diag1',
-  bgDataUrl: null,
-  objects: [],
-};
+let sheets = [{ id: 'sh_' + Date.now(), title: '豆図シート 1', paperSize: 'mamezu', paperBg: 'grid', objects: [] }];
+let activeSheetIdx = 0;
+let ui = { tool: 'pen', color: '#dc2626', width: 4, stamp: '👷', arrowStyle: 'single', hatchStyle: 'diag1' };
 let redoStack = [];
-let bgImg = null;
+let imgCache = new Map();
 let drawing = null;
 let toastTimer = null;
+
+function curSheet() {
+  if (!sheets.length) sheets = [{ id: 'sh_' + Date.now(), title: '豆図シート 1', paperSize: 'mamezu', paperBg: 'grid', objects: [] }];
+  if (activeSheetIdx < 0 || activeSheetIdx >= sheets.length) activeSheetIdx = 0;
+  return sheets[activeSheetIdx];
+}
+function curPaper() {
+  return PAPER_SIZES[curSheet().paperSize] || PAPER_SIZES.mamezu;
+}
 
 function showToast(msg) {
   const el = document.getElementById('toast');
@@ -160,17 +162,21 @@ function showToast(msg) {
 }
 
 function resizeCanvas() {
+  const p = curPaper();
   const rect = wrap.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.max(300, Math.floor(rect.width * dpr));
-  canvas.height = Math.max(300, Math.floor(rect.height * dpr));
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const availW = Math.max(240, rect.width - 12);
+  const availH = Math.max(180, rect.height - 12);
+  const scale = Math.min(availW / p.w, availH / p.h);
+  canvas.style.width = Math.floor(p.w * scale) + 'px';
+  canvas.style.height = Math.floor(p.h * scale) + 'px';
+  canvas.width = p.w;
+  canvas.height = p.h;
   render();
 }
 window.addEventListener('resize', resizeCanvas);
 
 function setTool(t) {
-  state.tool = t;
+  ui.tool = t;
   document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('tool-active', b.dataset.tool === t));
   document.getElementById('arrow-bar').classList.toggle('hidden', t !== 'arrow');
   document.getElementById('hatch-bar').classList.toggle('hidden', t !== 'hatch');
@@ -178,25 +184,25 @@ function setTool(t) {
   resizeCanvas();
 }
 function setArrowStyle(st) {
-  state.arrowStyle = st;
+  ui.arrowStyle = st;
   document.querySelectorAll('.ar-btn').forEach(b => b.classList.toggle('sub-active', b.dataset.ar === st));
 }
 function setHatchStyle(st) {
-  state.hatchStyle = st;
+  ui.hatchStyle = st;
   document.querySelectorAll('.ht-btn').forEach(b => b.classList.toggle('sub-active', b.dataset.ht === st));
 }
 function setStamp(st) {
-  state.stamp = st;
+  ui.stamp = st;
   document.querySelectorAll('.st-btn').forEach(b => b.classList.toggle('sub-active', b.dataset.st === st));
 }
 function setColor(c) {
-  state.color = c;
+  ui.color = c;
   document.querySelectorAll('.col-btn').forEach(b => {
-    b.style.borderColor = b.dataset.col === c ? '#ffffff' : (b.dataset.col === '#111827' ? '#71717a' : 'transparent');
+    b.style.borderColor = b.dataset.col === c ? '#ffffff' : (b.dataset.col === '#0f172a' ? '#71717a' : 'transparent');
   });
 }
 function setWidth(w) {
-  state.width = w;
+  ui.width = w;
   document.querySelectorAll('.w-btn').forEach(b => {
     const active = Number(b.dataset.w) === w;
     b.className = active
@@ -205,74 +211,90 @@ function setWidth(w) {
   });
 }
 function toggleGrid() {
-  state.grid = !state.grid;
+  const sh = curSheet();
+  sh.paperBg = sh.paperBg === 'grid' ? 'white' : 'grid';
+  updateGridBtn();
+  saveDraft(); render();
+}
+function updateGridBtn() {
+  const isGrid = curSheet().paperBg !== 'white';
   const btn = document.getElementById('btn-grid');
-  btn.className = state.grid
+  btn.className = isGrid
     ? 'px-2 py-1 rounded bg-sky-900/70 border border-sky-500/60 text-[10px] font-bold text-sky-200'
     : 'px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold text-zinc-400';
-  saveDraft(); render();
 }
 function onBgSelected(ev) {
   const file = ev.target.files && ev.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
-    state.bgDataUrl = reader.result;
+    const dataUrl = reader.result;
     const im = new Image();
-    im.onload = () => { bgImg = im; saveDraft(); render(); showToast('📷 背景写真を読み込みました'); };
-    im.src = state.bgDataUrl;
+    im.onload = () => {
+      const p = curPaper();
+      const sc = Math.min(p.w / im.width, p.h / im.height);
+      const w = Math.round(im.width * sc), h = Math.round(im.height * sc);
+      const x = Math.round((p.w - w) / 2), y = Math.round((p.h - h) / 2);
+      imgCache.set(dataUrl, im);
+      // Pro互換の image オブジェクトとして最背面に追加
+      curSheet().objects.unshift({ type: 'image', x, y, w, h, src: dataUrl, opacity: 100 });
+      saveDraft(); render();
+      showToast('📷 背景写真を配置しました（Proでも編集可能）');
+    };
+    im.src = dataUrl;
   };
   reader.readAsDataURL(file);
   ev.target.value = '';
 }
 function pushObj(obj) {
-  state.objects.push(obj);
+  curSheet().objects.push(obj);
   redoStack = [];
   saveDraft();
   render();
 }
 function undo() {
-  if (!state.objects.length) return;
-  redoStack.push(state.objects.pop());
+  const objs = curSheet().objects;
+  if (!objs.length) return;
+  redoStack.push(objs.pop());
   saveDraft(); render();
 }
 function redo() {
   if (!redoStack.length) return;
-  state.objects.push(redoStack.pop());
+  curSheet().objects.push(redoStack.pop());
   saveDraft(); render();
 }
 function clearAll() {
-  if (!confirm('キャンバスをすべて消去しますか？')) return;
-  state.objects = []; redoStack = []; state.bgDataUrl = null; bgImg = null; saveDraft(); render();
+  if (!confirm('現在のシートをすべて消去しますか？')) return;
+  curSheet().objects = []; redoStack = [];
+  saveDraft(); render();
 }
-function getPos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function getPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: Math.round(((e.clientX - r.left) / r.width) * canvas.width),
+    y: Math.round(((e.clientY - r.top) / r.height) * canvas.height),
+  };
+}
 
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault(); canvas.setPointerCapture(e.pointerId);
   const p = getPos(e);
-  if (state.tool === 'text') {
+  if (ui.tool === 'text') {
     const txt = prompt('文字を入力してください');
     if (txt && txt.trim()) {
-      pushObj({ type: 'text', x: p.x, y: p.y, text: txt.trim(), color: state.color, size: Math.max(16, state.width * 4.5) });
+      pushObj({ type: 'text', x: p.x, y: p.y, text: txt.trim(), color: ui.color, fontSize: Math.max(18, Math.round(ui.width * 5)), textBoxStyle: 'none', opacity: 100 });
     }
     return;
   }
-  if (state.tool === 'stamp') {
-    const sz = state.width <= 3 ? 28 : (state.width <= 5 ? 42 : 58);
-    pushObj({ type: 'stamp', x: p.x, y: p.y, icon: state.stamp, size: sz });
+  if (ui.tool === 'stamp') {
+    const sz = ui.width <= 3 ? 32 : (ui.width <= 5 ? 46 : 64);
+    pushObj({ type: 'text', x: p.x, y: p.y, text: ui.stamp, color: ui.color, fontSize: sz, textBoxStyle: 'none', opacity: 100 });
     return;
   }
-  if (state.tool === 'pen') {
-    drawing = { type: 'pen', color: state.color, width: state.width, points: [p] };
+  if (ui.tool === 'pen') {
+    drawing = { type: 'pen', points: [p], color: ui.color, strokeWidth: ui.width, opacity: 100 };
   } else {
-    drawing = {
-      type: state.tool,
-      color: state.color,
-      width: state.width,
-      arrowStyle: state.arrowStyle,
-      hatchStyle: state.hatchStyle,
-      x1: p.x, y1: p.y, x2: p.x, y2: p.y,
-    };
+    drawing = { _tool: ui.tool, color: ui.color, strokeWidth: ui.width, arrowStyle: ui.arrowStyle, hatchStyle: ui.hatchStyle, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
   }
   render();
 });
@@ -287,11 +309,39 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', (e) => {
   if (!drawing) return;
   e.preventDefault();
-  const obj = drawing; drawing = null;
-  if (obj.type !== 'pen' && Math.hypot(obj.x2 - obj.x1, obj.y2 - obj.y1) < 6) { render(); return; }
-  if (obj.type === 'dim') obj.label = (prompt('寸法を入力（例：1200mm）', '') || '').trim();
-  if (obj.type === 'arrow' && obj.arrowStyle === 'callout') obj.label = (prompt('引き出し線の注記を入力', '') || '').trim();
-  pushObj(obj);
+  const d = drawing; drawing = null;
+  if (d.type === 'pen') { pushObj(d); return; }
+  if (Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < 8) { render(); return; }
+
+  const rx = Math.min(d.x1, d.x2), ry = Math.min(d.y1, d.y2);
+  const rw = Math.abs(d.x2 - d.x1), rh = Math.abs(d.y2 - d.y1);
+
+  if (d._tool === 'line') {
+    pushObj({ type: 'line', x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, color: d.color, strokeWidth: d.strokeWidth, lineStyle: 'solid', arrowStart: 'none', arrowEnd: 'none', opacity: 100 });
+  } else if (d._tool === 'arrow') {
+    if (d.arrowStyle === 'callout') {
+      const txt = (prompt('引き出し線の注記を入力', '') || '').trim();
+      pushObj({ type: 'leader', x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, text: txt, color: d.color, strokeWidth: d.strokeWidth, arrowStart: 'filled', arrowEnd: 'none', opacity: 100 });
+    } else {
+      pushObj({
+        type: 'line', x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, color: d.color, strokeWidth: d.strokeWidth,
+        lineStyle: d.arrowStyle === 'dashed' ? 'dashed' : 'solid',
+        arrowStart: d.arrowStyle === 'double' ? 'filled' : 'none',
+        arrowEnd: 'filled', opacity: 100,
+      });
+    }
+  } else if (d._tool === 'dim') {
+    const txt = (prompt('寸法を入力（例：1200mm）', '') || '').trim();
+    pushObj({ type: 'dimension', x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, text: txt, color: d.color, strokeWidth: Math.max(2.5, d.strokeWidth * 0.7), dimExtStyle: 'arrow_in', dimGuideStyle: 'short', opacity: 100 });
+  } else if (d._tool === 'hatch') {
+    pushObj({ type: 'hatch', x: rx, y: ry, w: rw, h: rh, color: d.color, hatchPattern: d.hatchStyle || 'diag1', opacity: 100 });
+  } else if (d._tool === 'rect') {
+    pushObj({ type: 'rect', x: rx, y: ry, w: rw, h: rh, color: d.color, strokeWidth: d.strokeWidth, lineStyle: 'solid', opacity: 100 });
+  } else if (d._tool === 'circle') {
+    pushObj({ type: 'circle', x: rx, y: ry, w: rw, h: rh, color: d.color, strokeWidth: d.strokeWidth, lineStyle: 'solid', opacity: 100 });
+  } else if (d._tool === 'cloud') {
+    pushObj({ type: 'rect', x: rx, y: ry, w: rw, h: rh, color: d.color, strokeWidth: d.strokeWidth, lineStyle: 'cloud', opacity: 100 });
+  }
 });
 
 function drawArrowHead(x1, y1, x2, y2, size) {
@@ -302,50 +352,8 @@ function drawArrowHead(x1, y1, x2, y2, size) {
   ctx.lineTo(x2 - size * Math.cos(ang + 0.45), y2 - size * Math.sin(ang + 0.45));
   ctx.closePath(); ctx.fill();
 }
-function drawHatch(x1, y1, x2, y2, style, color, width) {
-  const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
-  const rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
-  if (rw < 4 || rh < 4) return;
-  const step = Math.max(10, Math.round((width || 4) * 2.8));
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(rx, ry, rw, rh);
-  ctx.clip();
-
-  // 薄く背景色を入れて範囲を見やすくする
-  ctx.globalAlpha = 0.10;
-  ctx.fillStyle = color;
-  ctx.fillRect(rx, ry, rw, rh);
-
-  // ハッチング線
-  ctx.globalAlpha = 0.72;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(1.5, (width || 4) * 0.45);
-  ctx.beginPath();
-  if (style === 'diag1' || style === 'cross') {
-    for (let d = -rh; d < rw + rh; d += step) {
-      ctx.moveTo(rx + d, ry + rh);
-      ctx.lineTo(rx + d + rh, ry);
-    }
-  }
-  if (style === 'diag2' || style === 'cross') {
-    for (let d = -rh; d < rw + rh; d += step) {
-      ctx.moveTo(rx + d, ry);
-      ctx.lineTo(rx + d + rh, ry + rh);
-    }
-  }
-  ctx.stroke();
-  ctx.restore();
-
-  // 外枠
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(2, (width || 4) * 0.7);
-  ctx.strokeRect(rx, ry, rw, rh);
-}
-function drawCloud(x1, y1, x2, y2) {
-  const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
-  const rw = Math.max(12, Math.abs(x2 - x1)), rh = Math.max(12, Math.abs(y2 - y1));
+function drawCloudRect(rx, ry, rw, rh) {
+  rw = Math.max(12, rw); rh = Math.max(12, rh);
   const targetArc = Math.max(16, Math.min(30, Math.min(rw, rh) * 0.38));
   const edges = [[rx, ry, rx + rw, ry], [rx + rw, ry, rx + rw, ry + rh], [rx + rw, ry + rh, rx, ry + rh], [rx, ry + rh, rx, ry]];
   ctx.beginPath(); ctx.moveTo(rx, ry);
@@ -362,154 +370,224 @@ function drawCloud(x1, y1, x2, y2) {
   }
   ctx.closePath(); ctx.stroke();
 }
+function drawHatchRect(rx, ry, rw, rh, pattern, color) {
+  if (rw < 4 || rh < 4) return;
+  const step = 14;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip();
+  ctx.globalAlpha = 0.10; ctx.fillStyle = color; ctx.fillRect(rx, ry, rw, rh);
+  ctx.globalAlpha = 0.72; ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  if (pattern !== 'diag2') {
+    for (let d = -rh; d < rw + rh; d += step) { ctx.moveTo(rx + d, ry + rh); ctx.lineTo(rx + d + rh, ry); }
+  }
+  if (pattern === 'diag2' || pattern === 'cross') {
+    for (let d = -rh; d < rw + rh; d += step) { ctx.moveTo(rx + d, ry); ctx.lineTo(rx + d + rh, ry + rh); }
+  }
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.strokeRect(rx, ry, rw, rh);
+}
+
 function drawObj(o) {
   ctx.save();
+  ctx.globalAlpha = (o.opacity != null ? o.opacity : 100) / 100;
   ctx.strokeStyle = o.color || '#dc2626';
   ctx.fillStyle = o.color || '#dc2626';
-  ctx.lineWidth = o.width || 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  if (o.type === 'pen' && o.points.length) {
+  ctx.lineWidth = o.strokeWidth || o.width || 4;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+  if (o.type === 'image' && o.src) {
+    let im = imgCache.get(o.src);
+    if (!im) { im = new Image(); im.onload = () => render(); im.src = o.src; imgCache.set(o.src, im); }
+    if (im.complete && im.naturalWidth) ctx.drawImage(im, o.x || 0, o.y || 0, o.w || 200, o.h || 200);
+  } else if (o.type === 'pen' && o.points && o.points.length) {
     ctx.beginPath(); ctx.moveTo(o.points[0].x, o.points[0].y);
     for (let i = 1; i < o.points.length; i++) ctx.lineTo(o.points[i].x, o.points[i].y);
     ctx.stroke();
   } else if (o.type === 'line') {
+    if (o.lineStyle === 'dashed') ctx.setLineDash([12, 8]);
+    else if (o.lineStyle === 'dashdot') ctx.setLineDash([14, 5, 3, 5]);
     ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
-  } else if (o.type === 'arrow') {
-    const sz = Math.max(12, (o.width || 4) * 3.4);
-    if (o.arrowStyle === 'callout') {
-      const dir = o.x2 >= o.x1 ? 1 : -1;
-      ctx.font = 'bold 15px sans-serif';
-      const tw = o.label ? ctx.measureText(o.label).width : 0;
-      const shelfLen = Math.max(48, tw + 16);
-      const sx = o.x2 + dir * shelfLen;
-      ctx.beginPath();
-      ctx.moveTo(o.x1, o.y1);
-      ctx.lineTo(o.x2, o.y2);
-      ctx.lineTo(sx, o.y2);
-      ctx.stroke();
-      drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
-      if (o.label) {
-        const tx = dir > 0 ? o.x2 + 6 : sx + 6;
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.fillRect(tx - 3, o.y2 - 22, tw + 6, 19);
-        ctx.fillStyle = o.color || '#dc2626';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(o.label, tx, o.y2 - 5);
-      }
-    } else {
-      if (o.arrowStyle === 'dashed') ctx.setLineDash([10, 7]);
-      ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
-      ctx.setLineDash([]);
-      drawArrowHead(o.x1, o.y1, o.x2, o.y2, sz);
-      if (o.arrowStyle === 'double') drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
+    ctx.setLineDash([]);
+    const sz = Math.max(12, ctx.lineWidth * 3.4);
+    if (o.arrowEnd && o.arrowEnd !== 'none') drawArrowHead(o.x1, o.y1, o.x2, o.y2, sz);
+    if (o.arrowStart && o.arrowStart !== 'none') drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
+  } else if (o.type === 'leader') {
+    const dir = o.x2 >= o.x1 ? 1 : -1;
+    ctx.font = 'bold 17px sans-serif';
+    const label = o.text || '';
+    const tw = label ? ctx.measureText(label).width : 0;
+    const shelfLen = Math.max(54, tw + 18);
+    const sx = o.x2 + dir * shelfLen;
+    ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.lineTo(sx, o.y2); ctx.stroke();
+    drawArrowHead(o.x2, o.y2, o.x1, o.y1, Math.max(12, ctx.lineWidth * 3.4));
+    if (label) {
+      const tx = dir > 0 ? o.x2 + 6 : sx + 6;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(tx - 3, o.y2 - 24, tw + 6, 21);
+      ctx.fillStyle = o.color || '#dc2626'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText(label, tx, o.y2 - 5);
     }
-  } else if (o.type === 'dim') {
+  } else if (o.type === 'dimension') {
     ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
-    const sz = Math.max(10, o.width * 2.8);
+    const sz = Math.max(11, ctx.lineWidth * 3.2);
     drawArrowHead(o.x1, o.y1, o.x2, o.y2, sz);
     drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
-    if (o.label) {
+    if (o.text) {
       const mx = (o.x1 + o.x2) / 2, my = (o.y1 + o.y2) / 2;
-      ctx.font = 'bold 16px sans-serif';
-      const tw = ctx.measureText(o.label).width;
-      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(mx - tw / 2 - 5, my - 12, tw + 10, 22);
-      ctx.fillStyle = o.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(o.label, mx, my);
+      ctx.font = 'bold 18px sans-serif';
+      const tw = ctx.measureText(o.text).width;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(mx - tw / 2 - 6, my - 13, tw + 12, 24);
+      ctx.fillStyle = o.color || '#2563eb'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(o.text, mx, my);
     }
   } else if (o.type === 'hatch') {
-    drawHatch(o.x1, o.y1, o.x2, o.y2, o.hatchStyle || 'diag1', o.color || '#dc2626', o.width);
+    drawHatchRect(o.x, o.y, o.w, o.h, o.hatchPattern || 'diag1', o.color || '#dc2626');
   } else if (o.type === 'rect') {
-    ctx.strokeRect(Math.min(o.x1, o.x2), Math.min(o.y1, o.y2), Math.abs(o.x2 - o.x1), Math.abs(o.y2 - o.y1));
+    if (o.lineStyle === 'cloud') drawCloudRect(o.x, o.y, o.w, o.h);
+    else ctx.strokeRect(o.x, o.y, o.w, o.h);
   } else if (o.type === 'circle') {
-    const cx = (o.x1 + o.x2) / 2, cy = (o.y1 + o.y2) / 2;
-    const rx = Math.abs(o.x2 - o.x1) / 2, ry = Math.abs(o.y2 - o.y1) / 2;
-    ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(2, ry), 0, 0, Math.PI * 2); ctx.stroke();
-  } else if (o.type === 'cloud') {
-    drawCloud(o.x1, o.y1, o.x2, o.y2);
-  } else if (o.type === 'stamp') {
-    ctx.font = `${o.size || 42}px sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(o.icon || '👷', o.x, o.y);
+    ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.max(2, o.w / 2), Math.max(2, o.h / 2), 0, 0, Math.PI * 2); ctx.stroke();
   } else if (o.type === 'text') {
-    ctx.font = `bold ${o.size || 20}px sans-serif`; ctx.fillText(o.text, o.x, o.y);
+    ctx.font = `bold ${o.fontSize || 20}px sans-serif`;
+    ctx.textBaseline = 'top';
+    ctx.fillText(o.text || '', o.x, o.y);
+  } else if (o._tool) {
+    // ドラッグ中プレビュー
+    const rx = Math.min(o.x1, o.x2), ry = Math.min(o.y1, o.y2);
+    const rw = Math.abs(o.x2 - o.x1), rh = Math.abs(o.y2 - o.y1);
+    if (o._tool === 'line' || o._tool === 'arrow' || o._tool === 'dim') {
+      ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
+    } else if (o._tool === 'hatch') drawHatchRect(rx, ry, rw, rh, o.hatchStyle, o.color);
+    else if (o._tool === 'rect') ctx.strokeRect(rx, ry, rw, rh);
+    else if (o._tool === 'circle') { ctx.beginPath(); ctx.ellipse(rx + rw / 2, ry + rh / 2, Math.max(2, rw / 2), Math.max(2, rh / 2), 0, 0, Math.PI * 2); ctx.stroke(); }
+    else if (o._tool === 'cloud') drawCloudRect(rx, ry, rw, rh);
   }
   ctx.restore();
 }
+
 function render() {
-  const rect = wrap.getBoundingClientRect();
-  const W = rect.width, H = rect.height;
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
-  if (bgImg) {
-    const scale = Math.min(W / bgImg.width, H / bgImg.height);
-    const dw = bgImg.width * scale, dh = bgImg.height * scale;
-    ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
-  }
-  if (state.grid) {
+  const p = curPaper();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, p.w, p.h);
+  if (curSheet().paperBg !== 'white') {
     ctx.strokeStyle = 'rgba(148,163,184,0.28)'; ctx.lineWidth = 1; ctx.beginPath();
-    for (let x = 0; x < W; x += 24) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
-    for (let y = 0; y < H; y += 24) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    for (let x = 0; x < p.w; x += 24) { ctx.moveTo(x, 0); ctx.lineTo(x, p.h); }
+    for (let y = 0; y < p.h; y += 24) { ctx.moveTo(0, y); ctx.lineTo(p.w, y); }
     ctx.stroke();
   }
-  for (const o of state.objects) drawObj(o);
+  for (const o of curSheet().objects) drawObj(o);
   if (drawing) drawObj(drawing);
 }
+
 function saveDraft() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      title: document.getElementById('inp-title').value || '', grid: state.grid, objects: state.objects,
-    }));
+    curSheet().title = (document.getElementById('inp-title').value || '').trim() || '豆図シート 1';
+    localStorage.setItem(STORAGE_SHEETS, JSON.stringify({ sheets, activeSheetIdx }));
   } catch {}
 }
 function loadDraft() {
   try {
-    const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (!d) return;
-    if (d.title) document.getElementById('inp-title').value = d.title;
-    if (typeof d.grid === 'boolean') state.grid = d.grid;
-    if (Array.isArray(d.objects)) state.objects = d.objects;
+    const raw = localStorage.getItem(STORAGE_SHEETS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length) {
+        sheets = parsed.sheets;
+        activeSheetIdx = Math.min(parsed.activeSheetIdx || 0, sheets.length - 1);
+      }
+    }
   } catch {}
+  document.getElementById('inp-title').value = curSheet().title || '豆図シート 1';
+  updateGridBtn();
 }
+
 function downloadPng() {
   const a = document.createElement('a');
   a.href = canvas.toDataURL('image/png');
-  a.download = `mamezu_simple_${Date.now()}.png`;
+  a.download = `mamezu_${Date.now()}.png`;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   showToast('🖼️ PNGを保存しました（外部同期も実行中）');
   void saveExternal(true);
 }
+
 async function saveExternal(silent = false) {
   try {
-    if (!silent) showToast('☁️ 外部ストレージへ保存中...');
+    saveDraft();
+    if (!silent) showToast('☁️ サーバー＆外部ストレージへ保存中...');
     const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    if (!pngBlob) throw new Error('PNG生成失敗');
-    const title = (document.getElementById('inp-title').value || '').trim() || '豆図シンプル';
+    const title = curSheet().title || '豆図';
 
-    const fd = new FormData();
-    fd.append('file', pngBlob, `mamezu_simple_${Date.now()}.png`);
-    fd.append('site_key', 'mamezu_simple');
-    fd.append('media_type', 'mamezu');
-    fd.append('media_id', `mamezu_simple_${Date.now()}`);
-    fd.append('title', title);
-    const r1 = await fetch('/api/genba-sync/media/upload', { method: 'POST', body: fd });
+    let r1 = { ok: false };
+    if (pngBlob) {
+      const fd = new FormData();
+      fd.append('file', pngBlob, `mamezu_${Date.now()}.png`);
+      fd.append('site_key', 'mamezu_common');
+      fd.append('media_type', 'mamezu');
+      fd.append('media_id', `mamezu_${Date.now()}`);
+      fd.append('title', title);
+      r1 = await fetch('/api/genba-sync/media/upload', { method: 'POST', body: fd });
+    }
 
+    // Pro と共通の kind: 'mamezu_studio' で保存
     const r2 = await fetch('/api/genba-suite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        kind: 'mamezu_simple',
+        kind: 'mamezu_studio',
         title,
-        payload: { savedAt: new Date().toISOString(), objects: state.objects },
+        payload: { sheets, activeSheetIdx, savedFrom: 'simple', savedAt: new Date().toISOString() },
       }),
     });
 
     if (!silent) {
       showToast((r1.ok || r2.ok)
-        ? '☁️ サーバー＆外部ストレージへ保存しました'
+        ? '☁️ 共通フォーマットで保存しました（Proでも再編集できます）'
         : '⚠️ 保存に失敗しました（ログイン・外部保存設定を確認）');
     }
   } catch (e) {
     console.error(e);
-    if (!silent) showToast('❌ 外部保存中にエラーが発生しました');
+    if (!silent) showToast('❌ 保存中にエラーが発生しました');
+  }
+}
+
+async function openServerLoadModal() {
+  const modal = document.getElementById('load-modal');
+  const listEl = document.getElementById('load-list');
+  modal.classList.remove('hidden');
+  listEl.innerHTML = '<div class="text-zinc-400">読み込み中...</div>';
+  try {
+    const res = await fetch('/api/genba-suite?kind=mamezu_studio');
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+    if (!items.length) {
+      listEl.innerHTML = '<div class="text-zinc-400">保存済みの共通豆図がありません。</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    items.forEach((it) => {
+      const btn = document.createElement('button');
+      btn.className = 'w-full text-left p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-between gap-2';
+      const dt = it.updatedAt || it.createdAt ? new Date(it.updatedAt || it.createdAt).toLocaleString('ja-JP') : '';
+      btn.innerHTML = `<div><div class="font-bold text-white">${(it.title || '無題の豆図').replace(/</g,'&lt;')}</div><div class="text-[10px] text-zinc-400">${dt}</div></div><span class="px-2 py-1 rounded bg-sky-700 text-white text-[10px] font-bold shrink-0">開く</span>`;
+      btn.onclick = () => {
+        const pl = it.payload || {};
+        if (Array.isArray(pl.sheets) && pl.sheets.length) {
+          sheets = pl.sheets;
+          activeSheetIdx = Math.min(pl.activeSheetIdx || 0, sheets.length - 1);
+          document.getElementById('inp-title').value = curSheet().title || it.title || '豆図';
+          updateGridBtn();
+          saveDraft();
+          resizeCanvas();
+          modal.classList.add('hidden');
+          showToast('📂 豆図を読み込みました');
+        } else {
+          showToast('⚠️ このデータにはシート情報が含まれていません');
+        }
+      };
+      listEl.appendChild(btn);
+    });
+  } catch (e) {
+    listEl.innerHTML = '<div class="text-rose-400">読み込みに失敗しました。</div>';
   }
 }
 
