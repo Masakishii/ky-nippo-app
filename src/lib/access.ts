@@ -19,6 +19,7 @@ export type AccessContext = {
   email: string;
   name: string;
   isManager: boolean;
+  isOrgRepresentative: boolean;
   organizationId: string | null;
   organizationName: string;
   accountType: "organization" | "personal";
@@ -49,6 +50,11 @@ export async function getAccessContext(): Promise<AccessContext | null> {
   const name = String(user.name || "").trim();
 
   let isManager = false;
+  let isOrgRepresentative = false;
+  const superAdminEmail = String(process.env.SUPER_ADMIN_EMAIL || "").trim().toLowerCase();
+  if (superAdminEmail && email === superAdminEmail) {
+    isOrgRepresentative = true;
+  }
   let organizationId: string | null = null;
   let organizationName = "";
 
@@ -59,6 +65,7 @@ export async function getAccessContext(): Promise<AccessContext | null> {
     });
     if (ownedOrg) {
       isManager = true;
+      isOrgRepresentative = true;
       organizationId = String(ownedOrg.id);
       organizationName = String(ownedOrg.name || "");
     } else if (((prisma as any).orgMember || (prisma as any).organizationMember)?.findMany) {
@@ -89,6 +96,10 @@ export async function getAccessContext(): Promise<AccessContext | null> {
         if (memberships.some((m: any) => MANAGER_ROLES.has(String(m?.role || "").toLowerCase()))) {
           isManager = true;
         }
+        const REP_ROLES = new Set(["master_admin", "owner", "代表"]);
+        if (memberships.some((m: any) => REP_ROLES.has(String(m?.role || "").toLowerCase()))) {
+          isOrgRepresentative = true;
+        }
       } else {
         // 組織メンバー未所属の単独（個人）アカウント
         isManager = true;
@@ -109,6 +120,7 @@ export async function getAccessContext(): Promise<AccessContext | null> {
     email,
     name,
     isManager,
+    isOrgRepresentative,
     organizationId,
     organizationName: organizationName || (accountType === "personal" ? `${name || email} (個人)` : "所属組織"),
     accountType,

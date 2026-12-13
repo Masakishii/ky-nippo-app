@@ -22,7 +22,8 @@ const PROVIDER_LABELS: Record<Provider, string> = {
 };
 
 export default function StorageSettingsPage() {
-  const [scope, setScope] = useState<"org" | "personal">("org");
+  const [scope, setScope] = useState<"org" | "personal">("personal");
+  const [canManageOrg, setCanManageOrg] = useState(false);
   const [configs, setConfigs] = useState<SyncConfig[]>([]);
   const [provider, setProvider] = useState<Provider>("nextcloud");
   const [remotePath, setRemotePath] = useState("KY-Nippo/Backups");
@@ -34,6 +35,12 @@ export default function StorageSettingsPage() {
   async function loadConfigs(targetScope: "org" | "personal") {
     const res = await fetch(`/api/storage-sync/config?scope=${targetScope}`);
     const data = await res.json();
+    if (typeof data.canManageOrg === "boolean") {
+      setCanManageOrg(data.canManageOrg);
+      if (!data.canManageOrg && targetScope === "org") {
+        setScope("personal");
+      }
+    }
     if (data.ok) {
       setConfigs(data.configs || []);
     }
@@ -84,6 +91,7 @@ export default function StorageSettingsPage() {
 
       {/* 対象スコープ切替 */}
       <div className="flex gap-2">
+        {canManageOrg && (
         <button
           type="button"
           onClick={() => setScope("org")}
@@ -93,6 +101,7 @@ export default function StorageSettingsPage() {
         >
           法人・組織データ
         </button>
+        )}
         <button
           type="button"
           onClick={() => setScope("personal")}

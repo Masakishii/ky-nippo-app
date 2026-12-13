@@ -14,7 +14,11 @@ export async function GET(req: NextRequest) {
   if (auth instanceof NextResponse) return auth;
   const ctx = "ctx" in (auth as any) ? (auth as any).ctx : auth;
 
+  const canManageOrg = Boolean(ctx.isOrgRepresentative);
   const usePersonal = req.nextUrl.searchParams.get("scope") === "personal";
+  if (!usePersonal && !canManageOrg) {
+    return NextResponse.json({ ok: false, error: "法人・組織データの外部同期設定は法人代表者のみ閲覧できます", canManageOrg: false }, { status: 403 });
+  }
   const scopeKey = safeScope(usePersonal ? ctx.personalScopeKey : ctx.scopeKey);
 
   const configs = await prisma.storageSyncConfig.findMany({
@@ -29,7 +33,7 @@ export async function GET(req: NextRequest) {
     },
   });
 
-  return NextResponse.json({ ok: true, scopeKey, configs });
+  return NextResponse.json({ ok: true, scopeKey, configs, canManageOrg });
 }
 
 export async function POST(req: NextRequest) {
@@ -38,7 +42,11 @@ export async function POST(req: NextRequest) {
   const ctx = "ctx" in (auth as any) ? (auth as any).ctx : auth;
 
   const body = await req.json();
+  const canManageOrg = Boolean(ctx.isOrgRepresentative);
   const usePersonal = body.scope === "personal";
+  if (!usePersonal && !canManageOrg) {
+    return NextResponse.json({ ok: false, error: "法人・組織データの外部同期設定は法人代表者のみ変更できます" }, { status: 403 });
+  }
   const scopeKey = safeScope(usePersonal ? ctx.personalScopeKey : ctx.scopeKey);
   const provider = String(body.provider || "");
   const remotePath = String(body.remotePath || "KY-Nippo").replace(/^\/+/, "");
