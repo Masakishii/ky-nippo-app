@@ -49,6 +49,7 @@
       <button onclick="setArrowStyle('single')" data-ar="single" class="ar-btn sub-active px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">➡️ 片矢印</button>
       <button onclick="setArrowStyle('double')" data-ar="double" class="ar-btn px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">↔️ 両矢印</button>
       <button onclick="setArrowStyle('dashed')" data-ar="dashed" class="ar-btn px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">⇢ 点線矢印</button>
+      <button onclick="setArrowStyle('callout')" data-ar="callout" class="ar-btn px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">📌 引き出し線</button>
     </div>
 
     <!-- ハッチオプションバー -->
@@ -289,6 +290,7 @@ canvas.addEventListener('pointerup', (e) => {
   const obj = drawing; drawing = null;
   if (obj.type !== 'pen' && Math.hypot(obj.x2 - obj.x1, obj.y2 - obj.y1) < 6) { render(); return; }
   if (obj.type === 'dim') obj.label = (prompt('寸法を入力（例：1200mm）', '') || '').trim();
+  if (obj.type === 'arrow' && obj.arrowStyle === 'callout') obj.label = (prompt('引き出し線の注記を入力', '') || '').trim();
   pushObj(obj);
 });
 
@@ -372,12 +374,35 @@ function drawObj(o) {
   } else if (o.type === 'line') {
     ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
   } else if (o.type === 'arrow') {
-    if (o.arrowStyle === 'dashed') ctx.setLineDash([10, 7]);
-    ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
-    ctx.setLineDash([]);
     const sz = Math.max(12, (o.width || 4) * 3.4);
-    drawArrowHead(o.x1, o.y1, o.x2, o.y2, sz);
-    if (o.arrowStyle === 'double') drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
+    if (o.arrowStyle === 'callout') {
+      const dir = o.x2 >= o.x1 ? 1 : -1;
+      ctx.font = 'bold 15px sans-serif';
+      const tw = o.label ? ctx.measureText(o.label).width : 0;
+      const shelfLen = Math.max(48, tw + 16);
+      const sx = o.x2 + dir * shelfLen;
+      ctx.beginPath();
+      ctx.moveTo(o.x1, o.y1);
+      ctx.lineTo(o.x2, o.y2);
+      ctx.lineTo(sx, o.y2);
+      ctx.stroke();
+      drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
+      if (o.label) {
+        const tx = dir > 0 ? o.x2 + 6 : sx + 6;
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillRect(tx - 3, o.y2 - 22, tw + 6, 19);
+        ctx.fillStyle = o.color || '#dc2626';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(o.label, tx, o.y2 - 5);
+      }
+    } else {
+      if (o.arrowStyle === 'dashed') ctx.setLineDash([10, 7]);
+      ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
+      ctx.setLineDash([]);
+      drawArrowHead(o.x1, o.y1, o.x2, o.y2, sz);
+      if (o.arrowStyle === 'double') drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
+    }
   } else if (o.type === 'dim') {
     ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
     const sz = Math.max(10, o.width * 2.8);
