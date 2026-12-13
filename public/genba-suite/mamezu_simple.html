@@ -44,6 +44,16 @@
   <!-- 下部バー（親指操作用） -->
   <footer class="bg-[#18181b] border-t border-zinc-800 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-1.5 shrink-0 z-20">
 
+    <!-- 線種オプションバー（直線・四角・丸・矢印） -->
+    <div id="linestyle-bar" class="hidden flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-zinc-800">
+      <span class="text-[10px] font-bold text-sky-300 shrink-0 pr-1">線種:</span>
+      <button onclick="setLineStyle('solid')" data-ls="solid" class="ls-btn sub-active px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">━ 実線</button>
+      <button onclick="setLineStyle('dashed')" data-ls="dashed" class="ls-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">┄ 破線</button>
+      <button onclick="setLineStyle('dotted')" data-ls="dotted" class="ls-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">┈ 点線</button>
+      <button onclick="setLineStyle('dashdot')" data-ls="dashdot" class="ls-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">⎯·⎯ 一点鎖</button>
+      <button onclick="setLineStyle('dashdotdot')" data-ls="dashdotdot" class="ls-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">⎯··⎯ 二点鎖</button>
+    </div>
+
     <!-- 矢印オプションバー -->
     <div id="arrow-bar" class="hidden flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-zinc-800">
       <span class="text-[10px] font-bold text-amber-300 shrink-0 pr-1">矢印:</span>
@@ -138,7 +148,7 @@ const wrap = document.getElementById('canvas-wrap');
 
 let sheets = [{ id: 'sh_' + Date.now(), title: '豆図シート 1', paperSize: 'mamezu', paperBg: 'grid', objects: [] }];
 let activeSheetIdx = 0;
-let ui = { tool: 'pen', color: '#dc2626', width: 4, stamp: '👷', arrowStyle: 'single', hatchStyle: 'diag1' };
+let ui = { tool: 'pen', color: '#dc2626', width: 4, stamp: '👷', arrowStyle: 'single', hatchStyle: 'diag1', lineStyle: 'solid' };
 let redoStack = [];
 let imgCache = new Map();
 let drawing = null;
@@ -178,10 +188,22 @@ window.addEventListener('resize', resizeCanvas);
 function setTool(t) {
   ui.tool = t;
   document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('tool-active', b.dataset.tool === t));
+  document.getElementById('linestyle-bar').classList.toggle('hidden', !['line', 'rect', 'circle', 'arrow'].includes(t));
   document.getElementById('arrow-bar').classList.toggle('hidden', t !== 'arrow');
   document.getElementById('hatch-bar').classList.toggle('hidden', t !== 'hatch');
   document.getElementById('stamp-bar').classList.toggle('hidden', t !== 'stamp');
   resizeCanvas();
+}
+function setLineStyle(st) {
+  ui.lineStyle = st;
+  document.querySelectorAll('.ls-btn').forEach(b => b.classList.toggle('sub-active', b.dataset.ls === st));
+}
+function applyLineDash(style) {
+  if (style === 'dashed') ctx.setLineDash([12, 8]);
+  else if (style === 'dotted') ctx.setLineDash([3, 7]);
+  else if (style === 'dashdot') ctx.setLineDash([16, 5, 3, 5]);
+  else if (style === 'dashdotdot') ctx.setLineDash([16, 4, 3, 4, 3, 4]);
+  else ctx.setLineDash([]);
 }
 function setArrowStyle(st) {
   ui.arrowStyle = st;
@@ -294,7 +316,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (ui.tool === 'pen') {
     drawing = { type: 'pen', points: [p], color: ui.color, strokeWidth: ui.width, opacity: 100 };
   } else {
-    drawing = { _tool: ui.tool, color: ui.color, strokeWidth: ui.width, arrowStyle: ui.arrowStyle, hatchStyle: ui.hatchStyle, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+    drawing = { _tool: ui.tool, color: ui.color, strokeWidth: ui.width, arrowStyle: ui.arrowStyle, hatchStyle: ui.hatchStyle, lineStyle: ui.lineStyle, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
   }
   render();
 });
@@ -317,7 +339,7 @@ canvas.addEventListener('pointerup', (e) => {
   const rw = Math.abs(d.x2 - d.x1), rh = Math.abs(d.y2 - d.y1);
 
   if (d._tool === 'line') {
-    pushObj({ type: 'line', x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, color: d.color, strokeWidth: d.strokeWidth, lineStyle: 'solid', arrowStart: 'none', arrowEnd: 'none', opacity: 100 });
+    pushObj({ type: 'line', x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, color: d.color, strokeWidth: d.strokeWidth, lineStyle: d.lineStyle || 'solid', arrowStart: 'none', arrowEnd: 'none', opacity: 100 });
   } else if (d._tool === 'arrow') {
     if (d.arrowStyle === 'callout') {
       const txt = (prompt('引き出し線の注記を入力', '') || '').trim();
@@ -325,7 +347,7 @@ canvas.addEventListener('pointerup', (e) => {
     } else {
       pushObj({
         type: 'line', x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, color: d.color, strokeWidth: d.strokeWidth,
-        lineStyle: d.arrowStyle === 'dashed' ? 'dashed' : 'solid',
+        lineStyle: d.arrowStyle === 'dashed' ? 'dashed' : (d.lineStyle || 'solid'),
         arrowStart: d.arrowStyle === 'double' ? 'filled' : 'none',
         arrowEnd: 'filled', opacity: 100,
       });
@@ -336,9 +358,9 @@ canvas.addEventListener('pointerup', (e) => {
   } else if (d._tool === 'hatch') {
     pushObj({ type: 'hatch', x: rx, y: ry, w: rw, h: rh, color: d.color, hatchPattern: d.hatchStyle || 'diag1', opacity: 100 });
   } else if (d._tool === 'rect') {
-    pushObj({ type: 'rect', x: rx, y: ry, w: rw, h: rh, color: d.color, strokeWidth: d.strokeWidth, lineStyle: 'solid', opacity: 100 });
+    pushObj({ type: 'rect', x: rx, y: ry, w: rw, h: rh, color: d.color, strokeWidth: d.strokeWidth, lineStyle: d.lineStyle || 'solid', opacity: 100 });
   } else if (d._tool === 'circle') {
-    pushObj({ type: 'circle', x: rx, y: ry, w: rw, h: rh, color: d.color, strokeWidth: d.strokeWidth, lineStyle: 'solid', opacity: 100 });
+    pushObj({ type: 'circle', x: rx, y: ry, w: rw, h: rh, color: d.color, strokeWidth: d.strokeWidth, lineStyle: d.lineStyle || 'solid', opacity: 100 });
   } else if (d._tool === 'cloud') {
     pushObj({ type: 'rect', x: rx, y: ry, w: rw, h: rh, color: d.color, strokeWidth: d.strokeWidth, lineStyle: 'cloud', opacity: 100 });
   }
@@ -406,8 +428,7 @@ function drawObj(o) {
     for (let i = 1; i < o.points.length; i++) ctx.lineTo(o.points[i].x, o.points[i].y);
     ctx.stroke();
   } else if (o.type === 'line') {
-    if (o.lineStyle === 'dashed') ctx.setLineDash([12, 8]);
-    else if (o.lineStyle === 'dashdot') ctx.setLineDash([14, 5, 3, 5]);
+    applyLineDash(o.lineStyle);
     ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
     ctx.setLineDash([]);
     const sz = Math.max(12, ctx.lineWidth * 3.4);
@@ -445,9 +466,11 @@ function drawObj(o) {
     drawHatchRect(o.x, o.y, o.w, o.h, o.hatchPattern || 'diag1', o.color || '#dc2626');
   } else if (o.type === 'rect') {
     if (o.lineStyle === 'cloud') drawCloudRect(o.x, o.y, o.w, o.h);
-    else ctx.strokeRect(o.x, o.y, o.w, o.h);
+    else { applyLineDash(o.lineStyle); ctx.strokeRect(o.x, o.y, o.w, o.h); ctx.setLineDash([]); }
   } else if (o.type === 'circle') {
+    applyLineDash(o.lineStyle);
     ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.max(2, o.w / 2), Math.max(2, o.h / 2), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
   } else if (o.type === 'text') {
     ctx.font = `bold ${o.fontSize || 20}px sans-serif`;
     ctx.textBaseline = 'top';
@@ -456,11 +479,15 @@ function drawObj(o) {
     // ドラッグ中プレビュー
     const rx = Math.min(o.x1, o.x2), ry = Math.min(o.y1, o.y2);
     const rw = Math.abs(o.x2 - o.x1), rh = Math.abs(o.y2 - o.y1);
-    if (o._tool === 'line' || o._tool === 'arrow' || o._tool === 'dim') {
+    if (o._tool === 'line' || o._tool === 'arrow') {
+      applyLineDash(o._tool === 'arrow' && o.arrowStyle === 'dashed' ? 'dashed' : o.lineStyle);
+      ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (o._tool === 'dim') {
       ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
     } else if (o._tool === 'hatch') drawHatchRect(rx, ry, rw, rh, o.hatchStyle, o.color);
-    else if (o._tool === 'rect') ctx.strokeRect(rx, ry, rw, rh);
-    else if (o._tool === 'circle') { ctx.beginPath(); ctx.ellipse(rx + rw / 2, ry + rh / 2, Math.max(2, rw / 2), Math.max(2, rh / 2), 0, 0, Math.PI * 2); ctx.stroke(); }
+    else if (o._tool === 'rect') { applyLineDash(o.lineStyle); ctx.strokeRect(rx, ry, rw, rh); ctx.setLineDash([]); }
+    else if (o._tool === 'circle') { applyLineDash(o.lineStyle); ctx.beginPath(); ctx.ellipse(rx + rw / 2, ry + rh / 2, Math.max(2, rw / 2), Math.max(2, rh / 2), 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
     else if (o._tool === 'cloud') drawCloudRect(rx, ry, rw, rh);
   }
   ctx.restore();
