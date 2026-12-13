@@ -4,6 +4,7 @@ import { requireAuth, getScopedDbKey, AccessContext } from "@/lib/access";
 import { mergeCoreSitesIntoKouban, syncKoubanSitesToCore } from "@/lib/siteBridge";
 import fs from "fs/promises";
 import path from "path";
+import { syncToExternalStorage } from "@/lib/externalStorage";
 
 const STORAGE_ROOT = process.env.STORAGE_ROOT || "/home/ubuntu/ky-nippo-storage";
 const MEDIA_DIR = path.join(STORAGE_ROOT, "media");
@@ -11,8 +12,9 @@ const MEDIA_DIR = path.join(STORAGE_ROOT, "media");
 async function readJsonSetting<T>(key: string, fallback: T): Promise<T> {
   try {
     const row = await (prisma as any).adminSetting?.findUnique?.({ where: { key } });
-    if (row?.value) {
-      return typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    const raw = row?.valueJson ?? row?.value;
+    if (raw) {
+      return typeof raw === "string" ? JSON.parse(raw) : raw;
     }
   } catch {}
   return fallback;
@@ -22,8 +24,8 @@ async function writeJsonSetting(key: string, val: unknown): Promise<void> {
   const payload = JSON.stringify(val);
   await (prisma as any).adminSetting?.upsert?.({
     where: { key },
-    update: { value: payload },
-    create: { key, value: payload },
+    update: { valueJson: payload },
+    create: { key, valueJson: payload },
   });
 }
 
@@ -99,6 +101,12 @@ async function handleRequest(
     else sites.unshift(entry);
     await writeJsonSetting(dbKey, sites);
     await syncKoubanSitesToCore(ctx, [entry]);
+    void syncToExternalStorage({
+      scopeKey: ctx.scopeKey,
+      relativePath: "master/kouban_sites.json",
+      content: JSON.stringify(sites, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
     return NextResponse.json({ ok: true, site: entry });
   }
 
@@ -114,7 +122,7 @@ async function handleRequest(
       if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10) || 0);
     }
     const nextKouban = `A${year}-${String(maxNum + 1).padStart(2, "0")}`;
-    return NextResponse.json({ ok: true, kouban_no: nextKouban, next: nextKouban });
+    return NextResponse.json({ ok: true, kouban_no: nextKouban, next: nextKouban, next_kouban_no: nextKouban });
   }
 
   // --- 4. 共通写真・豆図プール (/api/media, /api/media/upload, /api/media/delete) ---
@@ -142,6 +150,13 @@ async function handleRequest(
     const fileName = `${mediaId}_${Date.now()}.${ext}`;
     const buf = Buffer.from(await file.arrayBuffer());
     await fs.writeFile(path.join(dir, fileName), buf);
+    // media/upload external sync (Nextcloud / SharePoint)
+    void syncToExternalStorage({
+      scopeKey: usePersonal ? ctx.personalScopeKey : ctx.scopeKey,
+      relativePath: `${siteKey}/${mediaType}/${fileName}`,
+      content: buf,
+      contentType: (file as File).type || "application/octet-stream",
+    });
     const storageUrl = `/api/files/${scopeFolder}/${fileName}`;
 
     const dbKey = getScopedDbKey("ky_nippo_media_pool_v1", ctx, usePersonal);
@@ -171,10 +186,15 @@ async function handleRequest(
     for (const item of cur) {
       if (ids.has(String(item.media_id))) {
         deletedCount++;
-        if (typeof item.storage_url === "string" && item.storage_url.startsWith("/uploads/genba-media/")) {
+      if (typeof item.storage_url === "string") {
+        if (item.storage_url.startsWith("/api/files/")) {
+          const rel = item.storage_url.replace(/^\/api\/files\//, "");
+          await fs.unlink(path.join(MEDIA_DIR, rel)).catch(() => {});
+        } else if (item.storage_url.startsWith("/uploads/genba-media/")) {
           const fp = path.join(process.cwd(), "public", item.storage_url);
           await fs.unlink(fp).catch(() => {});
         }
+      }
       } else {
         kept.push(item);
       }

@@ -1,4 +1,5 @@
 "use client";
+import PersonalCashbookAnalytics from "@/components/PersonalCashbookAnalytics";
 import BranchAndVehicleManager from "@/components/BranchAndVehicleManager";
 import CustomReportStudio from "@/components/CustomReportStudio";
 import { calculateWorkAndNightHours } from "@/lib/timeCalc";
@@ -5173,6 +5174,19 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     対象名義：{((currentUser as any)?.name || "") || "全員"}
                   </span>
                 </div>
+                <div className="print:hidden">
+                  <PersonalCashbookAnalytics
+                    month={reportMonth}
+                    items={records.flatMap((r: any) => {
+                      const inc = Number(r.unitPrice || 0) + Number(r.allowanceTotal || 0);
+                      const exp = Number(r.trainFee || 0) + Number(r.highwayFee || 0) + Number(r.parkingFee || 0);
+                      const out: any[] = [];
+                      if (inc > 0) out.push({ id: r.id + "-inc", date: r.workDate || "", type: "income", category: r.siteName || "稼働収入", amount: inc, memo: r.workSummary || "" });
+                      if (exp > 0) out.push({ id: r.id + "-exp", date: r.workDate || "", type: "expense", category: "交通・経費", amount: exp, memo: r.siteName || "" });
+                      return out;
+                    })}
+                  />
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse border border-slate-400 text-xs">
                     <thead>
@@ -6998,6 +7012,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-indigo-800 pb-2">
                   <div>
                     <h2 className="text-lg font-bold text-indigo-950">個人出納帳（私生活）</h2>
+                    <PersonalCashbookAnalytics items={cashbookItems} month={cbMonth} />
                     <p className="text-xs text-slate-600 mt-0.5">対象月：{reportMonth}月分（端末内保存・そのまま印刷/PDF出力）</p>
                   </div>
                   <div className="flex flex-wrap gap-3 text-xs font-bold">

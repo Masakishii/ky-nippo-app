@@ -1,3 +1,5 @@
+import { requireAuth } from "@/lib/access";
+import { syncToExternalStorage } from "@/lib/externalStorage";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
@@ -58,12 +60,28 @@ export async function POST(req: Request) {
     },
   });
 
-  return NextResponse.json({
-    record: {
-      ...created,
-      checks: JSON.parse(created.checksJson),
-      details: JSON.parse(created.detailsJson),
-      workersList: JSON.parse(created.workersListJson),
-    },
-  });
+  const formattedRecord = {
+    ...created,
+    checks: JSON.parse(created.checksJson),
+    details: JSON.parse(created.detailsJson),
+    workersList: JSON.parse(created.workersListJson),
+  };
+
+  try {
+    const auth: any = await requireAuth().catch(() => null);
+    const ctx = auth && "ctx" in auth ? auth.ctx : auth;
+    const scopeKey = ctx?.scopeKey || `user:${session.userId}`;
+    const safe = (v: unknown) => String(v || "item").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 48);
+    const datePart = safe(created.workDate || new Date().toISOString().slice(0, 10));
+    const sitePart = safe(created.siteName || "現場");
+    const slipPart = safe(created.slipNo || created.id);
+    void syncToExternalStorage({
+      scopeKey,
+      relativePath: `KY日報/${datePart}_${sitePart}_${slipPart}.json`,
+      content: JSON.stringify(formattedRecord, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
+  } catch {}
+
+  return NextResponse.json({ record: formattedRecord });
 }

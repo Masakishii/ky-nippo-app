@@ -231,27 +231,52 @@ export default function StorageSettingsPage() {
           </>
         )}
 
-        {(provider === "gdrive" || provider === "sharepoint") && (
+        {provider === "sharepoint" && (
           <>
-            {provider === "sharepoint" && (
-              <input
-                type="text"
-                placeholder="SharePoint Drive ID"
-                value={creds.driveId || ""}
-                onChange={(e) => updateCred("driveId", e.target.value)}
-                className="w-full border rounded px-3 py-2"
-                required
-              />
-            )}
-            <textarea
-              rows={3}
-              placeholder='rclone authorize で取得した OAuth トークン JSON ({"access_token":...})'
-              value={creds.token || ""}
-              onChange={(e) => updateCred("token", e.target.value)}
-              className="w-full border rounded px-3 py-2 font-mono text-xs"
+            <input
+              type="url"
+              placeholder="SharePoint サイトURL (例: https://contoso.sharepoint.com/sites/Genba)"
+              value={creds.siteUrl || ""}
+              onChange={(e) => updateCred("siteUrl", e.target.value)}
+              className="w-full border rounded px-3 py-2"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Microsoft Entra ID: テナントID (Tenant ID)"
+              value={creds.tenantId || ""}
+              onChange={(e) => updateCred("tenantId", e.target.value)}
+              className="w-full border rounded px-3 py-2"
+              required
+            />
+            <input
+              type="text"
+              placeholder="アプリ(クライアント) ID (Client ID)"
+              value={creds.clientId || ""}
+              onChange={(e) => updateCred("clientId", e.target.value)}
+              className="w-full border rounded px-3 py-2"
+              required
+            />
+            <input
+              type="password"
+              placeholder="クライアント シークレット (Client Secret)"
+              value={creds.clientSecret || ""}
+              onChange={(e) => updateCred("clientSecret", e.target.value)}
+              className="w-full border rounded px-3 py-2"
               required
             />
           </>
+        )}
+
+        {provider === "gdrive" && (
+          <textarea
+            rows={3}
+            placeholder='rclone authorize で取得した OAuth トークン JSON ({"access_token":...})'
+            value={creds.token || ""}
+            onChange={(e) => updateCred("token", e.target.value)}
+            className="w-full border rounded px-3 py-2 font-mono text-xs"
+            required
+          />
         )}
 
         <label className="flex items-center gap-2 text-sm">
@@ -263,13 +288,42 @@ export default function StorageSettingsPage() {
           この保存先への自動同期を有効にする
         </label>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="px-5 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? "保存中..." : "設定を保存"}
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="submit"
+            disabled={loading}
+            className="px-5 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+          >
+            {loading ? "保存中..." : "設定を保存"}
+          </button>
+          {(provider === "nextcloud" || provider === "sharepoint") && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={async () => {
+                setLoading(true);
+                setMessage("接続テスト中...");
+                try {
+                  const res = await fetch("/api/storage-sync/test", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ scope, provider, remotePath, credentials: creds }),
+                  });
+                  const data = await res.json();
+                  setMessage(data.ok ? "✅ " + data.message : "❌ " + (data.error || "接続テスト失敗"));
+                  if (data.ok) loadConfigs(scope);
+                } catch {
+                  setMessage("❌ 通信エラーが発生しました");
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              className="px-5 py-2 bg-emerald-600 text-white rounded hover:bg-emerald-700 disabled:opacity-50"
+            >
+              接続テスト実行
+            </button>
+          )}
+        </div>
 
         {message && <p className="text-sm text-blue-700">{message}</p>}
       </form>

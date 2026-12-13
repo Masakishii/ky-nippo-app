@@ -898,7 +898,14 @@
     // 10分類 1,000種スタンプマスター生成
     // ========================================================================
     const STAMP_CAT_SPECS = [
-      { cat: 'stickman', prefix: '🚶', count: 120, names: ['直立姿勢','前方指差し','上方指差し','足元指差し','歩行移動','駆け足','しゃがみ点検','一礼挨拶','バンザイ完了','頭上OK丸','バツNG停止','片手挙手','誘導旗振り','誘導灯照射','無線通話','図面確認','測量レベル','標尺保持','長尺単独運搬','2人共同運搬','資材抱え','台車押し','一輪車運搬','介錯ロープ','はしご昇降','脚立作業','安全帯フック','よろけヒヤリ','スリップ転倒','高所転落'] },
+      { cat: 'stickman', prefix: '🚶', count: 36, names: [
+        '直立姿勢','しゃがみ点検','足元指差し','駆け足','片手挙手','誘導旗振り',
+        '誘導灯照射','図面確認','測量レベル','標尺保持','介錯ロープ','無線通話',
+        '脚立作業','安全フック1','安全フック2','安全フック3','よろけヒヤリ','スリップ転倒',
+        '転倒','高所転落','長尺単独運搬','開口転落','開口つまずき','段差躓き',
+        '2人共同運搬','資材抱え','台車押し1','台車押し2','台車押し3','一輪車運搬',
+        '座っている','測っている様子','丸のこ使用','引っ張っている','切断中','紐を縛っている'
+      ] },
       { cat: 'arrow', prefix: '➡️', count: 100, names: ['標準直進矢印','太線強調矢印','白抜き三角','ステルス矢印','片羽根矢印','二重進行矢印','両向き離隔矢印','寸法止線両矢印','建築斜線両矢印','始点黒丸矢印','始点白丸矢印','始点四角矢印','破線予定動線','一点鎖線移動','波線振動矢印','ジグザグ衝撃','上向き揚重矢印','下向き落下矢印','右斜め上矢印','右斜め下矢印','右カーブ旋回','左カーブ旋回','円弧回転矢印','往復反復矢印','Uターン折返し'] },
       { cat: 'line_part', prefix: '🚧', count: 80, names: ['仮囲いパネル','単管バリケード','コーンバー連結','親綱ライフライン','安全ネット帯','立入禁止テープ','給水管ライン','排水管ライン','ガス管ライン','電気配線ライン','隅肉溶接ビード','地盤GLライン','破断省略ライン','通り芯センター','敷地境界線'] },
       { cat: 'sign_mark', prefix: '🛑', count: 150, names: ['立入禁止標識','火気厳禁標識','感電注意標識','墜落注意標識','頭上注意標識','足元注意標識','開口部注意','重機接触注意','クレーン下禁止','ヘルメット着用','安全帯使用','保護メガネ着用','消火器標識','AED設置標識','救急箱標識'] },
@@ -1508,26 +1515,350 @@
         }
       } else if (String(o.type).startsWith('stamp_')) {
         c.setLineDash([]);
-        const cx0 = o.x + o.w / 2, cy0 = o.y + o.h / 2;
-        if (String(o.type).startsWith('stamp_stickman')) {
-          const rHead = Math.min(o.w, o.h) * 0.14;
-          c.beginPath(); c.arc(cx0, o.y + rHead + 4, rHead, 0, Math.PI * 2); c.stroke();
-          c.beginPath();
-          c.moveTo(cx0, o.y + rHead * 2 + 4); c.lineTo(cx0, o.y + o.h * 0.68);
-          c.moveTo(cx0 - o.w * 0.28, o.y + o.h * 0.44); c.lineTo(cx0 + o.w * 0.28, o.y + o.h * 0.36);
-          c.moveTo(cx0, o.y + o.h * 0.68); c.lineTo(cx0 - o.w * 0.22, o.y + o.h - 4);
-          c.moveTo(cx0, o.y + o.h * 0.68); c.lineTo(cx0 + o.w * 0.22, o.y + o.h - 4);
-          c.stroke();
-        } else if (String(o.type).startsWith('stamp_arrow')) {
-          c.beginPath(); c.moveTo(o.x + 4, cy0); c.lineTo(o.x + o.w - 8, cy0); c.stroke();
-          drawArrowHead(c, 'filled', o.x + o.w, cy0, 0, col, sw);
+        const t = String(o.type);
+        const x = o.x, y = o.y, w = o.w, h = o.h;
+        const cx0 = x + w / 2, cy0 = y + h / 2;
+        const meta = (typeof STUDIO_STAMP_CATALOG !== "undefined")
+          ? STUDIO_STAMP_CATALOG.find(item => "stamp_" + item.id === t)
+          : null;
+        const rawName = meta ? meta.name.replace(/^\S+\s+\d+\.\s*/, "") : t.replace(/^stamp_/, "");
+        const shortLabel = rawName.replace(/\s*\(\d+\)$/, "").slice(0, 6);
+        const drawLabel = (txt, yy = y + h - 2) => {
+          c.save();
+          c.font = "bold 9px sans-serif";
+          c.textAlign = "center";
+          c.fillStyle = col;
+          c.fillText(txt, cx0, yy);
+          c.restore();
+        };
+
+        // 描画領域（下部にラベル余白を確保）
+        const bh = h - 11;
+        const bcy = y + bh / 2;
+
+        if (t.startsWith('stamp_stickman')) {
+          // 棒人間：ラベルなし・36種個別ポーズ描画
+          const px = (u) => x + w * u;
+          const py = (v) => y + h * v;
+          const ln = (u1, v1, u2, v2) => { c.beginPath(); c.moveTo(px(u1), py(v1)); c.lineTo(px(u2), py(v2)); c.stroke(); };
+          const hd = (u, v, r = 0.11) => { c.beginPath(); c.arc(px(u), py(v), Math.min(w, h) * r, 0, Math.PI * 2); c.stroke(); };
+          const rn = rawName;
+
+          if (rn === "しゃがみ点検") {
+            hd(0.45, 0.36); ln(0.45, 0.47, 0.38, 0.66); // 前傾胴体
+            ln(0.38, 0.66, 0.56, 0.72); ln(0.56, 0.72, 0.50, 0.92); // 曲げ足
+            ln(0.38, 0.66, 0.32, 0.80); ln(0.32, 0.80, 0.40, 0.92);
+            ln(0.43, 0.52, 0.64, 0.62); ln(0.42, 0.54, 0.58, 0.70); // 覗き込み手
+            ln(0.68, 0.78, 0.88, 0.78); // 点検対象
+          } else if (rn === "足元指差し") {
+            hd(0.46, 0.18); ln(0.46, 0.29, 0.46, 0.62);
+            ln(0.46, 0.36, 0.30, 0.52); ln(0.46, 0.36, 0.72, 0.72); // 下向き指差し
+            ln(0.46, 0.62, 0.32, 0.92); ln(0.46, 0.62, 0.58, 0.92);
+          } else if (rn === "駆け足") {
+            hd(0.56, 0.18); ln(0.54, 0.29, 0.46, 0.60);
+            ln(0.52, 0.36, 0.74, 0.30); ln(0.52, 0.36, 0.30, 0.48); // 腕振り
+            ln(0.46, 0.60, 0.68, 0.74); ln(0.68, 0.74, 0.62, 0.92); // 前足
+            ln(0.46, 0.60, 0.26, 0.74); ln(0.26, 0.74, 0.16, 0.84); // 後足
+          } else if (rn === "片手挙手") {
+            hd(0.50, 0.18); ln(0.50, 0.29, 0.50, 0.64);
+            ln(0.50, 0.38, 0.72, 0.12); ln(0.50, 0.38, 0.30, 0.54);
+            ln(0.50, 0.64, 0.38, 0.94); ln(0.50, 0.64, 0.62, 0.94);
+          } else if (rn === "誘導旗振り") {
+            hd(0.40, 0.18); ln(0.40, 0.29, 0.40, 0.64);
+            ln(0.40, 0.38, 0.24, 0.54); ln(0.40, 0.38, 0.64, 0.24);
+            ln(0.64, 0.24, 0.78, 0.08); c.strokeRect(px(0.68), py(0.08), w * 0.22, h * 0.16); // 旗
+            ln(0.40, 0.64, 0.28, 0.94); ln(0.40, 0.64, 0.52, 0.94);
+          } else if (rn === "誘導灯照射") {
+            hd(0.34, 0.18); ln(0.34, 0.29, 0.34, 0.64);
+            ln(0.34, 0.38, 0.20, 0.54); ln(0.34, 0.38, 0.58, 0.34);
+            ln(0.58, 0.34, 0.72, 0.30); // 誘導灯本体
+            ln(0.76, 0.26, 0.92, 0.18); ln(0.76, 0.32, 0.94, 0.32); ln(0.76, 0.38, 0.92, 0.46); // 光線
+            ln(0.34, 0.64, 0.22, 0.94); ln(0.34, 0.64, 0.46, 0.94);
+          } else if (rn === "図面確認") {
+            hd(0.38, 0.20); ln(0.38, 0.31, 0.38, 0.65);
+            ln(0.38, 0.40, 0.58, 0.44); ln(0.38, 0.46, 0.58, 0.50);
+            c.strokeRect(px(0.58), py(0.32), w * 0.24, h * 0.28); // 図面
+            ln(0.62, 0.40, 0.78, 0.40); ln(0.62, 0.48, 0.74, 0.48);
+            ln(0.38, 0.65, 0.28, 0.94); ln(0.38, 0.65, 0.48, 0.94);
+          } else if (rn === "測量レベル") {
+            hd(0.32, 0.26); ln(0.30, 0.37, 0.26, 0.66);
+            ln(0.28, 0.44, 0.50, 0.40);
+            ln(0.26, 0.66, 0.16, 0.94); ln(0.26, 0.66, 0.36, 0.94);
+            c.strokeRect(px(0.54), py(0.30), w * 0.26, h * 0.14); // レベル本体
+            ln(0.67, 0.44, 0.52, 0.94); ln(0.67, 0.44, 0.67, 0.94); ln(0.67, 0.44, 0.82, 0.94); // 三脚
+          } else if (rn === "標尺保持") {
+            hd(0.36, 0.20); ln(0.36, 0.31, 0.36, 0.65);
+            ln(0.36, 0.40, 0.62, 0.38); ln(0.36, 0.48, 0.62, 0.50);
+            ln(0.36, 0.65, 0.26, 0.94); ln(0.36, 0.65, 0.46, 0.94);
+            ln(0.66, 0.10, 0.66, 0.94); c.strokeRect(px(0.60), py(0.10), w * 0.12, h * 0.14); // 標尺＋ミラー
+          } else if (rn === "介錯ロープ") {
+            ln(0.76, 0.04, 0.62, 0.46); ln(0.62, 0.46, 0.58, 0.74); // 上から垂れるロープ
+            hd(0.36, 0.22); ln(0.36, 0.33, 0.36, 0.66);
+            ln(0.36, 0.42, 0.62, 0.40); ln(0.36, 0.48, 0.60, 0.52);
+            ln(0.36, 0.66, 0.24, 0.94); ln(0.36, 0.66, 0.48, 0.94);
+          } else if (rn === "無線通話") {
+            hd(0.46, 0.20); ln(0.46, 0.31, 0.46, 0.65);
+            ln(0.46, 0.40, 0.30, 0.54); ln(0.46, 0.40, 0.64, 0.32);
+            c.strokeRect(px(0.62), py(0.22), w * 0.10, h * 0.16); ln(0.67, 0.22, 0.67, 0.10); // 無線機＋アンテナ
+            ln(0.46, 0.65, 0.34, 0.94); ln(0.46, 0.65, 0.58, 0.94);
+          } else if (rn === "脚立作業") {
+            ln(0.56, 0.28, 0.44, 0.94); ln(0.68, 0.28, 0.82, 0.94); ln(0.54, 0.28, 0.70, 0.28); // 脚立
+            ln(0.52, 0.52, 0.74, 0.52); ln(0.48, 0.72, 0.78, 0.72);
+            hd(0.34, 0.22); ln(0.34, 0.33, 0.34, 0.62);
+            ln(0.34, 0.40, 0.54, 0.36); ln(0.34, 0.62, 0.26, 0.94); ln(0.34, 0.62, 0.50, 0.70); // 足をかける
+          } else if (rn === "安全フック1") {
+            ln(0.08, 0.24, 0.92, 0.24); // 親綱
+            hd(0.40, 0.28); ln(0.40, 0.39, 0.40, 0.68);
+            ln(0.40, 0.46, 0.66, 0.26); // フックを掛けようとする手
+            c.beginPath(); c.arc(px(0.68), py(0.24), Math.min(w, h) * 0.06, 0, Math.PI * 1.5); c.stroke(); // フック
+            ln(0.40, 0.56, 0.64, 0.30); // ランヤード
+            ln(0.40, 0.68, 0.28, 0.94); ln(0.40, 0.68, 0.52, 0.94);
+          } else if (rn === "安全フック2") {
+            ln(0.08, 0.14, 0.92, 0.14); // 親綱
+            c.beginPath(); c.arc(px(0.68), py(0.14), Math.min(w, h) * 0.05, 0, Math.PI * 2); c.stroke(); // 掛け済フック
+            ln(0.68, 0.19, 0.44, 0.52); // ランヤード
+            hd(0.42, 0.24); ln(0.42, 0.35, 0.42, 0.66);
+            ln(0.42, 0.44, 0.24, 0.52); ln(0.42, 0.44, 0.62, 0.46); // 立って作業
+            ln(0.42, 0.66, 0.30, 0.94); ln(0.42, 0.66, 0.54, 0.94);
+          } else if (rn === "安全フック3") {
+            ln(0.08, 0.16, 0.92, 0.16); // 親綱
+            c.beginPath(); c.arc(px(0.68), py(0.16), Math.min(w, h) * 0.05, 0, Math.PI * 2); c.stroke();
+            ln(0.68, 0.21, 0.42, 0.64); // ランヤード
+            hd(0.44, 0.42); ln(0.42, 0.53, 0.36, 0.70); // しゃがみ作業
+            ln(0.40, 0.58, 0.60, 0.68);
+            ln(0.36, 0.70, 0.54, 0.76); ln(0.54, 0.76, 0.48, 0.94);
+            ln(0.36, 0.70, 0.28, 0.94);
+          } else if (rn === "よろけヒヤリ") {
+            hd(0.60, 0.20); ln(0.56, 0.30, 0.44, 0.64); // 傾いた体
+            ln(0.52, 0.40, 0.24, 0.30); ln(0.52, 0.40, 0.80, 0.34); // バタバタ腕
+            ln(0.44, 0.64, 0.28, 0.92); ln(0.44, 0.64, 0.62, 0.90);
+            ln(0.76, 0.14, 0.84, 0.20); ln(0.76, 0.22, 0.84, 0.26); // よろけ強調線
+          } else if (rn === "スリップ転倒") {
+            hd(0.34, 0.34); ln(0.40, 0.43, 0.56, 0.68); // 後方へ倒れる
+            ln(0.46, 0.50, 0.24, 0.56); ln(0.46, 0.50, 0.64, 0.36);
+            ln(0.56, 0.68, 0.82, 0.76); ln(0.56, 0.68, 0.74, 0.90); // 足が滑る
+            ln(0.64, 0.92, 0.92, 0.92); // 滑り面
+          } else if (rn === "転倒") {
+            hd(0.24, 0.68); ln(0.34, 0.70, 0.66, 0.76); // 横倒れ
+            ln(0.44, 0.72, 0.38, 0.54); ln(0.44, 0.72, 0.54, 0.86);
+            ln(0.66, 0.76, 0.84, 0.64); ln(0.66, 0.76, 0.86, 0.84);
+            ln(0.10, 0.90, 0.90, 0.90);
+          } else if (rn === "高所転落") {
+            ln(0.08, 0.20, 0.36, 0.20); ln(0.36, 0.20, 0.36, 0.46); // 高所端
+            hd(0.64, 0.66); ln(0.60, 0.56, 0.52, 0.36); // 頭下向き落下
+            ln(0.58, 0.50, 0.78, 0.54); ln(0.58, 0.50, 0.42, 0.56);
+            ln(0.52, 0.36, 0.44, 0.18); ln(0.52, 0.36, 0.64, 0.20);
+            ln(0.84, 0.22, 0.84, 0.48); ln(0.84, 0.48, 0.79, 0.42); ln(0.84, 0.48, 0.89, 0.42); // 落下矢印
+          } else if (rn === "長尺単独運搬") {
+            hd(0.50, 0.22); ln(0.50, 0.33, 0.50, 0.66);
+            ln(0.50, 0.40, 0.36, 0.44); ln(0.50, 0.40, 0.64, 0.40);
+            ln(0.06, 0.36, 0.94, 0.36); ln(0.06, 0.42, 0.94, 0.42); // 長尺資材
+            ln(0.50, 0.66, 0.36, 0.94); ln(0.50, 0.66, 0.64, 0.94);
+          } else if (rn === "開口転落") {
+            ln(0.06, 0.58, 0.34, 0.58); ln(0.34, 0.58, 0.34, 0.92); // 開口左
+            ln(0.68, 0.58, 0.94, 0.58); ln(0.68, 0.58, 0.68, 0.92); // 開口右
+            hd(0.50, 0.38); ln(0.50, 0.49, 0.50, 0.76);
+            ln(0.50, 0.54, 0.30, 0.44); ln(0.50, 0.54, 0.70, 0.44); // 落ちそう
+            ln(0.50, 0.76, 0.42, 0.94); ln(0.50, 0.76, 0.58, 0.94);
+          } else if (rn === "開口つまずき") {
+            ln(0.06, 0.88, 0.46, 0.88); ln(0.46, 0.88, 0.46, 0.96); ln(0.64, 0.88, 0.64, 0.96); ln(0.64, 0.88, 0.94, 0.88); // 小開口
+            hd(0.62, 0.24); ln(0.56, 0.34, 0.42, 0.64); // 前傾
+            ln(0.52, 0.42, 0.78, 0.42); ln(0.52, 0.42, 0.30, 0.48);
+            ln(0.42, 0.64, 0.54, 0.92); ln(0.42, 0.64, 0.24, 0.88);
+          } else if (rn === "段差躓き") {
+            ln(0.06, 0.92, 0.52, 0.92); ln(0.52, 0.92, 0.52, 0.78); ln(0.52, 0.78, 0.94, 0.78); // 段差
+            hd(0.60, 0.22); ln(0.54, 0.32, 0.40, 0.62);
+            ln(0.50, 0.40, 0.76, 0.40); ln(0.50, 0.40, 0.26, 0.46);
+            ln(0.40, 0.62, 0.52, 0.84); ln(0.40, 0.62, 0.24, 0.92);
+          } else if (rn === "2人共同運搬") {
+            hd(0.24, 0.22, 0.09); ln(0.24, 0.31, 0.24, 0.66); ln(0.24, 0.42, 0.36, 0.52); ln(0.24, 0.66, 0.16, 0.94); ln(0.24, 0.66, 0.32, 0.94);
+            hd(0.76, 0.22, 0.09); ln(0.76, 0.31, 0.76, 0.66); ln(0.76, 0.42, 0.64, 0.52); ln(0.76, 0.66, 0.68, 0.94); ln(0.76, 0.66, 0.84, 0.94);
+            c.strokeRect(px(0.34), py(0.46), w * 0.32, h * 0.14); // 2人で運ぶ荷物
+          } else if (rn === "資材抱え") {
+            hd(0.42, 0.18); ln(0.42, 0.29, 0.42, 0.64);
+            ln(0.42, 0.40, 0.60, 0.44); ln(0.42, 0.48, 0.60, 0.54);
+            c.strokeRect(px(0.56), py(0.36), w * 0.26, h * 0.24); // 資材
+            ln(0.42, 0.64, 0.30, 0.94); ln(0.42, 0.64, 0.54, 0.94);
+          } else if (rn === "台車押し1") {
+            hd(0.28, 0.22); ln(0.28, 0.33, 0.26, 0.66); ln(0.28, 0.42, 0.50, 0.46);
+            ln(0.26, 0.66, 0.16, 0.94); ln(0.26, 0.66, 0.36, 0.94);
+            ln(0.50, 0.42, 0.50, 0.80); ln(0.50, 0.80, 0.88, 0.80); // 手押し台車
+            hd(0.56, 0.88, 0.06); hd(0.82, 0.88, 0.06);
+          } else if (rn === "台車押し2") {
+            hd(0.26, 0.22); ln(0.26, 0.33, 0.24, 0.66); ln(0.26, 0.42, 0.46, 0.46);
+            ln(0.24, 0.66, 0.14, 0.94); ln(0.24, 0.66, 0.34, 0.94);
+            c.strokeRect(px(0.46), py(0.44), w * 0.44, h * 0.36); ln(0.46, 0.62, 0.90, 0.62); // パイプ台車
+            hd(0.54, 0.88, 0.06); hd(0.82, 0.88, 0.06);
+          } else if (rn === "台車押し3") {
+            hd(0.28, 0.26); ln(0.28, 0.37, 0.24, 0.68); ln(0.26, 0.48, 0.50, 0.72);
+            ln(0.24, 0.68, 0.14, 0.94); ln(0.24, 0.68, 0.34, 0.94);
+            ln(0.46, 0.82, 0.90, 0.82); c.strokeRect(px(0.54), py(0.64), w * 0.28, h * 0.18); // 平台車＋荷物
+            hd(0.54, 0.89, 0.05); hd(0.82, 0.89, 0.05);
+          } else if (rn === "一輪車運搬") {
+            hd(0.26, 0.22); ln(0.26, 0.33, 0.24, 0.66); ln(0.26, 0.44, 0.48, 0.62);
+            ln(0.24, 0.66, 0.14, 0.94); ln(0.24, 0.66, 0.34, 0.94);
+            ln(0.44, 0.64, 0.80, 0.76); // 柄
+            c.beginPath(); c.moveTo(px(0.52), py(0.52)); c.lineTo(px(0.86), py(0.52)); c.lineTo(px(0.78), py(0.72)); c.lineTo(px(0.58), py(0.72)); c.closePath(); c.stroke(); // 舟
+            hd(0.82, 0.84, 0.09); // 前輪
+          } else if (rn === "座っている") {
+            hd(0.40, 0.24); ln(0.40, 0.35, 0.40, 0.64);
+            ln(0.40, 0.46, 0.58, 0.56);
+            ln(0.40, 0.64, 0.64, 0.64); ln(0.64, 0.64, 0.64, 0.92); // 座り足
+            ln(0.28, 0.68, 0.50, 0.68); ln(0.32, 0.68, 0.32, 0.92); // 椅子
+          } else if (rn === "測っている様子") {
+            hd(0.36, 0.20); ln(0.36, 0.31, 0.36, 0.65);
+            ln(0.36, 0.42, 0.54, 0.46); ln(0.36, 0.46, 0.52, 0.52);
+            c.strokeRect(px(0.52), py(0.42), w * 0.10, h * 0.10); ln(0.62, 0.47, 0.90, 0.47); // メジャー
+            ln(0.90, 0.43, 0.90, 0.51);
+            ln(0.36, 0.65, 0.26, 0.94); ln(0.36, 0.65, 0.46, 0.94);
+          } else if (rn === "丸のこ使用") {
+            hd(0.34, 0.26); ln(0.34, 0.37, 0.30, 0.66);
+            ln(0.32, 0.46, 0.58, 0.56);
+            hd(0.66, 0.64, 0.11); ln(0.54, 0.64, 0.78, 0.64); // 丸のこ刃
+            ln(0.46, 0.74, 0.90, 0.74); // 切断材
+            ln(0.30, 0.66, 0.20, 0.94); ln(0.30, 0.66, 0.42, 0.94);
+          } else if (rn === "引っ張っている") {
+            hd(0.32, 0.22); ln(0.34, 0.33, 0.44, 0.64); // 後ろ体重
+            ln(0.38, 0.42, 0.64, 0.44); ln(0.40, 0.48, 0.64, 0.46);
+            ln(0.62, 0.45, 0.92, 0.45); // 紐
+            ln(0.44, 0.64, 0.26, 0.92); ln(0.44, 0.64, 0.58, 0.92);
+          } else if (rn === "切断中") {
+            hd(0.32, 0.22); ln(0.32, 0.33, 0.32, 0.66);
+            ln(0.32, 0.42, 0.54, 0.44); ln(0.32, 0.48, 0.58, 0.48);
+            c.strokeRect(px(0.52), py(0.40), w * 0.16, h * 0.12); ln(0.68, 0.46, 0.92, 0.46); // セーバーソー
+            ln(0.32, 0.66, 0.20, 0.94); ln(0.32, 0.66, 0.44, 0.94);
+          } else if (rn === "紐を縛っている") {
+            hd(0.40, 0.34); ln(0.38, 0.45, 0.34, 0.68);
+            ln(0.38, 0.52, 0.60, 0.64); ln(0.38, 0.56, 0.58, 0.70);
+            hd(0.66, 0.72, 0.08); ln(0.56, 0.78, 0.76, 0.66); ln(0.56, 0.66, 0.76, 0.78); // 結び目
+            ln(0.34, 0.68, 0.24, 0.94); ln(0.34, 0.68, 0.46, 0.94);
+          } else {
+            // 直立姿勢（デフォルト）
+            hd(0.50, 0.18); ln(0.50, 0.29, 0.50, 0.64);
+            ln(0.50, 0.38, 0.30, 0.56); ln(0.50, 0.38, 0.70, 0.56);
+            ln(0.50, 0.64, 0.38, 0.94); ln(0.50, 0.64, 0.62, 0.94);
+          }
+        } else if (t.startsWith('stamp_arrow')) {
+          if (rawName.includes("破線")) c.setLineDash([6, 4]);
+          else if (rawName.includes("一点鎖線")) c.setLineDash([8, 3, 2, 3]);
+          if (rawName.includes("上向き")) {
+            c.beginPath(); c.moveTo(cx0, y + h - 4); c.lineTo(cx0, y + 8); c.stroke();
+            drawArrowHead(c, 'filled', cx0, y + 4, -Math.PI / 2, col, sw);
+          } else if (rawName.includes("下向き")) {
+            c.beginPath(); c.moveTo(cx0, y + 4); c.lineTo(cx0, y + h - 8); c.stroke();
+            drawArrowHead(c, 'filled', cx0, y + h - 4, Math.PI / 2, col, sw);
+          } else if (rawName.includes("カーブ") || rawName.includes("旋回") || rawName.includes("回転")) {
+            c.beginPath(); c.arc(cx0, cy0 + 4, Math.min(w, h) * 0.36, Math.PI, 0); c.stroke();
+            drawArrowHead(c, 'filled', cx0 + Math.min(w, h) * 0.36, cy0 + 4, Math.PI / 2, col, sw);
+          } else {
+            c.beginPath(); c.moveTo(x + 6, cy0); c.lineTo(x + w - 8, cy0); c.stroke();
+            c.setLineDash([]);
+            drawArrowHead(c, rawName.includes("白抜き") ? 'open' : 'filled', x + w, cy0, 0, col, sw);
+            if (rawName.includes("両") || rawName.includes("往復")) drawArrowHead(c, 'filled', x, cy0, Math.PI, col, sw);
+            if (rawName.includes("黒丸")) { c.beginPath(); c.arc(x + 8, cy0, 3.5, 0, Math.PI * 2); c.fill(); }
+          }
+          c.setLineDash([]);
+        } else if (t.startsWith('stamp_sign_mark')) {
+          const r = Math.min(w, bh) * 0.40;
+          if (rawName.includes("禁止") || rawName.includes("厳禁")) {
+            c.beginPath(); c.arc(cx0, bcy, r, 0, Math.PI * 2); c.stroke();
+            c.beginPath(); c.moveTo(cx0 - r * 0.7, bcy - r * 0.7); c.lineTo(cx0 + r * 0.7, bcy + r * 0.7); c.stroke();
+          } else if (rawName.includes("注意")) {
+            c.beginPath(); c.moveTo(cx0, y + 3); c.lineTo(x + w - 6, y + bh - 3); c.lineTo(x + 6, y + bh - 3); c.closePath(); c.stroke();
+            c.font = "bold 16px sans-serif"; c.textAlign = "center"; c.fillText("!", cx0, y + bh - 8); c.textAlign = "left";
+          } else if (rawName.includes("AED") || rawName.includes("救急")) {
+            c.strokeRect(x + 8, y + 4, w - 16, bh - 8);
+            c.beginPath(); c.moveTo(cx0, y + 9); c.lineTo(cx0, y + bh - 9); c.moveTo(x + 15, bcy); c.lineTo(x + w - 15, bcy); c.stroke();
+          } else {
+            c.beginPath(); c.arc(cx0, bcy, r, 0, Math.PI * 2); c.stroke();
+            c.beginPath(); c.arc(cx0, bcy, r * 0.55, 0, Math.PI * 2); c.stroke();
+          }
+          drawLabel(shortLabel);
+        } else if (t.startsWith('stamp_steel_weld')) {
+          if (rawName.includes("H形")) {
+            c.beginPath(); c.moveTo(x + 10, y + 6); c.lineTo(x + w - 10, y + 6); c.moveTo(x + 10, y + bh - 6); c.lineTo(x + w - 10, y + bh - 6); c.moveTo(cx0, y + 6); c.lineTo(cx0, y + bh - 6); c.stroke();
+          } else if (rawName.includes("C形")) {
+            c.beginPath(); c.moveTo(x + w - 12, y + 6); c.lineTo(x + 14, y + 6); c.lineTo(x + 14, y + bh - 6); c.lineTo(x + w - 12, y + bh - 6); c.stroke();
+          } else if (rawName.includes("L形")) {
+            c.beginPath(); c.moveTo(x + 14, y + 6); c.lineTo(x + 14, y + bh - 6); c.lineTo(x + w - 10, y + bh - 6); c.stroke();
+          } else if (rawName.includes("丸") || rawName.includes("ボルト")) {
+            c.beginPath(); c.arc(cx0, bcy, Math.min(w, bh) * 0.36, 0, Math.PI * 2); c.stroke();
+            c.beginPath(); c.arc(cx0, bcy, Math.min(w, bh) * 0.18, 0, Math.PI * 2); c.stroke();
+          } else {
+            c.strokeRect(x + 10, y + 6, w - 20, bh - 12);
+            c.strokeRect(x + 16, y + 12, w - 32, bh - 24);
+          }
+          drawLabel(shortLabel);
+        } else if (t.startsWith('stamp_arch_rc')) {
+          if (rawName.includes("柱") || rawName.includes("配筋")) {
+            c.strokeRect(x + 8, y + 4, w - 16, bh - 8);
+            c.strokeRect(x + 14, y + 10, w - 28, bh - 20);
+          } else if (rawName.includes("フーチング") || rawName.includes("基礎")) {
+            c.strokeRect(x + 8, y + bh * 0.55, w - 16, bh * 0.35);
+            c.strokeRect(x + w * 0.34, y + 5, w * 0.32, bh * 0.50);
+          } else if (rawName.includes("ドア")) {
+            c.beginPath(); c.moveTo(x + 12, y + bh - 6); c.lineTo(x + 12, y + 6); c.stroke();
+            c.beginPath(); c.arc(x + 12, y + bh - 6, Math.min(w, bh) - 16, -Math.PI / 2, 0); c.stroke();
+          } else {
+            c.beginPath(); c.moveTo(x + 12, y + 6); c.lineTo(x + 22, y + 6); c.lineTo(x + 24, y + bh - 14); c.lineTo(x + w - 10, y + bh - 14); c.lineTo(x + w - 10, y + bh - 5); c.lineTo(x + 12, y + bh - 5); c.closePath(); c.stroke();
+          }
+          drawLabel(shortLabel);
+        } else if (t.startsWith('stamp_heavy_machine')) {
+          if (rawName.includes("クレーン") || rawName.includes("フック") || rawName.includes("玉掛け")) {
+            c.strokeRect(x + 8, y + bh - 14, w * 0.42, 9);
+            c.beginPath(); c.moveTo(x + w * 0.34, y + bh - 14); c.lineTo(x + w - 10, y + 6); c.lineTo(x + w - 10, y + 22); c.stroke();
+          } else if (rawName.includes("バックホウ") || rawName.includes("ブル")) {
+            c.strokeRect(x + 8, y + bh - 12, w * 0.46, 7);
+            c.strokeRect(x + 12, y + bh - 22, w * 0.30, 10);
+            c.beginPath(); c.moveTo(x + w * 0.42, y + bh - 18); c.lineTo(x + w * 0.66, y + 8); c.lineTo(x + w - 10, y + 20); c.stroke();
+          } else {
+            c.strokeRect(x + 8, y + 10, w * 0.50, bh * 0.46);
+            c.strokeRect(x + 8 + w * 0.50, y + 16, w * 0.26, bh * 0.32);
+            c.beginPath(); c.arc(x + 18, y + bh - 7, 4, 0, Math.PI * 2); c.stroke();
+            c.beginPath(); c.arc(x + w - 16, y + bh - 7, 4, 0, Math.PI * 2); c.stroke();
+          }
+          drawLabel(shortLabel);
+        } else if (t.startsWith('stamp_mep_elec')) {
+          if (rawName.includes("弁") || rawName.includes("バルブ")) {
+            c.beginPath(); c.moveTo(x + 10, y + 10); c.lineTo(x + w - 10, y + bh - 10); c.lineTo(x + w - 10, y + 10); c.lineTo(x + 10, y + bh - 10); c.closePath(); c.stroke();
+          } else if (rawName.includes("コンセント")) {
+            c.beginPath(); c.arc(cx0, bcy, Math.min(w, bh) * 0.30, -Math.PI / 2, Math.PI / 2); c.stroke();
+            c.beginPath(); c.moveTo(cx0, y + 8); c.lineTo(cx0, y + bh - 8); c.moveTo(cx0 - 12, bcy); c.lineTo(cx0, bcy); c.stroke();
+          } else if (rawName.includes("マンホール") || rawName.includes("桝") || rawName.includes("スプリンクラー")) {
+            c.beginPath(); c.arc(cx0, bcy, Math.min(w, bh) * 0.36, 0, Math.PI * 2); c.stroke();
+            c.beginPath(); c.moveTo(x + 8, bcy); c.lineTo(x + w - 8, bcy); c.stroke();
+          } else {
+            c.beginPath(); c.moveTo(x + 10, bcy); c.lineTo(cx0, bcy); c.lineTo(cx0, y + bh - 6); c.stroke();
+            c.beginPath(); c.arc(cx0, bcy, 3.5, 0, Math.PI * 2); c.fill();
+          }
+          drawLabel(shortLabel);
+        } else if (t.startsWith('stamp_survey_tool')) {
+          if (rawName.includes("方位")) {
+            c.beginPath(); c.moveTo(cx0, y + 6); c.lineTo(cx0 - 9, y + bh - 6); c.lineTo(cx0, y + bh - 14); c.lineTo(cx0 + 9, y + bh - 6); c.closePath(); c.stroke();
+          } else if (rawName.includes("レベル") || rawName.includes("ベンチ")) {
+            c.beginPath(); c.moveTo(x + 8, bcy + 6); c.lineTo(x + w - 8, bcy + 6); c.stroke();
+            c.beginPath(); c.moveTo(cx0, bcy + 6); c.lineTo(cx0 - 9, bcy - 9); c.lineTo(cx0 + 9, bcy - 9); c.closePath(); c.stroke();
+          } else {
+            c.beginPath(); c.arc(cx0, bcy, Math.min(w, bh) * 0.34, 0, Math.PI * 2); c.stroke();
+            c.beginPath(); c.moveTo(x + 8, bcy); c.lineTo(x + w - 8, bcy); c.moveTo(cx0, y + 5); c.lineTo(cx0, y + bh - 5); c.stroke();
+          }
+          drawLabel(shortLabel);
+        } else if (t.startsWith('stamp_temp_safety')) {
+          if (rawName.includes("コーン")) {
+            c.beginPath(); c.moveTo(cx0, y + 5); c.lineTo(x + w - 12, y + bh - 6); c.lineTo(x + 12, y + bh - 6); c.closePath(); c.stroke();
+          } else if (rawName.includes("分電盤") || rawName.includes("ドラム")) {
+            c.strokeRect(x + 12, y + 5, w - 24, bh - 10);
+            c.beginPath(); c.moveTo(cx0 + 2, y + 10); c.lineTo(cx0 - 4, bcy); c.lineTo(cx0 + 2, bcy); c.lineTo(cx0 - 2, y + bh - 10); c.stroke();
+          } else {
+            c.strokeRect(x + 8, y + 6, w - 16, bh - 12);
+            c.beginPath(); c.moveTo(x + 8, y + 6); c.lineTo(x + w - 8, y + bh - 6); c.moveTo(x + w - 8, y + 6); c.lineTo(x + 8, y + bh - 6); c.stroke();
+          }
+          drawLabel(shortLabel);
         } else {
-          c.strokeRect(o.x + 2, o.y + 2, o.w - 4, o.h - 4);
-          const numTag = String(o.type).slice(-3);
-          c.font = 'bold 13px sans-serif';
-          c.textAlign = 'center';
-          c.fillText(numTag, cx0, cy0 + 5);
-          c.textAlign = 'left';
+          // ラインパーツ等
+          c.beginPath(); c.moveTo(x + 6, bcy - 5); c.lineTo(x + w - 6, bcy - 5); c.moveTo(x + 6, bcy + 4); c.lineTo(x + w - 6, bcy + 4);
+          c.moveTo(x + 14, y + 6); c.lineTo(x + 8, y + bh - 4); c.moveTo(x + w - 14, y + 6); c.lineTo(x + w - 8, y + bh - 4); c.stroke();
+          drawLabel(shortLabel);
         }
       }
 

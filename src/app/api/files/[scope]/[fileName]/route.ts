@@ -23,7 +23,7 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ scope: string; fileName: string }> }
 ) {
-  const auth = await requireAuth(req);
+  const auth = await requireAuth();
   if (auth instanceof NextResponse) return auth;
   const ctx = "ctx" in (auth as any) ? (auth as any).ctx : auth;
 

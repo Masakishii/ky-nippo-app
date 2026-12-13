@@ -10,7 +10,7 @@ function safeScope(s: string): string {
 }
 
 export async function GET(req: NextRequest) {
-  const auth = await requireAuth(req);
+  const auth = await requireAuth();
   if (auth instanceof NextResponse) return auth;
   const ctx = "ctx" in (auth as any) ? (auth as any).ctx : auth;
 
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireAuth(req);
+  const auth = await requireAuth();
   if (auth instanceof NextResponse) return auth;
   const ctx = "ctx" in (auth as any) ? (auth as any).ctx : auth;
 

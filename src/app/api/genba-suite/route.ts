@@ -2,6 +2,19 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, getScopedDbKey } from "@/lib/access";
 import { mergeCoreSitesIntoKouban, syncKoubanSitesToCore } from "@/lib/siteBridge";
+import { syncToExternalStorage } from "@/lib/externalStorage";
+
+const FOLDER_MAP: Record<string, string> = {
+  photo_ledger: "写真台帳",
+  fieldnote: "野帳",
+  health_check: "健康確認",
+  kouban: "工番マスタ",
+  mamezu: "豆図",
+};
+
+function safePart(v: string): string {
+  return String(v || "item").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 48);
+}
 
 const KEY_MAP: Record<string, string> = {
   photo_ledger: "ky_nippo_photo_ledgers_v1",
@@ -14,8 +27,9 @@ const KEY_MAP: Record<string, string> = {
 async function readList(dbKey: string): Promise<any[]> {
   try {
     const row = await (prisma as any).adminSetting?.findUnique?.({ where: { key: dbKey } });
-    if (row?.value) {
-      const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    const rawVal = row?.valueJson ?? row?.value;
+    if (rawVal) {
+      const parsed = typeof rawVal === "string" ? JSON.parse(rawVal) : rawVal;
       if (Array.isArray(parsed)) return parsed;
     }
   } catch {}
@@ -27,8 +41,8 @@ async function writeList(dbKey: string, list: any[]): Promise<void> {
   if ((prisma as any).adminSetting?.upsert) {
     await (prisma as any).adminSetting.upsert({
       where: { key: dbKey },
-      update: { value: payload },
-      create: { key: dbKey, value: payload },
+      update: { valueJson: payload },
+      create: { key: dbKey, valueJson: payload },
     });
   }
 }
@@ -141,6 +155,12 @@ export async function POST(req: Request) {
     if (body.action === "replace_all" && Array.isArray(body.items)) {
       await writeList(dbKey, body.items);
       if (kind === "kouban") await syncKoubanSitesToCore(ctx, body.items);
+      void syncToExternalStorage({
+        scopeKey: forcePersonal ? ctx.personalScopeKey : ctx.scopeKey,
+        relativePath: `${FOLDER_MAP[kind] || kind}/all_${kind}.json`,
+        content: JSON.stringify(body.items, null, 2),
+        contentType: "application/json; charset=utf-8",
+      });
       return NextResponse.json({ ok: true, items: body.items });
     }
 
@@ -158,6 +178,13 @@ export async function POST(req: Request) {
     const next = idx >= 0 ? list.map((x, i) => (i === idx ? record : x)) : [record, ...list].slice(0, 150);
 
     await writeList(dbKey, next);
+    const datePart = new Date().toISOString().slice(0, 10);
+    void syncToExternalStorage({
+      scopeKey: forcePersonal ? ctx.personalScopeKey : ctx.scopeKey,
+      relativePath: `${FOLDER_MAP[kind] || kind}/${datePart}_${safePart(record.title)}_${safePart(record.id)}.json`,
+      content: JSON.stringify(record, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
     return NextResponse.json({ ok: true, item: record, items: next });
   } catch (err) {
     console.error("POST /api/genba-suite error:", err);
