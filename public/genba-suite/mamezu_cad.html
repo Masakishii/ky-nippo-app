@@ -473,6 +473,10 @@
           <button onclick="downloadSvgFile()" class="py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded cursor-pointer">📐 SVG</button>
           <button onclick="downloadPdfFile()" class="py-1.5 bg-rose-700 hover:bg-rose-600 text-white rounded cursor-pointer">📄 PDF</button>
         </div>
+        <div class="grid grid-cols-2 gap-1 font-extrabold text-center pt-1 border-t border-[#323238]">
+          <button onclick="saveMamezuToExternalStorage()" class="py-1.5 bg-indigo-700 hover:bg-indigo-600 text-white rounded cursor-pointer" title="Nextcloud / SharePoint へPNGと図面データを保存">☁️ 外部保存</button>
+          <a href="/settings/storage" target="_blank" rel="noopener" class="py-1.5 bg-[#2a2a30] hover:bg-[#383842] border border-indigo-500/60 text-indigo-200 rounded cursor-pointer block" title="Nextcloud / SharePoint 接続設定を開く">⚙️ 外部同期設定</a>
+        </div>
       </div>
     </aside>
   </div>
@@ -822,6 +826,10 @@
           <button onclick="downloadPngFile(); closeModal('modal-mobile-tools');" class="min-h-[46px] py-2.5 bg-sky-700 active:bg-sky-600 rounded-xl">🖼️ PNG保存</button>
           <button onclick="downloadSvgFile(); closeModal('modal-mobile-tools');" class="min-h-[46px] py-2.5 bg-emerald-700 active:bg-emerald-600 rounded-xl">📐 SVG保存</button>
           <button onclick="downloadPdfFile(); closeModal('modal-mobile-tools');" class="min-h-[46px] py-2.5 bg-rose-700 active:bg-rose-600 rounded-xl">📄 PDF保存</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 font-extrabold text-center pt-2">
+          <button onclick="saveMamezuToExternalStorage(); closeModal('modal-mobile-tools');" class="min-h-[46px] py-2.5 bg-indigo-700 active:bg-indigo-600 rounded-xl">☁️ 外部保存</button>
+          <a href="/settings/storage" target="_blank" rel="noopener" class="min-h-[46px] py-2.5 bg-[#2a2a30] border border-indigo-500/60 text-indigo-200 rounded-xl flex items-center justify-center">⚙️ 外部同期設定</a>
         </div>
       </div>
     </div>
@@ -2783,7 +2791,48 @@
           drawArrowMarker(ctx, 'filled', o.x2, o.y2, ang, col, 2.5);
           ctx.font = 'bold 19px sans-serif';
           ctx.fillText(label, o.x2 + 8, o.y2 - 6);
-        } else if (o.type === 'rect' || o.type === 'roundrect' || o.type === 'cloud') {
+        } else if (o.type === 'cloud') {
+          ctx.lineWidth = sw;
+          ctx.setLineDash(getDashArrayForObject(o, sw));
+          const rx = Math.min(o.x, o.x + o.w);
+          const ry = Math.min(o.y, o.y + o.h);
+          const rw = Math.max(8, Math.abs(o.w));
+          const rh = Math.max(8, Math.abs(o.h));
+          const targetArc = Math.max(18, Math.min(34, Math.min(rw, rh) * 0.38));
+          const edges = [
+            [rx, ry, rx + rw, ry],
+            [rx + rw, ry, rx + rw, ry + rh],
+            [rx + rw, ry + rh, rx, ry + rh],
+            [rx, ry + rh, rx, ry],
+          ];
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          for (const [x1, y1, x2, y2] of edges) {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.hypot(dx, dy);
+            const steps = Math.max(2, Math.round(len / targetArc));
+            for (let i = 0; i < steps; i++) {
+              const sx = x1 + (dx * i) / steps;
+              const sy = y1 + (dy * i) / steps;
+              const ex = x1 + (dx * (i + 1)) / steps;
+              const ey = y1 + (dy * (i + 1)) / steps;
+              const mx = (sx + ex) / 2;
+              const my = (sy + ey) / 2;
+              const r = Math.hypot(ex - sx, ey - sy) / 2;
+              const a1 = Math.atan2(sy - my, sx - mx);
+              const a2 = Math.atan2(ey - my, ex - mx);
+              ctx.arc(mx, my, r, a1, a2, false);
+            }
+          }
+          ctx.closePath();
+          if (o.fillTint) {
+            ctx.fillStyle = hexToRgba(col, 0.14);
+            ctx.fill();
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (o.type === 'rect' || o.type === 'roundrect') {
           ctx.lineWidth = sw;
           ctx.setLineDash(getDashArrayForObject(o, sw));
           if (o.fillTint) {
@@ -2791,8 +2840,8 @@
             ctx.fillRect(o.x, o.y, o.w, o.h);
           }
           ctx.beginPath();
-          if (ctx.roundRect && (o.type === 'roundrect' || o.type === 'cloud')) {
-            ctx.roundRect(o.x, o.y, o.w, o.h, o.type === 'cloud' ? 22 : 14);
+          if (ctx.roundRect && o.type === 'roundrect') {
+            ctx.roundRect(o.x, o.y, o.w, o.h, 14);
           } else {
             ctx.rect(o.x, o.y, o.w, o.h);
           }
@@ -4067,6 +4116,57 @@
     }
 
     // ==================== ローカル出力（PNG / SVG / PDF / 全シートPDF） ====================
+    async function saveMamezuToExternalStorage(silent = false) {
+      try {
+        if (!silent) showToast('☁️ 外部ストレージへ保存中...');
+        renderCanvas(true);
+        const canvas = document.getElementById('mamezu-canvas');
+        const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        renderCanvas(false);
+        if (!pngBlob) throw new Error('画像生成に失敗しました');
+
+        const titleInput = document.getElementById('inp-current-sheet-title');
+        const title = (titleInput && titleInput.value.trim()) || '豆図';
+        const cfg = typeof loadCloudConfig === 'function' ? (loadCloudConfig() || {}) : {};
+        const siteKey = cfg.activeSiteKey || cfg.siteKey || 'mamezu_default';
+
+        // 1) PNG画像をアップロード（サーバー側で Nextcloud / SharePoint へ自動同期）
+        const fd = new FormData();
+        fd.append('file', pngBlob, `mamezu_${Date.now()}.png`);
+        fd.append('site_key', siteKey);
+        fd.append('media_type', 'mamezu');
+        fd.append('media_id', `mamezu_${Date.now()}`);
+        fd.append('title', title);
+        const r1 = await fetch('/api/genba-sync/media/upload', { method: 'POST', body: fd });
+
+        // 2) 図面データJSONを保存（サーバー側で Nextcloud / SharePoint へ自動同期）
+        const r2 = await fetch('/api/genba-suite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: 'mamezu',
+            title,
+            payload: {
+              siteKey,
+              savedAt: new Date().toISOString(),
+              objects: (typeof state !== 'undefined' && state.objects) ? state.objects : [],
+            },
+          }),
+        });
+
+        if (!silent) {
+          if (r1.ok || r2.ok) {
+            showToast('☁️ サーバー＆外部ストレージ（Nextcloud/SharePoint）へ保存しました');
+          } else {
+            showToast('⚠️ 保存に失敗しました（ログイン状態や外部保存設定を確認してください）');
+          }
+        }
+      } catch (e) {
+        console.error(e);
+        if (!silent) showToast('❌ 外部保存中にエラーが発生しました');
+      }
+    }
+
     function downloadPngFile() {
       renderCanvas(true);
       const canvas = document.getElementById('mamezu-canvas');
@@ -4076,7 +4176,8 @@
       a.href = dataUrl;
       a.download = `mamezu_${Date.now()}.png`;
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      showToast('🖼️ PNG画像を保存しました');
+      showToast('🖼️ PNG画像を保存しました（外部同期も実行中）');
+      void saveMamezuToExternalStorage(true);
     }
 
     function buildSvgString() {
