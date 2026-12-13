@@ -113,6 +113,7 @@
     }
   </style>
   <script src="/genba-suite/universal_mamezu_bridge.js"></script>
+  <script src="/hiyari-app/mamezu_presets.js"></script>
 <script>/*__LOCAL_STICKY_MIRROR__*/
 (function(){
   try {
@@ -8757,60 +8758,8 @@
         } else if (obj.type === 'hatch') {
           const rx = obj.w >= 0 ? obj.x : obj.x + obj.w;
           const ry = obj.h >= 0 ? obj.y : obj.y + obj.h;
-          const rw = Math.abs(obj.w);
-          const rh = Math.abs(obj.h);
-          if (rw >= 2 && rh >= 2) {
-            const pat = obj.hatchPattern || 'diag45';
-            const step = 10;
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(rx, ry, rw, rh);
-            ctx.clip();
-            ctx.globalAlpha = 0.10;
-            ctx.fillStyle = col;
-            ctx.fillRect(rx, ry, rw, rh);
-            ctx.globalAlpha = 0.78;
-            ctx.strokeStyle = col;
-            ctx.fillStyle = col;
-            ctx.lineWidth = 1.4;
-            ctx.setLineDash([]);
-            if (pat === 'dots') {
-              for (let x = rx + 5; x < rx + rw; x += step) {
-                for (let y = ry + 5; y < ry + rh; y += step) {
-                  ctx.beginPath();
-                  ctx.arc(x, y, 1.5, 0, Math.PI * 2);
-                  ctx.fill();
-                }
-              }
-            } else {
-              ctx.beginPath();
-              if (pat === 'diag45' || pat === 'cross') {
-                for (let d = -rh; d < rw + rh; d += step) {
-                  ctx.moveTo(rx + d, ry + rh);
-                  ctx.lineTo(rx + d + rh, ry);
-                }
-              }
-              if (pat === 'cross') {
-                for (let d = -rh; d < rw + rh; d += step) {
-                  ctx.moveTo(rx + d, ry);
-                  ctx.lineTo(rx + d + rh, ry + rh);
-                }
-              }
-              if (pat === 'grid') {
-                for (let x = rx + step; x < rx + rw; x += step) {
-                  ctx.moveTo(x, ry);
-                  ctx.lineTo(x, ry + rh);
-                }
-                for (let y = ry + step; y < ry + rh; y += step) {
-                  ctx.moveTo(rx, y);
-                  ctx.lineTo(rx + rw, y);
-                }
-              }
-              ctx.stroke();
-            }
-            ctx.restore();
-            ctx.strokeRect(rx, ry, rw, rh);
-          }
+          const rw = Math.abs(obj.w), rh = Math.abs(obj.h);
+          if (window.__drawSharedHatch12) window.__drawSharedHatch12(ctx, rx, ry, rw, rh, obj.hatchPattern || 'diag45', col);
         } else if (obj.type === 'text') {
           ctx.setLineDash([]);
           ctx.font = `bold ${obj.fontSize || 15}px sans-serif`;
@@ -9257,5 +9206,220 @@
   })();
 </script>
 
+
+<script>/*__MAMEZU_PRESETS_160_ENHANCER__*/
+(function() {
+  function scalePresetObjHalf(o) {
+    const c = { ...o };
+    if (typeof c.x === "number") c.x = Math.round(c.x * 0.5);
+    if (typeof c.y === "number") c.y = Math.round(c.y * 0.5);
+    if (typeof c.w === "number") c.w = Math.round(c.w * 0.5);
+    if (typeof c.h === "number") c.h = Math.round(c.h * 0.5);
+    if (typeof c.x1 === "number") c.x1 = Math.round(c.x1 * 0.5);
+    if (typeof c.y1 === "number") c.y1 = Math.round(c.y1 * 0.5);
+    if (typeof c.x2 === "number") c.x2 = Math.round(c.x2 * 0.5);
+    if (typeof c.y2 === "number") c.y2 = Math.round(c.y2 * 0.5);
+    if (typeof c.fontSize === "number") c.fontSize = Math.max(10, Math.round(c.fontSize * 0.62));
+    if (typeof c.strokeWidth === "number") c.strokeWidth = Math.max(1.5, Number((c.strokeWidth * 0.6).toFixed(1)));
+    if (Array.isArray(c.points)) c.points = c.points.map(pt => ({ x: Math.round(pt.x * 0.5), y: Math.round(pt.y * 0.5) }));
+    if (c.type === "dimension") {
+      return [
+        { type: "line", x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2, color: c.color || "#2563eb", lineStyle: "solid", arrowStart: "filled", arrowEnd: "filled" },
+        ...(c.text ? [{ type: "text", x: Math.round((c.x1 + c.x2) / 2) - 18, y: Math.round((c.y1 + c.y2) / 2) - 6, text: c.text, color: c.color || "#2563eb", fontSize: 12 }] : [])
+      ];
+    }
+    return [c];
+  }
+
+  // 13種共通矢印描画
+  window.drawFnMzArrowHead = function(ctx, type, x, y, ang, col) {
+    if (!type || type === "none") return;
+    const s = 9;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([]);
+    if (type === "filled") {
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-s, -s * 0.48); ctx.lineTo(-s, s * 0.48); ctx.closePath(); ctx.fill();
+    } else if (type === "open") {
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-s, -s * 0.48); ctx.lineTo(-s, s * 0.48); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (type === "sharp") {
+      ctx.beginPath(); ctx.moveTo(-s, -s * 0.5); ctx.lineTo(0, 0); ctx.lineTo(-s, s * 0.5); ctx.stroke();
+    } else if (type === "stealth") {
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-s * 1.15, -s * 0.48); ctx.lineTo(-s * 0.72, 0); ctx.lineTo(-s * 1.15, s * 0.48); ctx.closePath(); ctx.fill();
+    } else if (type === "harpoon") {
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-s * 1.1, -s * 0.55); ctx.stroke();
+    } else if (type === "double_arrow") {
+      for (const ox of [0, -s * 0.7]) {
+        ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox - s * 0.85, -s * 0.42); ctx.lineTo(ox - s * 0.85, s * 0.42); ctx.closePath(); ctx.fill();
+      }
+    } else if (type === "dot" || type === "circle") {
+      ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+    } else if (type === "open_circle") {
+      ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(0, 0, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (type === "square") {
+      ctx.fillRect(-3.6, -3.6, 7.2, 7.2);
+    } else if (type === "diamond") {
+      ctx.beginPath(); ctx.moveTo(4.5, 0); ctx.lineTo(0, -4.5); ctx.lineTo(-4.5, 0); ctx.lineTo(0, 4.5); ctx.closePath(); ctx.fill();
+    } else if (type === "arch_tick") {
+      ctx.beginPath(); ctx.moveTo(-4.5, 4.5); ctx.lineTo(4.5, -4.5); ctx.stroke();
+    } else if (type === "bar") {
+      ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, 6); ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  // 12種共通ハッチ描画ヘルパー
+  window.__drawSharedHatch12 = function(ctx, rx, ry, rw, rh, pat, col) {
+    if (rw < 2 || rh < 2) return;
+    const step = 10;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip();
+    ctx.globalAlpha = 0.10; ctx.fillStyle = col; ctx.fillRect(rx, ry, rw, rh);
+    ctx.globalAlpha = 0.78; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.3; ctx.setLineDash([]);
+    if (pat === "dots" || pat === "concrete") {
+      for (let x = rx + 5; x < rx + rw; x += step) {
+        for (let y = ry + 5; y < ry + rh; y += step) {
+          ctx.beginPath(); ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      if (pat === "concrete") {
+        for (let x = rx + 8; x < rx + rw; x += 20) {
+          for (let y = ry + 8; y < ry + rh; y += 18) {
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 5, y + 2); ctx.lineTo(x + 2, y + 6); ctx.closePath(); ctx.stroke();
+          }
+        }
+      }
+    } else if (pat === "gravel") {
+      for (let x = rx + 4; x < rx + rw; x += 14) {
+        for (let y = ry + 4; y < ry + rh; y += 12) {
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 6, y + 2); ctx.lineTo(x + 2, y + 7); ctx.closePath(); ctx.stroke();
+        }
+      }
+    } else if (pat === "brick") {
+      let row = 0;
+      for (let y = ry; y < ry + rh; y += 10, row++) {
+        ctx.beginPath(); ctx.moveTo(rx, y); ctx.lineTo(rx + rw, y); ctx.stroke();
+        const off = (row % 2) * 10;
+        for (let x = rx + off; x < rx + rw; x += 20) {
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.min(y + 10, ry + rh)); ctx.stroke();
+        }
+      }
+    } else if (pat === "insulation") {
+      ctx.beginPath();
+      for (let x = rx; x < rx + rw; x += 12) {
+        ctx.moveTo(x, ry + 2); ctx.lineTo(x + 6, ry + rh - 2); ctx.lineTo(x + 12, ry + 2);
+      }
+      ctx.stroke();
+    } else if (pat === "wood") {
+      for (let y = ry + 4; y < ry + rh; y += 8) {
+        ctx.beginPath();
+        for (let x = rx; x <= rx + rw; x += 12) {
+          const wy = y + Math.sin((x - rx) * 0.12 + y) * 2;
+          if (x === rx) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+        }
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      if (pat === "diag45" || pat === "cross") {
+        for (let d = -rh; d < rw + rh; d += step) { ctx.moveTo(rx + d, ry + rh); ctx.lineTo(rx + d + rh, ry); }
+      }
+      if (pat === "diag135" || pat === "cross") {
+        for (let d = -rh; d < rw + rh; d += step) { ctx.moveTo(rx + d, ry); ctx.lineTo(rx + d + rh, ry + rh); }
+      }
+      if (pat === "grid" || pat === "vert") {
+        for (let x = rx + step; x < rx + rw; x += step) { ctx.moveTo(x, ry); ctx.lineTo(x, ry + rh); }
+      }
+      if (pat === "grid" || pat === "horiz") {
+        for (let y = ry + step; y < ry + rh; y += step) { ctx.moveTo(rx, y); ctx.lineTo(rx + rw, y); }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeRect(rx, ry, rw, rh);
+  };
+
+  // 160種プリセット適用の上書き
+  const origApply = window.applyFnMzPreset;
+  window.applyFnMzPreset = function(key) {
+    if (window.GenbaMamezuShared && typeof GenbaMamezuShared.buildPresetObjects === "function") {
+      if (key === "blank") {
+        fnMzState.objects = [];
+        fnMzState.selectedIndex = -1;
+        syncFnMzUiControls();
+        renderFnMamezuCanvas();
+        return;
+      }
+      const raw = GenbaMamezuShared.buildPresetObjects(key);
+      if (Array.isArray(raw) && raw.length) {
+        const scaled = [];
+        raw.forEach(o => scalePresetObjHalf(o).forEach(s => scaled.push(s)));
+        fnMzState.objects = scaled;
+        fnMzState.selectedIndex = -1;
+        syncFnMzUiControls();
+        renderFnMamezuCanvas();
+        return;
+      }
+    }
+    if (typeof origApply === "function") origApply(key);
+  };
+
+  // プルダウンを160種・13種矢印・12種ハッチへ自動拡張
+  function upgradeSelects() {
+    if (!window.GenbaMamezuShared) return;
+    const presetSel = document.querySelector("#fn-mz-preset-bar select");
+    if (presetSel && Array.isArray(GenbaMamezuShared.PRESETS)) {
+      presetSel.innerHTML = "<option value=\"\">-- 略図雛形を選択 (160種・8工種) --</option><option value=\"blank\">⬜ 白紙クリア</option>";
+      (GenbaMamezuShared.PRESET_CATEGORIES || []).forEach(cat => {
+        const og = document.createElement("optgroup");
+        og.label = "■ " + cat.label;
+        GenbaMamezuShared.PRESETS.filter(it => it.key !== "blank" && it.cat === cat.id).forEach(it => {
+          const opt = document.createElement("option");
+          opt.value = it.key;
+          opt.textContent = it.name;
+          og.appendChild(opt);
+        });
+        presetSel.appendChild(og);
+      });
+    }
+    const arrows = (GenbaMamezuShared.STYLE_DEFS && GenbaMamezuShared.STYLE_DEFS.arrowTypes) || [];
+    if (arrows.length) {
+      ["#fn-mz-arrow-start-select", "#fn-mz-arrow-end-select"].forEach((sel, idx) => {
+        const el = document.querySelector(sel);
+        if (!el) return;
+        const cur = el.value || (idx === 0 ? "none" : "filled");
+        el.innerHTML = "";
+        arrows.forEach(a => {
+          const opt = document.createElement("option");
+          opt.value = a.id;
+          opt.textContent = a.label;
+          if (a.id === cur) opt.selected = true;
+          el.appendChild(opt);
+        });
+      });
+    }
+    const hatches = (GenbaMamezuShared.STYLE_DEFS && GenbaMamezuShared.STYLE_DEFS.hatchPatterns) || [];
+    const hatchEl = document.querySelector("#fn-mz-hatch-style-select");
+    if (hatchEl && hatches.length) {
+      const cur = hatchEl.value || "diag45";
+      hatchEl.innerHTML = "";
+      hatches.forEach(h => {
+        const opt = document.createElement("option");
+        opt.value = h.id;
+        opt.textContent = h.label;
+        if (h.id === cur) opt.selected = true;
+        hatchEl.appendChild(opt);
+      });
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", upgradeSelects);
+  else upgradeSelects();
+})();
+</script>
 </body>
 </html>
