@@ -14,7 +14,7 @@
     }
     canvas { touch-action: none; display: block; }
     .tool-active { background: #0284c7 !important; border-color: #38bdf8 !important; color: #fff !important; }
-    .stamp-active { background: #d97706 !important; border-color: #fbbf24 !important; }
+    .sub-active { background: #d97706 !important; border-color: #fbbf24 !important; color: #fff !important; }
     @media print { header, footer, #toast { display: none !important; } }
   </style>
 </head>
@@ -43,10 +43,26 @@
   <!-- 下部バー（親指操作用） -->
   <footer class="bg-[#18181b] border-t border-zinc-800 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-1.5 shrink-0 z-20">
 
-    <!-- ヒヤリハット簡易スタンプバー（スタンプ選択時のみ表示） -->
+    <!-- 矢印オプションバー -->
+    <div id="arrow-bar" class="hidden flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-zinc-800">
+      <span class="text-[10px] font-bold text-amber-300 shrink-0 pr-1">矢印:</span>
+      <button onclick="setArrowStyle('single')" data-ar="single" class="ar-btn sub-active px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">➡️ 片矢印</button>
+      <button onclick="setArrowStyle('double')" data-ar="double" class="ar-btn px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">↔️ 両矢印</button>
+      <button onclick="setArrowStyle('dashed')" data-ar="dashed" class="ar-btn px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">⇢ 点線矢印</button>
+    </div>
+
+    <!-- ハッチオプションバー -->
+    <div id="hatch-bar" class="hidden flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-zinc-800">
+      <span class="text-[10px] font-bold text-amber-300 shrink-0 pr-1">ハッチ:</span>
+      <button onclick="setHatchStyle('diag1')" data-ht="diag1" class="ht-btn sub-active px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">／ 斜線</button>
+      <button onclick="setHatchStyle('diag2')" data-ht="diag2" class="ht-btn px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">＼ 逆斜線</button>
+      <button onclick="setHatchStyle('cross')" data-ht="cross" class="ht-btn px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold shrink-0">＃ 格子</button>
+    </div>
+
+    <!-- ヒヤリハット簡易スタンプバー -->
     <div id="stamp-bar" class="hidden flex items-center gap-1 overflow-x-auto pb-1 border-b border-zinc-800">
       <span class="text-[10px] font-bold text-amber-300 shrink-0 pr-1">スタンプ:</span>
-      <button onclick="setStamp('👷')" data-st="👷" class="st-btn stamp-active px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">👷</button>
+      <button onclick="setStamp('👷')" data-st="👷" class="st-btn sub-active px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">👷</button>
       <button onclick="setStamp('🏃')" data-st="🏃" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">🏃</button>
       <button onclick="setStamp('⚠️')" data-st="⚠️" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">⚠️</button>
       <button onclick="setStamp('💥')" data-st="💥" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">💥</button>
@@ -91,6 +107,9 @@
       <button onclick="setTool('dim')" data-tool="dim" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
         <span class="text-base leading-none">📐</span><span class="mt-0.5">寸法</span>
       </button>
+      <button onclick="setTool('hatch')" data-tool="hatch" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
+        <span class="text-base leading-none">▨</span><span class="mt-0.5">ハッチ</span>
+      </button>
       <button onclick="setTool('rect')" data-tool="rect" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
         <span class="text-base leading-none">⬜</span><span class="mt-0.5">四角</span>
       </button>
@@ -115,7 +134,17 @@ const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const wrap = document.getElementById('canvas-wrap');
 
-let state = { tool: 'pen', color: '#dc2626', width: 4.5, grid: true, stamp: '👷', bgDataUrl: null, objects: [] };
+let state = {
+  tool: 'pen',
+  color: '#dc2626',
+  width: 4.5,
+  grid: true,
+  stamp: '👷',
+  arrowStyle: 'single',
+  hatchStyle: 'diag1',
+  bgDataUrl: null,
+  objects: [],
+};
 let redoStack = [];
 let bgImg = null;
 let drawing = null;
@@ -142,12 +171,22 @@ window.addEventListener('resize', resizeCanvas);
 function setTool(t) {
   state.tool = t;
   document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('tool-active', b.dataset.tool === t));
+  document.getElementById('arrow-bar').classList.toggle('hidden', t !== 'arrow');
+  document.getElementById('hatch-bar').classList.toggle('hidden', t !== 'hatch');
   document.getElementById('stamp-bar').classList.toggle('hidden', t !== 'stamp');
   resizeCanvas();
 }
+function setArrowStyle(st) {
+  state.arrowStyle = st;
+  document.querySelectorAll('.ar-btn').forEach(b => b.classList.toggle('sub-active', b.dataset.ar === st));
+}
+function setHatchStyle(st) {
+  state.hatchStyle = st;
+  document.querySelectorAll('.ht-btn').forEach(b => b.classList.toggle('sub-active', b.dataset.ht === st));
+}
 function setStamp(st) {
   state.stamp = st;
-  document.querySelectorAll('.st-btn').forEach(b => b.classList.toggle('stamp-active', b.dataset.st === st));
+  document.querySelectorAll('.st-btn').forEach(b => b.classList.toggle('sub-active', b.dataset.st === st));
 }
 function setColor(c) {
   state.color = c;
@@ -222,9 +261,18 @@ canvas.addEventListener('pointerdown', (e) => {
     pushObj({ type: 'stamp', x: p.x, y: p.y, icon: state.stamp, size: sz });
     return;
   }
-  drawing = state.tool === 'pen'
-    ? { type: 'pen', color: state.color, width: state.width, points: [p] }
-    : { type: state.tool, color: state.color, width: state.width, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+  if (state.tool === 'pen') {
+    drawing = { type: 'pen', color: state.color, width: state.width, points: [p] };
+  } else {
+    drawing = {
+      type: state.tool,
+      color: state.color,
+      width: state.width,
+      arrowStyle: state.arrowStyle,
+      hatchStyle: state.hatchStyle,
+      x1: p.x, y1: p.y, x2: p.x, y2: p.y,
+    };
+  }
   render();
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -252,6 +300,47 @@ function drawArrowHead(x1, y1, x2, y2, size) {
   ctx.lineTo(x2 - size * Math.cos(ang + 0.45), y2 - size * Math.sin(ang + 0.45));
   ctx.closePath(); ctx.fill();
 }
+function drawHatch(x1, y1, x2, y2, style, color, width) {
+  const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
+  const rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
+  if (rw < 4 || rh < 4) return;
+  const step = Math.max(10, Math.round((width || 4) * 2.8));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rx, ry, rw, rh);
+  ctx.clip();
+
+  // 薄く背景色を入れて範囲を見やすくする
+  ctx.globalAlpha = 0.10;
+  ctx.fillStyle = color;
+  ctx.fillRect(rx, ry, rw, rh);
+
+  // ハッチング線
+  ctx.globalAlpha = 0.72;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.5, (width || 4) * 0.45);
+  ctx.beginPath();
+  if (style === 'diag1' || style === 'cross') {
+    for (let d = -rh; d < rw + rh; d += step) {
+      ctx.moveTo(rx + d, ry + rh);
+      ctx.lineTo(rx + d + rh, ry);
+    }
+  }
+  if (style === 'diag2' || style === 'cross') {
+    for (let d = -rh; d < rw + rh; d += step) {
+      ctx.moveTo(rx + d, ry);
+      ctx.lineTo(rx + d + rh, ry + rh);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // 外枠
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2, (width || 4) * 0.7);
+  ctx.strokeRect(rx, ry, rw, rh);
+}
 function drawCloud(x1, y1, x2, y2) {
   const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
   const rw = Math.max(12, Math.abs(x2 - x1)), rh = Math.max(12, Math.abs(y2 - y1));
@@ -272,6 +361,7 @@ function drawCloud(x1, y1, x2, y2) {
   ctx.closePath(); ctx.stroke();
 }
 function drawObj(o) {
+  ctx.save();
   ctx.strokeStyle = o.color || '#dc2626';
   ctx.fillStyle = o.color || '#dc2626';
   ctx.lineWidth = o.width || 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -282,8 +372,12 @@ function drawObj(o) {
   } else if (o.type === 'line') {
     ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
   } else if (o.type === 'arrow') {
+    if (o.arrowStyle === 'dashed') ctx.setLineDash([10, 7]);
     ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
-    drawArrowHead(o.x1, o.y1, o.x2, o.y2, Math.max(12, o.width * 3.4));
+    ctx.setLineDash([]);
+    const sz = Math.max(12, (o.width || 4) * 3.4);
+    drawArrowHead(o.x1, o.y1, o.x2, o.y2, sz);
+    if (o.arrowStyle === 'double') drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
   } else if (o.type === 'dim') {
     ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
     const sz = Math.max(10, o.width * 2.8);
@@ -295,8 +389,10 @@ function drawObj(o) {
       const tw = ctx.measureText(o.label).width;
       ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(mx - tw / 2 - 5, my - 12, tw + 10, 22);
       ctx.fillStyle = o.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(o.label, mx, my); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText(o.label, mx, my);
     }
+  } else if (o.type === 'hatch') {
+    drawHatch(o.x1, o.y1, o.x2, o.y2, o.hatchStyle || 'diag1', o.color || '#dc2626', o.width);
   } else if (o.type === 'rect') {
     ctx.strokeRect(Math.min(o.x1, o.x2), Math.min(o.y1, o.y2), Math.abs(o.x2 - o.x1), Math.abs(o.y2 - o.y1));
   } else if (o.type === 'circle') {
@@ -309,10 +405,10 @@ function drawObj(o) {
     ctx.font = `${o.size || 42}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(o.icon || '👷', o.x, o.y);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   } else if (o.type === 'text') {
     ctx.font = `bold ${o.size || 20}px sans-serif`; ctx.fillText(o.text, o.x, o.y);
   }
+  ctx.restore();
 }
 function render() {
   const rect = wrap.getBoundingClientRect();
