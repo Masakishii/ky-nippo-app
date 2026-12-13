@@ -1244,6 +1244,63 @@ export default function KyNippoApp() {
   const [otherExpense, setOtherExpense] = useState<number>(0);
 
   const [isManagerMode, setIsManagerMode] = useState<boolean>(true);
+  const [visibilityPolicy, setVisibilityPolicy] = useState<{
+    roles: boolean;
+    billing: boolean;
+    unitPrices: boolean;
+    ledger: boolean;
+    board: boolean;
+  }>({
+    roles: false,
+    billing: false,
+    unitPrices: false,
+    ledger: false,
+    board: false,
+  });
+  const [showVisibilityPanel, setShowVisibilityPanel] = useState<boolean>(false);
+  const [savingVisibilityPolicy, setSavingVisibilityPolicy] = useState<boolean>(false);
+
+  useEffect(() => {
+    fetch("/api/admin-settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const vp = data?.settings?.ky_nippo_visibility_policy_v1;
+        if (vp && typeof vp === "object") {
+          setVisibilityPolicy({
+            roles: Boolean(vp.roles),
+            billing: Boolean(vp.billing),
+            unitPrices: Boolean(vp.unitPrices),
+            ledger: Boolean(vp.ledger),
+            board: Boolean(vp.board),
+          });
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.id]);
+
+  const saveVisibilityPolicy = async (nextPolicy: typeof visibilityPolicy) => {
+    setVisibilityPolicy(nextPolicy);
+    setSavingVisibilityPolicy(true);
+    try {
+      const res = await fetch("/api/admin-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          key: "ky_nippo_visibility_policy_v1",
+          value: nextPolicy,
+        }),
+      });
+      if (res.ok) {
+        showToast("管理者限定の表示絞り込み設定を保存しました");
+      } else {
+        showToast("設定の保存に失敗しました（管理者権限が必要です）");
+      }
+    } catch {
+      showToast("通信エラーが発生しました");
+    } finally {
+      setSavingVisibilityPolicy(false);
+    }
+  };
   useEffect(() => {
     try {
       localStorage.setItem("ky_nippo_manager_mode", isManagerMode ? "1" : "0");
@@ -2847,10 +2904,17 @@ const handleSaveRecord = async (e: React.FormEvent) => {
     report_only: "帳票単体",
   };
   const currentRoleLabel = ROLE_BADGE_MAP[currentOrgRole] || currentOrgRole;
+  const isStrictAdmin = currentOrgRole === "master_admin";
   const canAccessAdmin = currentOrgRole === "master_admin" || currentOrgRole === "sub_admin";
-  const canAccessBilling = canAccessAdmin || currentOrgRole === "sales";
-  const canAccessBoard =
-    canAccessBilling || currentOrgRole === "foreman" || currentOrgRole === "sub_leader";
+  const canAccessRoles = visibilityPolicy.roles ? isStrictAdmin : canAccessAdmin;
+  const canAccessUnitPrices = visibilityPolicy.unitPrices ? isStrictAdmin : canAccessAdmin;
+  const canAccessLedger = visibilityPolicy.ledger ? isStrictAdmin : canAccessAdmin;
+  const canAccessBilling = visibilityPolicy.billing
+    ? isStrictAdmin
+    : canAccessAdmin || currentOrgRole === "sales";
+  const canAccessBoard = visibilityPolicy.board
+    ? isStrictAdmin
+    : canAccessBilling || currentOrgRole === "foreman" || currentOrgRole === "sub_leader";
   const isReportOnlyRole = currentOrgRole === "report_only";
 
   useEffect(() => {
@@ -4447,7 +4511,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     🗂️ {canAccessBilling && isManagerMode ? "縦札配置盤(全社)" : "縦札配置盤(自現場)"}
                   </a>
                 )}
-                {isManagerMode && canAccessAdmin && (
+                {isManagerMode && canAccessRoles && (
                   <a
                     href={orgInfo?.id ? `/members?organizationId=${encodeURIComponent(orgInfo.id)}` : "/members"}
                     className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100"
@@ -4455,13 +4519,68 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     👥 メンバー・権限管理
                   </a>
                 )}
+                {!isDemoUser && isManagerMode && isStrictAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowVisibilityPanel((v) => !v)}
+                    className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border ${
+                      showVisibilityPanel
+                        ? "bg-slate-800 text-white border-slate-800"
+                        : "bg-slate-100 text-slate-800 border-slate-400 hover:bg-slate-200"
+                    }`}
+                  >
+                    🔒 表示項目の絞り込み
+                  </button>
+                )}
+                {!isDemoUser && isManagerMode && isStrictAdmin && showVisibilityPanel && (
+                  <div className="col-span-full p-3 rounded-xl bg-slate-50 border border-slate-300 space-y-2 text-left">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-slate-800">
+                        🔒 管理者（代表）のみに表示を絞る項目
+                      </span>
+                      {savingVisibilityPolicy && (
+                        <span className="text-[11px] text-blue-600 font-bold">保存中...</span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      チェックを入れた項目は、管理者（代表）以外の副管理者・営業・職長・作業員には非表示になります。
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      {[
+                        { key: "roles", label: "権限付与・メンバー管理" },
+                        { key: "billing", label: "請求・請求書・請求集計" },
+                        { key: "unitPrices", label: "組織の単価・組織管理" },
+                        { key: "ledger", label: "預り金・債務台帳" },
+                        { key: "board", label: "縦札配置盤" },
+                      ].map((item) => (
+                        <label
+                          key={item.key}
+                          className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-100"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={(visibilityPolicy as any)[item.key]}
+                            onChange={(e) =>
+                              saveVisibilityPolicy({
+                                ...visibilityPolicy,
+                                [item.key]: e.target.checked,
+                              })
+                            }
+                            className="w-4 h-4 accent-slate-800"
+                          />
+                          <span>{item.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <a
                   href="/register"
                   className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100"
                 >
                   ➕ 新規法人・個人登録
                 </a>
-                {isManagerMode && canAccessAdmin && (
+                {isManagerMode && canAccessLedger && (
                   <button
                     type="button"
                     onClick={() => setReportFormat("ledger")}
@@ -4474,7 +4593,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     📒 預り金・債務台帳
                   </button>
                 )}
-                {isManagerMode && canAccessAdmin && (
+                {isManagerMode && canAccessUnitPrices && (
                   <button
                     type="button"
                     onClick={() => setReportFormat("org_admin")}

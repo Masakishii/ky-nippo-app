@@ -37,6 +37,7 @@ const ALLOWED_KEYS = new Set([
   "ky_nippo_debt_plans_v1",
   "ky_nippo_external_notify_v1",
   "ky_nippo_bank_accounts_v1",
+  "ky_nippo_visibility_policy_v1",
 ]);
 
 function safeParse(json: string, fallback: any = null) {
@@ -66,6 +67,9 @@ export async function GET() {
     const myName = guard.ctx.name;
     const filtered: Record<string, any> = {};
 
+    if (rawMap.ky_nippo_visibility_policy_v1) {
+      filtered.ky_nippo_visibility_policy_v1 = rawMap.ky_nippo_visibility_policy_v1;
+    }
     if (rawMap.ky_nippo_baseup_rules_v1) {
       filtered.ky_nippo_baseup_rules_v1 = rawMap.ky_nippo_baseup_rules_v1;
     }
