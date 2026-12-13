@@ -8450,7 +8450,7 @@
     }
     function swapSelectedFnMzArrowEndpoints() {
       const obj = fnMzState.objects[fnMzState.selectedIndex];
-      if (!obj || (obj.type !== 'line' && obj.type !== 'arrow')) return;
+      if (!obj || (obj.type !== 'line' && obj.type !== 'arrow' && obj.type !== 'leader')) return;
       [obj.x1, obj.x2] = [obj.x2, obj.x1];
       [obj.y1, obj.y2] = [obj.y2, obj.y1];
       renderFnMamezuCanvas();
@@ -8705,9 +8705,21 @@
         } else if (obj.type === 'leader') {
           const dir = obj.x2 >= obj.x1 ? 1 : -1;
           const shelfW = Math.max(55, (obj.text || '確認箇所').length * 13);
-          ctx.beginPath(); ctx.moveTo(obj.x1, obj.y1); ctx.lineTo(obj.x2, obj.y2); ctx.lineTo(obj.x2 + dir * shelfW, obj.y2); ctx.stroke();
-          drawFnMzArrowHead(ctx, obj.arrowStart || 'dot', obj.x1, obj.y1, Math.atan2(obj.y2 - obj.y1, obj.x2 - obj.x1) + Math.PI, col);
+          const sx = obj.x2 + dir * shelfW;
+          if (obj.lineStyle === 'dashed') ctx.setLineDash([8, 5]);
+          else if (obj.lineStyle === 'dotted') ctx.setLineDash([2, 5]);
+          else if (obj.lineStyle === 'dashdot') ctx.setLineDash([12, 4, 2, 4]);
+          else ctx.setLineDash([]);
+          ctx.beginPath(); ctx.moveTo(obj.x1, obj.y1); ctx.lineTo(obj.x2, obj.y2); ctx.lineTo(sx, obj.y2); ctx.stroke();
           ctx.setLineDash([]);
+          const stStart = obj.arrowStart !== undefined ? obj.arrowStart : 'dot';
+          const stEnd = obj.arrowEnd !== undefined ? obj.arrowEnd : 'none';
+          if (stStart && stStart !== 'none') {
+            drawFnMzArrowHead(ctx, stStart, obj.x1, obj.y1, Math.atan2(obj.y2 - obj.y1, obj.x2 - obj.x1) + Math.PI, col);
+          }
+          if (stEnd && stEnd !== 'none') {
+            drawFnMzArrowHead(ctx, stEnd, sx, obj.y2, dir > 0 ? 0 : Math.PI, col);
+          }
           ctx.font = 'bold 13px sans-serif';
           ctx.textAlign = dir > 0 ? 'left' : 'right';
           ctx.fillText(obj.text || '確認箇所', obj.x2 + dir * 4, obj.y2 - 5);
@@ -8716,11 +8728,89 @@
         } else if (obj.type === 'circle') {
           ctx.beginPath(); ctx.ellipse(obj.x + obj.w / 2, obj.y + obj.h / 2, Math.abs(obj.w) / 2, Math.abs(obj.h) / 2, 0, 0, Math.PI * 2); ctx.stroke();
         } else if (obj.type === 'cloud') {
-          ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(obj.x, obj.y, obj.w, obj.h, 16); else ctx.rect(obj.x, obj.y, obj.w, obj.h); ctx.stroke();
+          const rx = obj.w >= 0 ? obj.x : obj.x + obj.w;
+          const ry = obj.h >= 0 ? obj.y : obj.y + obj.h;
+          const rw = Math.max(12, Math.abs(obj.w));
+          const rh = Math.max(12, Math.abs(obj.h));
+          const targetArc = Math.max(12, Math.min(22, Math.min(rw, rh) * 0.35));
+          const edges = [
+            [rx, ry, rx + rw, ry],
+            [rx + rw, ry, rx + rw, ry + rh],
+            [rx + rw, ry + rh, rx, ry + rh],
+            [rx, ry + rh, rx, ry]
+          ];
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          for (const [ax, ay, bx, by] of edges) {
+            const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+            const steps = Math.max(2, Math.round(len / targetArc));
+            for (let i = 0; i < steps; i++) {
+              const sx = ax + (dx * i) / steps, sy = ay + (dy * i) / steps;
+              const ex = ax + (dx * (i + 1)) / steps, ey = ay + (dy * (i + 1)) / steps;
+              const mx = (sx + ex) / 2, my = (sy + ey) / 2;
+              const r = Math.hypot(ex - sx, ey - sy) / 2;
+              ctx.arc(mx, my, r, Math.atan2(sy - my, sx - mx), Math.atan2(ey - my, ex - mx), false);
+            }
+          }
+          ctx.closePath();
+          ctx.stroke();
         } else if (obj.type === 'hatch') {
-          ctx.fillStyle = 'rgba(220,38,38,0.12)';
-          ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
-          ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+          const rx = obj.w >= 0 ? obj.x : obj.x + obj.w;
+          const ry = obj.h >= 0 ? obj.y : obj.y + obj.h;
+          const rw = Math.abs(obj.w);
+          const rh = Math.abs(obj.h);
+          if (rw >= 2 && rh >= 2) {
+            const pat = obj.hatchPattern || 'diag45';
+            const step = 10;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(rx, ry, rw, rh);
+            ctx.clip();
+            ctx.globalAlpha = 0.10;
+            ctx.fillStyle = col;
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.globalAlpha = 0.78;
+            ctx.strokeStyle = col;
+            ctx.fillStyle = col;
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([]);
+            if (pat === 'dots') {
+              for (let x = rx + 5; x < rx + rw; x += step) {
+                for (let y = ry + 5; y < ry + rh; y += step) {
+                  ctx.beginPath();
+                  ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
+            } else {
+              ctx.beginPath();
+              if (pat === 'diag45' || pat === 'cross') {
+                for (let d = -rh; d < rw + rh; d += step) {
+                  ctx.moveTo(rx + d, ry + rh);
+                  ctx.lineTo(rx + d + rh, ry);
+                }
+              }
+              if (pat === 'cross') {
+                for (let d = -rh; d < rw + rh; d += step) {
+                  ctx.moveTo(rx + d, ry);
+                  ctx.lineTo(rx + d + rh, ry + rh);
+                }
+              }
+              if (pat === 'grid') {
+                for (let x = rx + step; x < rx + rw; x += step) {
+                  ctx.moveTo(x, ry);
+                  ctx.lineTo(x, ry + rh);
+                }
+                for (let y = ry + step; y < ry + rh; y += step) {
+                  ctx.moveTo(rx, y);
+                  ctx.lineTo(rx + rw, y);
+                }
+              }
+              ctx.stroke();
+            }
+            ctx.restore();
+            ctx.strokeRect(rx, ry, rw, rh);
+          }
         } else if (obj.type === 'text') {
           ctx.setLineDash([]);
           ctx.font = `bold ${obj.fontSize || 15}px sans-serif`;
