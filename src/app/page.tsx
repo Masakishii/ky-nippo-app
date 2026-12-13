@@ -2260,6 +2260,23 @@ const [reportFormat, setReportFormat] = useState<
     }
   }, [isDemoUser]);
 
+  useEffect(() => {
+    if (!isDemoUser || typeof window === "undefined") return;
+    const handleDemoCleanup = () => {
+      try {
+        const blob = new Blob([JSON.stringify({ action: "demo_cleanup" })], {
+          type: "application/json",
+        });
+        navigator.sendBeacon("/api/auth", blob);
+        sessionStorage.clear();
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener("pagehide", handleDemoCleanup);
+    return () => window.removeEventListener("pagehide", handleDemoCleanup);
+  }, [isDemoUser]);
+
   const handleDemoLogin = async () => {
     setSubmitting(true);
     try {

@@ -14,6 +14,17 @@ export async function POST(req: Request) {
     }
 
     // デモアカウント即体験（DBに無ければ自動作成）
+    if (action === "demo_cleanup") {
+      const demoUser = await prisma.user.findUnique({ where: { email: "demo@example.com" } });
+      if (demoUser) {
+        await prisma.kyRecord.deleteMany({
+          where: { userId: demoUser.id, slipNo: { not: "12260534" } },
+        });
+        await prisma.site.deleteMany({ where: { userId: demoUser.id } });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     if (action === "demo") {
       const demoEmail = "demo@example.com";
       let user = await prisma.user.findUnique({ where: { email: demoEmail } });
@@ -92,6 +103,11 @@ export async function POST(req: Request) {
           },
         });
       }
+      // 前回セッションで残ったサンプル履歴を初期状態にリセット
+      await prisma.kyRecord.deleteMany({
+        where: { userId: user.id, slipNo: { not: "12260534" } },
+      });
+      await prisma.site.deleteMany({ where: { userId: user.id } });
       await createSession(user.id, user.email);
       return NextResponse.json({
         user: {
