@@ -4596,7 +4596,7 @@
     }
     function swapSelectedArrowEndpoints() {
       const obj = mzState.objects[mzState.selectedIndex];
-      if (!obj || (obj.type !== 'line' && obj.type !== 'arrow')) return;
+      if (!obj || (obj.type !== 'line' && obj.type !== 'arrow' && obj.type !== 'leader')) return;
       [obj.x1, obj.x2] = [obj.x2, obj.x1];
       [obj.y1, obj.y2] = [obj.y2, obj.y1];
       renderMamezuCanvas();
@@ -4851,9 +4851,21 @@
         } else if (obj.type === 'leader') {
           const dir = obj.x2 >= obj.x1 ? 1 : -1;
           const shelfW = Math.max(55, (obj.text || '確認箇所').length * 13);
-          ctx.beginPath(); ctx.moveTo(obj.x1, obj.y1); ctx.lineTo(obj.x2, obj.y2); ctx.lineTo(obj.x2 + dir * shelfW, obj.y2); ctx.stroke();
-          drawMzArrowHead(ctx, obj.arrowStart || 'dot', obj.x1, obj.y1, Math.atan2(obj.y2 - obj.y1, obj.x2 - obj.x1) + Math.PI, col);
+          const sx = obj.x2 + dir * shelfW;
+          if (obj.lineStyle === 'dashed') ctx.setLineDash([8, 5]);
+          else if (obj.lineStyle === 'dotted') ctx.setLineDash([2, 5]);
+          else if (obj.lineStyle === 'dashdot') ctx.setLineDash([12, 4, 2, 4]);
+          else ctx.setLineDash([]);
+          ctx.beginPath(); ctx.moveTo(obj.x1, obj.y1); ctx.lineTo(obj.x2, obj.y2); ctx.lineTo(sx, obj.y2); ctx.stroke();
           ctx.setLineDash([]);
+          const stStart = obj.arrowStart !== undefined ? obj.arrowStart : 'dot';
+          const stEnd = obj.arrowEnd !== undefined ? obj.arrowEnd : 'none';
+          if (stStart && stStart !== 'none') {
+            drawMzArrowHead(ctx, stStart, obj.x1, obj.y1, Math.atan2(obj.y2 - obj.y1, obj.x2 - obj.x1) + Math.PI, col);
+          }
+          if (stEnd && stEnd !== 'none') {
+            drawMzArrowHead(ctx, stEnd, sx, obj.y2, dir > 0 ? 0 : Math.PI, col);
+          }
           ctx.font = 'bold 13px sans-serif';
           ctx.textAlign = dir > 0 ? 'left' : 'right';
           ctx.fillText(obj.text || '確認箇所', obj.x2 + dir * 4, obj.y2 - 5);
