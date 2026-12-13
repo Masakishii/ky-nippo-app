@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, getScopedDbKey } from "@/lib/access";
+import { syncToExternalStorage } from "@/lib/externalStorage";
 
 const DB_KEY = "ky_nippo_hiyari_reports_v1";
 
 async function readReports(dbKey: string): Promise<any[]> {
   try {
     const row = await (prisma as any).adminSetting?.findUnique?.({ where: { key: dbKey } });
-    if (row?.value) {
-      const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    const rawVal = row?.valueJson ?? row?.value;
+    if (rawVal) {
+      const parsed = typeof rawVal === "string" ? JSON.parse(rawVal) : rawVal;
       if (Array.isArray(parsed)) return parsed;
     }
   } catch {}
@@ -19,8 +21,8 @@ async function writeReports(dbKey: string, list: any[]): Promise<void> {
   const payload = JSON.stringify(list);
   await (prisma as any).adminSetting?.upsert?.({
     where: { key: dbKey },
-    update: { value: payload },
-    create: { key: dbKey, value: payload },
+    update: { valueJson: payload },
+    create: { key: dbKey, valueJson: payload },
   });
 }
 
@@ -113,6 +115,15 @@ export async function POST(req: Request) {
     const idx = list.findIndex((x) => x.id === id);
     const next = idx >= 0 ? list.map((x, i) => (i === idx ? record : x)) : [record, ...list].slice(0, 200);
     await writeReports(dbKey, next);
+    const safe = (v: unknown) => String(v || "item").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 48);
+    const datePart = new Date().toISOString().slice(0, 10);
+    const whoPart = safe(body.reporterName || body.workerName || body.name || ctx.name || "報告");
+    void syncToExternalStorage({
+      scopeKey: scope === "personal" ? ctx.personalScopeKey : ctx.scopeKey,
+      relativePath: `ヒヤリハット/${datePart}_${whoPart}_${safe(id)}.json`,
+      content: JSON.stringify(record, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
     return NextResponse.json({ ok: true, report: record, reports: next });
   } catch (err) {
     console.error("POST /api/hiyari-reports error:", err);
