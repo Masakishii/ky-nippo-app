@@ -44,6 +44,15 @@
   <!-- 下部バー（親指操作用） -->
   <footer class="bg-[#18181b] border-t border-zinc-800 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-1.5 shrink-0 z-20">
 
+    <!-- 選択オプションバー（個別削除） -->
+    <div id="select-bar" class="hidden flex items-center justify-between gap-2 pb-1 border-b border-zinc-800">
+      <span id="lbl-select-info" class="text-[11px] font-bold text-sky-300 truncate">図形をタップして選択・ドラッグで移動</span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="deleteSelected()" class="px-2.5 py-1 rounded-lg bg-rose-700 active:bg-rose-600 text-white text-xs font-extrabold">🗑️ 選択を削除</button>
+        <button onclick="clearSelection()" class="px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold">解除</button>
+      </div>
+    </div>
+
     <!-- 線種オプションバー（直線・四角・丸・矢印） -->
     <div id="linestyle-bar" class="hidden flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-zinc-800">
       <span class="text-[10px] font-bold text-sky-300 shrink-0 pr-1">線種:</span>
@@ -107,6 +116,7 @@
 
     <!-- 2段目：描画ツール -->
     <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+      <button onclick="setTool('select')" data-tool="select" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">👆</span><span class="mt-0.5">選択</span></button>
       <button onclick="setTool('pen')" data-tool="pen" class="tool-btn tool-active min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">✏️</span><span class="mt-0.5">手描き</span></button>
       <button onclick="setTool('line')" data-tool="line" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">📏</span><span class="mt-0.5">直線</span></button>
       <button onclick="setTool('arrow')" data-tool="arrow" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">➡️</span><span class="mt-0.5">矢印</span></button>
@@ -152,6 +162,8 @@ let ui = { tool: 'pen', color: '#dc2626', width: 4, stamp: '👷', arrowStyle: '
 let redoStack = [];
 let imgCache = new Map();
 let drawing = null;
+let selectedIdx = -1;
+let dragMove = null;
 let toastTimer = null;
 
 function curSheet() {
@@ -188,6 +200,8 @@ window.addEventListener('resize', resizeCanvas);
 function setTool(t) {
   ui.tool = t;
   document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('tool-active', b.dataset.tool === t));
+  document.getElementById('select-bar').classList.toggle('hidden', t !== 'select');
+  if (t !== 'select') selectedIdx = -1;
   document.getElementById('linestyle-bar').classList.toggle('hidden', !['line', 'rect', 'circle', 'arrow'].includes(t));
   document.getElementById('arrow-bar').classList.toggle('hidden', t !== 'arrow');
   document.getElementById('hatch-bar').classList.toggle('hidden', t !== 'hatch');
@@ -278,6 +292,7 @@ function undo() {
   const objs = curSheet().objects;
   if (!objs.length) return;
   redoStack.push(objs.pop());
+  selectedIdx = -1;
   saveDraft(); render();
 }
 function redo() {
@@ -287,9 +302,92 @@ function redo() {
 }
 function clearAll() {
   if (!confirm('現在のシートをすべて消去しますか？')) return;
-  curSheet().objects = []; redoStack = [];
+  curSheet().objects = []; redoStack = []; selectedIdx = -1;
   saveDraft(); render();
 }
+
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(px - x1, py - y1);
+  let t = ((px - x1) * dx + (py - y1) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function getObjBounds(o) {
+  if (o.type === "pen" && o.points && o.points.length) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const pt of o.points) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+    return { x: minX - 6, y: minY - 6, w: (maxX - minX) + 12, h: (maxY - minY) + 12 };
+  }
+  if (o.type === "line" || o.type === "leader" || o.type === "dimension") {
+    const minX = Math.min(o.x1, o.x2), minY = Math.min(o.y1, o.y2);
+    const maxX = Math.max(o.x1, o.x2), maxY = Math.max(o.y1, o.y2);
+    return { x: minX - 8, y: minY - 8, w: (maxX - minX) + 16, h: (maxY - minY) + 16 };
+  }
+  if (o.type === "text") {
+    const fs = o.fontSize || 20;
+    const tw = Math.max(fs, (o.text || "").length * fs * 0.9);
+    return { x: o.x - 4, y: o.y - 4, w: tw + 8, h: fs + 10 };
+  }
+  return { x: (o.x || 0) - 4, y: (o.y || 0) - 4, w: (o.w || 20) + 8, h: (o.h || 20) + 8 };
+}
+
+function hitTestObj(o, px, py) {
+  const pad = 16;
+  if (o.type === "pen" && o.points && o.points.length) {
+    for (const pt of o.points) {
+      if (Math.hypot(px - pt.x, py - pt.y) <= pad) return true;
+    }
+    return false;
+  }
+  if (o.type === "line" || o.type === "leader" || o.type === "dimension") {
+    return distToSeg(px, py, o.x1, o.y1, o.x2, o.y2) <= pad;
+  }
+  const b = getObjBounds(o);
+  return px >= b.x - 8 && px <= b.x + b.w + 8 && py >= b.y - 8 && py <= b.y + b.h + 8;
+}
+
+function moveObj(o, dx, dy) {
+  if (o.type === "pen" && o.points) {
+    for (const pt of o.points) { pt.x += dx; pt.y += dy; }
+  } else if (o.type === "line" || o.type === "leader" || o.type === "dimension") {
+    o.x1 += dx; o.y1 += dy; o.x2 += dx; o.y2 += dy;
+  } else {
+    o.x = (o.x || 0) + dx;
+    o.y = (o.y || 0) + dy;
+  }
+}
+
+function clearSelection() {
+  selectedIdx = -1;
+  dragMove = null;
+  const info = document.getElementById("lbl-select-info");
+  if (info) info.textContent = "図形をタップして選択・ドラッグで移動";
+  render();
+}
+
+function deleteSelected() {
+  const objs = curSheet().objects;
+  if (selectedIdx < 0 || selectedIdx >= objs.length) {
+    showToast("削除する図形をタップして選択してください");
+    return;
+  }
+  objs.splice(selectedIdx, 1);
+  selectedIdx = -1;
+  dragMove = null;
+  redoStack = [];
+  saveDraft();
+  render();
+  showToast("🗑️ 選択した図形を削除しました");
+}
+
 function getPos(e) {
   const r = canvas.getBoundingClientRect();
   return {
@@ -301,6 +399,24 @@ function getPos(e) {
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault(); canvas.setPointerCapture(e.pointerId);
   const p = getPos(e);
+  if (ui.tool === 'select') {
+    const objs = curSheet().objects;
+    let found = -1;
+    for (let i = objs.length - 1; i >= 0; i--) {
+      if (hitTestObj(objs[i], p.x, p.y)) { found = i; break; }
+    }
+    selectedIdx = found;
+    const info = document.getElementById('lbl-select-info');
+    if (found >= 0) {
+      dragMove = { idx: found, lastX: p.x, lastY: p.y, moved: false };
+      if (info) info.textContent = '選択中（ドラッグで移動 / 右ボタンで削除）';
+    } else {
+      dragMove = null;
+      if (info) info.textContent = '図形をタップして選択・ドラッグで移動';
+    }
+    render();
+    return;
+  }
   if (ui.tool === 'text') {
     const txt = prompt('文字を入力してください');
     if (txt && txt.trim()) {
@@ -321,6 +437,18 @@ canvas.addEventListener('pointerdown', (e) => {
   render();
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (dragMove) {
+    e.preventDefault();
+    const p = getPos(e);
+    const dx = p.x - dragMove.lastX, dy = p.y - dragMove.lastY;
+    const o = curSheet().objects[dragMove.idx];
+    if (o && (dx !== 0 || dy !== 0)) {
+      moveObj(o, dx, dy);
+      dragMove.lastX = p.x; dragMove.lastY = p.y; dragMove.moved = true;
+      render();
+    }
+    return;
+  }
   if (!drawing) return;
   e.preventDefault();
   const p = getPos(e);
@@ -329,6 +457,12 @@ canvas.addEventListener('pointermove', (e) => {
   render();
 });
 canvas.addEventListener('pointerup', (e) => {
+  if (dragMove) {
+    e.preventDefault();
+    if (dragMove.moved) saveDraft();
+    dragMove = null;
+    return;
+  }
   if (!drawing) return;
   e.preventDefault();
   const d = drawing; drawing = null;
@@ -503,7 +637,17 @@ function render() {
     for (let y = 0; y < p.h; y += 24) { ctx.moveTo(0, y); ctx.lineTo(p.w, y); }
     ctx.stroke();
   }
-  for (const o of curSheet().objects) drawObj(o);
+  const objs = curSheet().objects;
+  for (const o of objs) drawObj(o);
+  if (selectedIdx >= 0 && objs[selectedIdx]) {
+    const b = getObjBounds(objs[selectedIdx]);
+    ctx.save();
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+    ctx.restore();
+  }
   if (drawing) drawObj(drawing);
 }
 
