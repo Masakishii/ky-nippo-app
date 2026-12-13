@@ -12,6 +12,7 @@ export type GenbaAppTab =
   | "hiyari"
   | "mamezu_new"
   | "mamezu_cad"
+  | "mamezu_simple"
   | "drawing_pc";
 
 const APP_TABS: Array<{
@@ -29,6 +30,7 @@ const APP_TABS: Array<{
   { id: "hiyari",       label: "⚠️ ヒヤリ・ハット",       url: "/hiyari-app/index.html",          activeCls: "bg-rose-600 text-white shadow" },
   { id: "mamezu_new",   label: "📐 豆図Pro(新1000印)",    url: "/hiyari-app/mamezu_studio.html",  activeCls: "bg-indigo-600 text-white shadow" },
   { id: "mamezu_cad",   label: "📏 豆図Pro(旧寸法CAD)",   url: "/genba-suite/mamezu_cad.html",    activeCls: "bg-sky-600 text-white shadow" },
+  { id: "mamezu_simple", label: "📱 豆図シンプル",         url: "/genba-suite/mamezu_simple.html", activeCls: "bg-cyan-600 text-white shadow" },
   { id: "drawing_pc",   label: "🖼️ 図面ピン編集(PC)",     url: "/genba-suite/drawing_pc.html",    activeCls: "bg-purple-600 text-white shadow" },
 ];
 

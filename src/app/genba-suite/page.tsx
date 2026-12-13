@@ -7,7 +7,7 @@ import HiyariHattoStudioEmbed, { GenbaAppTab } from "@/components/HiyariHattoStu
 
 const VALID_TABS: GenbaAppTab[] = [
   "kouban", "logmemo", "sticky", "health", "fieldnote",
-  "photo_ledger", "hiyari", "mamezu_new", "mamezu_cad", "drawing_pc"
+  "photo_ledger", "hiyari", "mamezu_new", "mamezu_cad", "mamezu_simple", "drawing_pc"
 ];
 
 function SuiteBody() {
