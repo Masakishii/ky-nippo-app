@@ -14,20 +14,23 @@
     }
     canvas { touch-action: none; display: block; }
     .tool-active { background: #0284c7 !important; border-color: #38bdf8 !important; color: #fff !important; }
+    .stamp-active { background: #d97706 !important; border-color: #fbbf24 !important; }
     @media print { header, footer, #toast { display: none !important; } }
   </style>
 </head>
 <body class="flex flex-col h-[100dvh] w-screen select-none overflow-hidden">
 
-  <!-- 上部バー：タイトル・戻す・写真・保存 -->
-  <header class="bg-[#18181b] border-b border-zinc-800 px-2 py-1.5 flex items-center gap-1.5 shrink-0 z-20">
+  <!-- 上部バー：タイトル・戻す/進む・消去・保存・Pro切替 -->
+  <header class="bg-[#18181b] border-b border-zinc-800 px-2 py-1.5 flex items-center gap-1 shrink-0 z-20">
     <span class="text-sm font-black text-sky-400 shrink-0">📱豆図</span>
     <input id="inp-title" type="text" placeholder="タイトル（例：柱脚寸法）"
       class="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs font-bold text-white outline-none focus:border-sky-400" />
-    <button onclick="undo()" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold">↩️</button>
-    <button onclick="clearAll()" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 active:bg-rose-800 border border-zinc-700 text-xs font-bold">🗑️</button>
+    <button onclick="undo()" class="px-2 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold" title="戻す">↩️</button>
+    <button onclick="redo()" class="px-2 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold" title="進む">↪️</button>
+    <button onclick="clearAll()" class="px-2 py-1.5 rounded-lg bg-zinc-800 active:bg-rose-800 border border-zinc-700 text-xs font-bold" title="全消去">🗑️</button>
     <button onclick="saveExternal(false)" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 active:bg-indigo-500 text-white text-xs font-extrabold whitespace-nowrap">☁️保存</button>
-    <a href="/settings/storage" target="_blank" rel="noopener" class="px-2 py-1.5 rounded-lg bg-zinc-800 border border-indigo-500/60 text-indigo-200 text-xs font-bold" title="外部保存設定">⚙️</a>
+    <a href="/genba-suite?app=mamezu_new" target="_top" class="px-2 py-1.5 rounded-lg bg-zinc-800 border border-amber-500/60 text-amber-300 text-[11px] font-bold whitespace-nowrap" title="PC・タブレット向けの詳細編集（Pro版）">💻Pro</a>
+    <a href="/settings/storage" target="_blank" rel="noopener" class="px-1.5 py-1.5 rounded-lg bg-zinc-800 border border-indigo-500/60 text-indigo-200 text-xs font-bold" title="外部保存設定">⚙️</a>
   </header>
 
   <!-- キャンバス領域 -->
@@ -37,9 +40,23 @@
     <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-zinc-900/95 border border-zinc-600 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-xl whitespace-nowrap"></div>
   </main>
 
-  <!-- 下部バー（親指操作用）：色・太さ・補助 ＋ ツールボタン -->
+  <!-- 下部バー（親指操作用） -->
   <footer class="bg-[#18181b] border-t border-zinc-800 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-1.5 shrink-0 z-20">
-    <!-- 1段目：色・線幅・方眼・写真・PNG -->
+
+    <!-- ヒヤリハット簡易スタンプバー（スタンプ選択時のみ表示） -->
+    <div id="stamp-bar" class="hidden flex items-center gap-1 overflow-x-auto pb-1 border-b border-zinc-800">
+      <span class="text-[10px] font-bold text-amber-300 shrink-0 pr-1">スタンプ:</span>
+      <button onclick="setStamp('👷')" data-st="👷" class="st-btn stamp-active px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">👷</button>
+      <button onclick="setStamp('🏃')" data-st="🏃" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">🏃</button>
+      <button onclick="setStamp('⚠️')" data-st="⚠️" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">⚠️</button>
+      <button onclick="setStamp('💥')" data-st="💥" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">💥</button>
+      <button onclick="setStamp('🪜')" data-st="🪜" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">🪜</button>
+      <button onclick="setStamp('🚧')" data-st="🚧" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">🚧</button>
+      <button onclick="setStamp('🚜')" data-st="🚜" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">🚜</button>
+      <button onclick="setStamp('💧')" data-st="💧" class="st-btn px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-base shrink-0">💧</button>
+    </div>
+
+    <!-- 1段目：色・線幅/サイズ・方眼・写真・PNG -->
     <div class="flex items-center justify-between gap-1.5 overflow-x-auto">
       <div class="flex items-center gap-1.5 shrink-0">
         <button onclick="setColor('#dc2626')" data-col="#dc2626" class="col-btn w-6 h-6 rounded-full bg-red-600 border-2 border-white"></button>
@@ -49,9 +66,9 @@
         <button onclick="setColor('#d97706')" data-col="#d97706" class="col-btn w-6 h-6 rounded-full bg-amber-600 border-2 border-transparent"></button>
       </div>
       <div class="flex items-center gap-1 shrink-0">
-        <button onclick="setWidth(2.5)" data-w="2.5" class="w-btn px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold">細</button>
+        <button onclick="setWidth(2.5)" data-w="2.5" class="w-btn px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold">細/小</button>
         <button onclick="setWidth(4.5)" data-w="4.5" class="w-btn px-2 py-1 rounded bg-sky-700 border border-sky-400 text-[10px] font-bold">中</button>
-        <button onclick="setWidth(8)" data-w="8" class="w-btn px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold">太</button>
+        <button onclick="setWidth(8)" data-w="8" class="w-btn px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold">太/大</button>
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <button id="btn-grid" onclick="toggleGrid()" class="px-2 py-1 rounded bg-sky-900/70 border border-sky-500/60 text-[10px] font-bold text-sky-200">方眼</button>
@@ -60,24 +77,33 @@
       </div>
     </div>
 
-    <!-- 2段目：描画ツール（6種） -->
-    <div class="grid grid-cols-6 gap-1">
-      <button onclick="setTool('pen')" data-tool="pen" class="tool-btn tool-active py-2 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold">
+    <!-- 2段目：描画ツール（横スクロール対応・親指サイズ） -->
+    <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+      <button onclick="setTool('pen')" data-tool="pen" class="tool-btn tool-active min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
         <span class="text-base leading-none">✏️</span><span class="mt-0.5">手描き</span>
       </button>
-      <button onclick="setTool('line')" data-tool="line" class="tool-btn py-2 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold">
+      <button onclick="setTool('line')" data-tool="line" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
         <span class="text-base leading-none">📏</span><span class="mt-0.5">直線</span>
       </button>
-      <button onclick="setTool('arrow')" data-tool="arrow" class="tool-btn py-2 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold">
+      <button onclick="setTool('arrow')" data-tool="arrow" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
         <span class="text-base leading-none">➡️</span><span class="mt-0.5">矢印</span>
       </button>
-      <button onclick="setTool('dim')" data-tool="dim" class="tool-btn py-2 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold">
+      <button onclick="setTool('dim')" data-tool="dim" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
         <span class="text-base leading-none">📐</span><span class="mt-0.5">寸法</span>
       </button>
-      <button onclick="setTool('cloud')" data-tool="cloud" class="tool-btn py-2 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold">
+      <button onclick="setTool('rect')" data-tool="rect" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
+        <span class="text-base leading-none">⬜</span><span class="mt-0.5">四角</span>
+      </button>
+      <button onclick="setTool('circle')" data-tool="circle" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
+        <span class="text-base leading-none">⭕</span><span class="mt-0.5">丸</span>
+      </button>
+      <button onclick="setTool('cloud')" data-tool="cloud" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
         <span class="text-base leading-none">☁️</span><span class="mt-0.5">雲</span>
       </button>
-      <button onclick="setTool('text')" data-tool="text" class="tool-btn py-2 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold">
+      <button onclick="setTool('stamp')" data-tool="stamp" class="tool-btn min-w-[56px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
+        <span class="text-base leading-none">👷</span><span class="mt-0.5">スタンプ</span>
+      </button>
+      <button onclick="setTool('text')" data-tool="text" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0">
         <span class="text-base leading-none">🔤</span><span class="mt-0.5">文字</span>
       </button>
     </div>
@@ -89,14 +115,8 @@ const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const wrap = document.getElementById('canvas-wrap');
 
-let state = {
-  tool: 'pen',
-  color: '#dc2626',
-  width: 4.5,
-  grid: true,
-  bgDataUrl: null,
-  objects: [],
-};
+let state = { tool: 'pen', color: '#dc2626', width: 4.5, grid: true, stamp: '👷', bgDataUrl: null, objects: [] };
+let redoStack = [];
 let bgImg = null;
 let drawing = null;
 let toastTimer = null;
@@ -121,18 +141,20 @@ window.addEventListener('resize', resizeCanvas);
 
 function setTool(t) {
   state.tool = t;
-  document.querySelectorAll('.tool-btn').forEach(b => {
-    b.classList.toggle('tool-active', b.dataset.tool === t);
-  });
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('tool-active', b.dataset.tool === t));
+  document.getElementById('stamp-bar').classList.toggle('hidden', t !== 'stamp');
+  resizeCanvas();
 }
-
+function setStamp(st) {
+  state.stamp = st;
+  document.querySelectorAll('.st-btn').forEach(b => b.classList.toggle('stamp-active', b.dataset.st === st));
+}
 function setColor(c) {
   state.color = c;
   document.querySelectorAll('.col-btn').forEach(b => {
     b.style.borderColor = b.dataset.col === c ? '#ffffff' : (b.dataset.col === '#111827' ? '#71717a' : 'transparent');
   });
 }
-
 function setWidth(w) {
   state.width = w;
   document.querySelectorAll('.w-btn').forEach(b => {
@@ -142,17 +164,14 @@ function setWidth(w) {
       : 'w-btn px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold';
   });
 }
-
 function toggleGrid() {
   state.grid = !state.grid;
   const btn = document.getElementById('btn-grid');
   btn.className = state.grid
     ? 'px-2 py-1 rounded bg-sky-900/70 border border-sky-500/60 text-[10px] font-bold text-sky-200'
     : 'px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-bold text-zinc-400';
-  saveDraft();
-  render();
+  saveDraft(); render();
 }
-
 function onBgSelected(ev) {
   const file = ev.target.files && ev.target.files[0];
   if (!file) return;
@@ -166,81 +185,63 @@ function onBgSelected(ev) {
   reader.readAsDataURL(file);
   ev.target.value = '';
 }
-
+function pushObj(obj) {
+  state.objects.push(obj);
+  redoStack = [];
+  saveDraft();
+  render();
+}
 function undo() {
   if (!state.objects.length) return;
-  state.objects.pop();
-  saveDraft();
-  render();
+  redoStack.push(state.objects.pop());
+  saveDraft(); render();
 }
-
+function redo() {
+  if (!redoStack.length) return;
+  state.objects.push(redoStack.pop());
+  saveDraft(); render();
+}
 function clearAll() {
   if (!confirm('キャンバスをすべて消去しますか？')) return;
-  state.objects = [];
-  state.bgDataUrl = null;
-  bgImg = null;
-  saveDraft();
-  render();
+  state.objects = []; redoStack = []; state.bgDataUrl = null; bgImg = null; saveDraft(); render();
 }
-
-function getPos(e) {
-  const r = canvas.getBoundingClientRect();
-  return { x: e.clientX - r.left, y: e.clientY - r.top };
-}
+function getPos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
 canvas.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  canvas.setPointerCapture(e.pointerId);
+  e.preventDefault(); canvas.setPointerCapture(e.pointerId);
   const p = getPos(e);
-
   if (state.tool === 'text') {
     const txt = prompt('文字を入力してください');
     if (txt && txt.trim()) {
-      state.objects.push({ type: 'text', x: p.x, y: p.y, text: txt.trim(), color: state.color, size: Math.max(16, state.width * 4.5) });
-      saveDraft();
-      render();
+      pushObj({ type: 'text', x: p.x, y: p.y, text: txt.trim(), color: state.color, size: Math.max(16, state.width * 4.5) });
     }
     return;
   }
-
-  if (state.tool === 'pen') {
-    drawing = { type: 'pen', color: state.color, width: state.width, points: [p] };
-  } else {
-    drawing = { type: state.tool, color: state.color, width: state.width, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+  if (state.tool === 'stamp') {
+    const sz = state.width <= 3 ? 28 : (state.width <= 5 ? 42 : 58);
+    pushObj({ type: 'stamp', x: p.x, y: p.y, icon: state.stamp, size: sz });
+    return;
   }
+  drawing = state.tool === 'pen'
+    ? { type: 'pen', color: state.color, width: state.width, points: [p] }
+    : { type: state.tool, color: state.color, width: state.width, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
   render();
 });
-
 canvas.addEventListener('pointermove', (e) => {
   if (!drawing) return;
   e.preventDefault();
   const p = getPos(e);
-  if (drawing.type === 'pen') {
-    drawing.points.push(p);
-  } else {
-    drawing.x2 = p.x;
-    drawing.y2 = p.y;
-  }
+  if (drawing.type === 'pen') drawing.points.push(p);
+  else { drawing.x2 = p.x; drawing.y2 = p.y; }
   render();
 });
-
 canvas.addEventListener('pointerup', (e) => {
   if (!drawing) return;
   e.preventDefault();
-  const obj = drawing;
-  drawing = null;
-
-  if (obj.type !== 'pen' && Math.hypot(obj.x2 - obj.x1, obj.y2 - obj.y1) < 6) {
-    render();
-    return;
-  }
-  if (obj.type === 'dim') {
-    const label = prompt('寸法を入力（例：1200mm）', '');
-    obj.label = (label || '').trim();
-  }
-  state.objects.push(obj);
-  saveDraft();
-  render();
+  const obj = drawing; drawing = null;
+  if (obj.type !== 'pen' && Math.hypot(obj.x2 - obj.x1, obj.y2 - obj.y1) < 6) { render(); return; }
+  if (obj.type === 'dim') obj.label = (prompt('寸法を入力（例：1200mm）', '') || '').trim();
+  pushObj(obj);
 });
 
 function drawArrowHead(x1, y1, x2, y2, size) {
@@ -249,22 +250,14 @@ function drawArrowHead(x1, y1, x2, y2, size) {
   ctx.moveTo(x2, y2);
   ctx.lineTo(x2 - size * Math.cos(ang - 0.45), y2 - size * Math.sin(ang - 0.45));
   ctx.lineTo(x2 - size * Math.cos(ang + 0.45), y2 - size * Math.sin(ang + 0.45));
-  ctx.closePath();
-  ctx.fill();
+  ctx.closePath(); ctx.fill();
 }
-
 function drawCloud(x1, y1, x2, y2) {
   const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
   const rw = Math.max(12, Math.abs(x2 - x1)), rh = Math.max(12, Math.abs(y2 - y1));
   const targetArc = Math.max(16, Math.min(30, Math.min(rw, rh) * 0.38));
-  const edges = [
-    [rx, ry, rx + rw, ry],
-    [rx + rw, ry, rx + rw, ry + rh],
-    [rx + rw, ry + rh, rx, ry + rh],
-    [rx, ry + rh, rx, ry],
-  ];
-  ctx.beginPath();
-  ctx.moveTo(rx, ry);
+  const edges = [[rx, ry, rx + rw, ry], [rx + rw, ry, rx + rw, ry + rh], [rx + rw, ry + rh, rx, ry + rh], [rx, ry + rh, rx, ry]];
+  ctx.beginPath(); ctx.moveTo(rx, ry);
   for (const [ax, ay, bx, by] of edges) {
     const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
     const steps = Math.max(2, Math.round(len / targetArc));
@@ -276,35 +269,23 @@ function drawCloud(x1, y1, x2, y2) {
       ctx.arc(mx, my, r, Math.atan2(sy - my, sx - mx), Math.atan2(ey - my, ex - mx), false);
     }
   }
-  ctx.closePath();
-  ctx.stroke();
+  ctx.closePath(); ctx.stroke();
 }
-
 function drawObj(o) {
-  ctx.strokeStyle = o.color;
-  ctx.fillStyle = o.color;
-  ctx.lineWidth = o.width || 4;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
+  ctx.strokeStyle = o.color || '#dc2626';
+  ctx.fillStyle = o.color || '#dc2626';
+  ctx.lineWidth = o.width || 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (o.type === 'pen' && o.points.length) {
-    ctx.beginPath();
-    ctx.moveTo(o.points[0].x, o.points[0].y);
+    ctx.beginPath(); ctx.moveTo(o.points[0].x, o.points[0].y);
     for (let i = 1; i < o.points.length; i++) ctx.lineTo(o.points[i].x, o.points[i].y);
     ctx.stroke();
   } else if (o.type === 'line') {
-    ctx.beginPath();
-    ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
   } else if (o.type === 'arrow') {
-    ctx.beginPath();
-    ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
     drawArrowHead(o.x1, o.y1, o.x2, o.y2, Math.max(12, o.width * 3.4));
   } else if (o.type === 'dim') {
-    ctx.beginPath();
-    ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
     const sz = Math.max(10, o.width * 2.8);
     drawArrowHead(o.x1, o.y1, o.x2, o.y2, sz);
     drawArrowHead(o.x2, o.y2, o.x1, o.y1, sz);
@@ -312,78 +293,69 @@ function drawObj(o) {
       const mx = (o.x1 + o.x2) / 2, my = (o.y1 + o.y2) / 2;
       ctx.font = 'bold 16px sans-serif';
       const tw = ctx.measureText(o.label).width;
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.fillRect(mx - tw / 2 - 5, my - 12, tw + 10, 22);
-      ctx.fillStyle = o.color;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(o.label, mx, my);
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(mx - tw / 2 - 5, my - 12, tw + 10, 22);
+      ctx.fillStyle = o.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(o.label, mx, my); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
+  } else if (o.type === 'rect') {
+    ctx.strokeRect(Math.min(o.x1, o.x2), Math.min(o.y1, o.y2), Math.abs(o.x2 - o.x1), Math.abs(o.y2 - o.y1));
+  } else if (o.type === 'circle') {
+    const cx = (o.x1 + o.x2) / 2, cy = (o.y1 + o.y2) / 2;
+    const rx = Math.abs(o.x2 - o.x1) / 2, ry = Math.abs(o.y2 - o.y1) / 2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(2, ry), 0, 0, Math.PI * 2); ctx.stroke();
   } else if (o.type === 'cloud') {
     drawCloud(o.x1, o.y1, o.x2, o.y2);
+  } else if (o.type === 'stamp') {
+    ctx.font = `${o.size || 42}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(o.icon || '👷', o.x, o.y);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   } else if (o.type === 'text') {
-    ctx.font = `bold ${o.size || 20}px sans-serif`;
-    ctx.fillText(o.text, o.x, o.y);
+    ctx.font = `bold ${o.size || 20}px sans-serif`; ctx.fillText(o.text, o.x, o.y);
   }
 }
-
 function render() {
   const rect = wrap.getBoundingClientRect();
   const W = rect.width, H = rect.height;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, W, H);
-
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
   if (bgImg) {
     const scale = Math.min(W / bgImg.width, H / bgImg.height);
     const dw = bgImg.width * scale, dh = bgImg.height * scale;
     ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
   }
-
   if (state.grid) {
-    ctx.strokeStyle = 'rgba(148,163,184,0.28)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(148,163,184,0.28)'; ctx.lineWidth = 1; ctx.beginPath();
     for (let x = 0; x < W; x += 24) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
     for (let y = 0; y < H; y += 24) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
     ctx.stroke();
   }
-
   for (const o of state.objects) drawObj(o);
   if (drawing) drawObj(drawing);
 }
-
 function saveDraft() {
   try {
-    const title = document.getElementById('inp-title').value || '';
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      title, grid: state.grid, objects: state.objects,
+      title: document.getElementById('inp-title').value || '', grid: state.grid, objects: state.objects,
     }));
   } catch {}
 }
-
 function loadDraft() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const d = JSON.parse(raw);
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (!d) return;
     if (d.title) document.getElementById('inp-title').value = d.title;
     if (typeof d.grid === 'boolean') state.grid = d.grid;
     if (Array.isArray(d.objects)) state.objects = d.objects;
   } catch {}
 }
-
 function downloadPng() {
-  const dataUrl = canvas.toDataURL('image/png');
   const a = document.createElement('a');
-  a.href = dataUrl;
+  a.href = canvas.toDataURL('image/png');
   a.download = `mamezu_simple_${Date.now()}.png`;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   showToast('🖼️ PNGを保存しました（外部同期も実行中）');
   void saveExternal(true);
 }
-
 async function saveExternal(silent = false) {
   try {
     if (!silent) showToast('☁️ 外部ストレージへ保存中...');
