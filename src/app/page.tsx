@@ -1,4 +1,5 @@
 "use client";
+import VisibilityMatrixPanel, { DEFAULT_VISIBILITY_MATRIX, VisibilityPolicyMatrix, normalizeVisibilityPolicy, canUserAccessFeature } from "@/components/VisibilityMatrixPanel";
 import PersonalCashbookAnalytics from "@/components/PersonalCashbookAnalytics";
 import BranchAndVehicleManager from "@/components/BranchAndVehicleManager";
 import CustomReportStudio from "@/components/CustomReportStudio";
@@ -1244,19 +1245,7 @@ export default function KyNippoApp() {
   const [otherExpense, setOtherExpense] = useState<number>(0);
 
   const [isManagerMode, setIsManagerMode] = useState<boolean>(true);
-  const [visibilityPolicy, setVisibilityPolicy] = useState<{
-    roles: boolean;
-    billing: boolean;
-    unitPrices: boolean;
-    ledger: boolean;
-    board: boolean;
-  }>({
-    roles: false,
-    billing: false,
-    unitPrices: false,
-    ledger: false,
-    board: false,
-  });
+  const [visibilityPolicy, setVisibilityPolicy] = useState<VisibilityPolicyMatrix>(DEFAULT_VISIBILITY_MATRIX);
   const [showVisibilityPanel, setShowVisibilityPanel] = useState<boolean>(false);
   const [savingVisibilityPolicy, setSavingVisibilityPolicy] = useState<boolean>(false);
 
@@ -1266,13 +1255,7 @@ export default function KyNippoApp() {
       .then((data) => {
         const vp = data?.settings?.ky_nippo_visibility_policy_v1;
         if (vp && typeof vp === "object") {
-          setVisibilityPolicy({
-            roles: Boolean(vp.roles),
-            billing: Boolean(vp.billing),
-            unitPrices: Boolean(vp.unitPrices),
-            ledger: Boolean(vp.ledger),
-            board: Boolean(vp.board),
-          });
+          setVisibilityPolicy(normalizeVisibilityPolicy(vp));
         }
       })
       .catch(() => {});
@@ -2906,15 +2889,12 @@ const handleSaveRecord = async (e: React.FormEvent) => {
   const currentRoleLabel = ROLE_BADGE_MAP[currentOrgRole] || currentOrgRole;
   const isStrictAdmin = currentOrgRole === "master_admin";
   const canAccessAdmin = currentOrgRole === "master_admin" || currentOrgRole === "sub_admin";
-  const canAccessRoles = visibilityPolicy.roles ? isStrictAdmin : canAccessAdmin;
-  const canAccessUnitPrices = visibilityPolicy.unitPrices ? isStrictAdmin : canAccessAdmin;
-  const canAccessLedger = visibilityPolicy.ledger ? isStrictAdmin : canAccessAdmin;
-  const canAccessBilling = visibilityPolicy.billing
-    ? isStrictAdmin
-    : canAccessAdmin || currentOrgRole === "sales";
-  const canAccessBoard = visibilityPolicy.board
-    ? isStrictAdmin
-    : canAccessBilling || currentOrgRole === "foreman" || currentOrgRole === "sub_leader";
+  const userIdsForPolicy = [currentUser?.email || "", currentUser?.name || "", matchedOrgMember?.loginId || ""];
+  const canAccessRoles = canUserAccessFeature(visibilityPolicy, "roles", currentOrgRole, userIdsForPolicy);
+  const canAccessUnitPrices = canUserAccessFeature(visibilityPolicy, "unitPrices", currentOrgRole, userIdsForPolicy);
+  const canAccessLedger = canUserAccessFeature(visibilityPolicy, "ledger", currentOrgRole, userIdsForPolicy);
+  const canAccessBilling = canUserAccessFeature(visibilityPolicy, "billing", currentOrgRole, userIdsForPolicy);
+  const canAccessBoard = canUserAccessFeature(visibilityPolicy, "board", currentOrgRole, userIdsForPolicy);
   const isReportOnlyRole = currentOrgRole === "report_only";
 
   useEffect(() => {
@@ -4533,14 +4513,13 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   </button>
                 )}
                 {!isDemoUser && isManagerMode && isStrictAdmin && showVisibilityPanel && (
-                  <div className="col-span-full p-3 rounded-xl bg-slate-50 border border-slate-300 space-y-2 text-left">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-extrabold text-slate-800">
-                        🔒 管理者（代表）のみに表示を絞る項目
-                      </span>
-                      {savingVisibilityPolicy && (
-                        <span className="text-[11px] text-blue-600 font-bold">保存中...</span>
-                      )}
+                  <VisibilityMatrixPanel
+                    policy={visibilityPolicy}
+                    members={orgMembers}
+                    saving={savingVisibilityPolicy}
+                    onSave={saveVisibilityPolicy}
+                  />
+                )}
                     </div>
                     <p className="text-[11px] text-slate-600">
                       チェックを入れた項目は、管理者（代表）以外の副管理者・営業・職長・作業員には非表示になります。
