@@ -1218,6 +1218,9 @@ export default function KyNippoApp() {
   const [personalDailyWage, setPersonalDailyWage] = useState<number>(0);
   const [personalOtUnitPrice, setPersonalOtUnitPrice] = useState<number>(0);
   const [skillPoints, setSkillPoints] = useState<number>(0);
+  const [allowancePointUnitPrice, setAllowancePointUnitPrice] = useState<number>(500);
+  const [billingPointUnitPrice, setBillingPointUnitPrice] = useState<number>(500);
+  const [lateNightUnitPrice, setLateNightUnitPrice] = useState<number>(0);
   const [driverAllowance, setDriverAllowance] = useState<number>(0);
   const [lodgingFeePerDay, setLodgingFeePerDay] = useState<number>(3000);
   const [selectedPersonalWorker, setSelectedPersonalWorker] = useState<string>("");
@@ -1265,6 +1268,11 @@ export default function KyNippoApp() {
     fetch("/api/admin-settings")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
+        const pup = data?.settings?.ky_nippo_point_unit_policy_v1;
+        if (pup && typeof pup === "object") {
+          if (typeof pup.payUnit === "number") setAllowancePointUnitPrice(pup.payUnit);
+          if (typeof pup.billUnit === "number") setBillingPointUnitPrice(pup.billUnit);
+        }
         const vp = data?.settings?.ky_nippo_visibility_policy_v1;
         if (vp && typeof vp === "object") {
           setVisibilityPolicy(normalizeVisibilityPolicy(vp));
@@ -1272,6 +1280,99 @@ export default function KyNippoApp() {
       })
       .catch(() => {});
   }, [currentUser?.id]);
+
+  const savePointUnitPolicy = async (payUnit: number, billUnit: number) => {
+    setAllowancePointUnitPrice(payUnit);
+    setBillingPointUnitPrice(billUnit);
+    try {
+      const res = await fetch("/api/admin-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          key: "ky_nippo_point_unit_policy_v1",
+          value: { payUnit, billUnit },
+        }),
+      });
+      if (res.ok) showToast(`手当ポイント単価（支払:${payUnit}円 / 請求:${billUnit}円）を保存しました`);
+    } catch {}
+  };
+
+  // 共通計算ヘルパー（請求側・支払側）
+  const calcRecordBilling = (r: any) => {
+    const wList: any[] = Array.isArray(r.workersList) && r.workersList.length > 0 ? r.workersList : [{}];
+    let baseAmt = 0;
+    let totalOt = 0;
+    let otAmt = 0;
+    let totalLateHrs = 0;
+    let lateAmt = 0;
+    let totalPts = 0;
+    let ptAmt = 0;
+    const defNight = Number((r as any).nightShiftPrice || r.unitPrice || 0);
+    wList.forEach((w: any) => {
+      const wBase = w.isNightShift
+        ? (w.customNightShiftPrice ?? (defNight || w.customUnitPrice || r.unitPrice || 0))
+        : (r.billingMode === "individual" ? (w.customUnitPrice ?? r.unitPrice ?? 0) : (r.unitPrice || 0));
+      baseAmt += Number(wBase || 0);
+
+      const oh = Number(w.overtimeHours || 0);
+      const oRate = Number(w.customOvertimePrice ?? r.overtimeUnitPrice ?? 0);
+      totalOt += oh;
+      otAmt += Math.round(oh * oRate);
+
+      const lh = Number(w.lateNightHours || 0);
+      const lRate = Number(w.customLateNightPrice ?? (r as any).lateNightUnitPrice ?? Math.round(oRate * 0.25));
+      totalLateHrs += lh;
+      lateAmt += Math.round(lh * lRate);
+
+      const pts = Number(w.allowancePoints || 0);
+      const pRate = Number(w.customAllowancePrice ?? billingPointUnitPrice ?? 500);
+      totalPts += pts;
+      ptAmt += Math.round(pts * pRate);
+    });
+    return { qty: wList.length, baseAmt, totalOt, otAmt, totalLateHrs, lateAmt, totalPts, ptAmt };
+  };
+
+  const calcWorkerPayForRecord = (r: any, wEntry: any, fallbackDailyWage: number, fallbackOtRate?: number) => {
+    const rawBase = wEntry?.isNightShift
+      ? (wEntry?.payNightShiftRate ?? wEntry?.payDailyWage ?? fallbackDailyWage)
+      : (wEntry?.payDailyWage ?? fallbackDailyWage);
+    const baseWage = Number(rawBase || 0);
+    const otHrs = wEntry
+      ? Number(wEntry.overtimeHours || 0)
+      : Array.isArray(r.workersList)
+      ? r.workersList.reduce((acc: number, w: any) => acc + Number(w.overtimeHours || 0), 0)
+      : 0;
+    const defaultOt =
+      fallbackOtRate && fallbackOtRate > 0
+        ? fallbackOtRate
+        : Number(r.overtimeUnitPrice || 0) > 0
+        ? Number(r.overtimeUnitPrice)
+        : baseWage > 0
+        ? Math.round((baseWage / 8) * 1.25)
+        : 0;
+    const otRate = Number(wEntry?.payOvertimeRate ?? defaultOt);
+    const otPay = Math.round(otHrs * otRate);
+
+    const lateHrs = wEntry
+      ? Number(wEntry.lateNightHours || 0)
+      : Array.isArray(r.workersList)
+      ? r.workersList.reduce((acc: number, w: any) => acc + Number(w.lateNightHours || 0), 0)
+      : 0;
+    const lateRate = Number(
+      wEntry?.payLateNightRate ?? (baseWage > 0 ? Math.round((baseWage / 8) * 0.25) : 0)
+    );
+    const latePay = Math.round(lateHrs * lateRate);
+
+    const pts = wEntry
+      ? Number(wEntry.allowancePoints || 0)
+      : Array.isArray(r.workersList)
+      ? r.workersList.reduce((acc: number, w: any) => acc + Number(w.allowancePoints || 0), 0)
+      : 0;
+    const ptUnit = Number(wEntry?.payAllowanceUnit ?? allowancePointUnitPrice ?? 500);
+    const ptPay = Math.round(pts * ptUnit);
+
+    return { baseWage, otHrs, otPay, lateHrs, latePay, pts, ptPay };
+  };
 
   const saveVisibilityPolicy = async (nextPolicy: typeof visibilityPolicy) => {
     setVisibilityPolicy(nextPolicy);
@@ -2081,24 +2182,15 @@ const [dormPolicy, setDormPolicy] = useState<any>(() => {
         const ds = String(r.workDate || "").slice(0, 10);
         workedDates.add(ds);
         const wEntry = Array.isArray(r.workersList) ? r.workersList.find((w: any) => w.name === personName) : null;
-        const baseWage =
-          Number(r.unitPrice || 0) ||
+        const fallbackBase =
           Number(matchedM?.dailyWage || 0) ||
           Number(matchedOrgM?.dailyWage || 0) ||
+          Number(r.unitPrice || 0) ||
           Number(personalDailyWage || 0);
-        const otHrs = wEntry
-          ? Number(wEntry.overtimeHours || 0)
-          : Array.isArray(r.workersList)
-          ? r.workersList.reduce((s: number, w: any) => s + Number(w.overtimeHours || 0), 0)
-          : 0;
-        const otRate =
-          Number(r.overtimeUnitPrice || 0) > 0
-            ? Number(r.overtimeUnitPrice)
-            : baseWage > 0
-            ? Math.round((baseWage / 8) * 1.25)
-            : 0;
-        const otPay = Math.round(otHrs * otRate);
-        const skillPay = Number(r.skillPoints || 0) * 500;
+        const wp = calcWorkerPayForRecord(r, wEntry, fallbackBase, Number(matchedOrgM?.overtimeRate || 0));
+        const baseWage = wp.baseWage;
+        const otPay = wp.otPay + wp.latePay;
+        const skillPay = Number(r.skillPoints || 0) * allowancePointUnitPrice + wp.ptPay;
         const drvPay = Number(r.driverAllowance || 0) + Number(r.carFee || 0);
         const otherAllow = Number(r.allowanceTotal || 0) + Number(matchedM?.allowance || matchedOrgM?.allowanceRate || 0);
         const deduct =
@@ -2723,13 +2815,16 @@ const handleSaveRecord = async (e: React.FormEvent) => {
       "現場名",
       "請求区分",
       "人工数",
-      "作業員・残業内訳",
+      "作業員・稼働内訳",
       "基本単価",
-      "基本人工代",
+      "基本人工代(夜勤反映)",
       "合計残業(h)",
       "残業単価",
       "残業代",
-      "手当計",
+      "合計深夜(h)",
+      "深夜加算代",
+      "手当ポイント(pt)",
+      "手当計(pt加算込)",
       "車代/ガソリン",
       "電車代",
       "高速代",
@@ -2747,6 +2842,9 @@ const handleSaveRecord = async (e: React.FormEvent) => {
     let sumBase = 0;
     let sumOtHrs = 0;
     let sumOtAmt = 0;
+    let sumLateHrs = 0;
+    let sumLateAmt = 0;
+    let sumPts = 0;
     let sumAllowance = 0;
     let sumCar = 0;
     let sumTrain = 0;
@@ -2759,14 +2857,15 @@ const handleSaveRecord = async (e: React.FormEvent) => {
     let sumTotal = 0;
 
     const rows: string[][] = targetList.map((r) => {
-      const qty = Math.max(r.workersList.length, 1);
-      const baseAmt =
-        r.billingMode === "individual"
-          ? r.workersList.reduce((acc, w) => acc + (w.customUnitPrice ?? r.unitPrice ?? 0), 0)
-          : qty * (r.unitPrice || 0);
-      const totalOt = r.workersList.reduce((acc, w) => acc + Number(w.overtimeHours || 0), 0);
-      const otAmt = Math.round(totalOt * (r.overtimeUnitPrice || 0));
-      const allowance = Number(r.allowanceTotal || 0);
+      const bc = calcRecordBilling(r);
+      const qty = bc.qty;
+      const baseAmt = bc.baseAmt;
+      const totalOt = bc.totalOt;
+      const otAmt = bc.otAmt;
+      const totalLateHrs = bc.totalLateHrs;
+      const lateAmt = bc.lateAmt;
+      const totalPts = bc.totalPts;
+      const allowance = Number(r.allowanceTotal || 0) + bc.ptAmt;
       const car = Number(r.carFee || 0);
       const train = Number(r.trainFee || 0);
       const highway = Number(r.highwayFee || 0);
@@ -2775,12 +2874,15 @@ const handleSaveRecord = async (e: React.FormEvent) => {
       const lease = Number(r.leaseFee || 0);
       const other = Number(r.otherExpense || 0);
       const expAmt = allowance + car + train + highway + parking + material + lease + other;
-      const subtotal = baseAmt + otAmt + expAmt;
+      const subtotal = baseAmt + otAmt + lateAmt + expAmt;
 
       sumQty += qty;
       sumBase += baseAmt;
       sumOtHrs += totalOt;
       sumOtAmt += otAmt;
+      sumLateHrs += totalLateHrs;
+      sumLateAmt += lateAmt;
+      sumPts += totalPts;
       sumAllowance += allowance;
       sumCar += car;
       sumTrain += train;
@@ -2793,7 +2895,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
       sumTotal += subtotal;
 
       const workersStr = r.workersList
-        .map((w) => `${w.name}(${w.jobType}${w.overtimeHours ? `/残${w.overtimeHours}h` : ""})`)
+        .map((w) => `${w.name}(${w.jobType}${w.isNightShift ? "/夜勤" : ""}${w.overtimeHours ? `/残${w.overtimeHours}h` : ""}${w.lateNightHours ? `/深${w.lateNightHours}h` : ""}${w.allowancePoints ? `/手${w.allowancePoints}pt` : ""})`)
         .join(" / ");
 
       return [
@@ -2810,6 +2912,9 @@ const handleSaveRecord = async (e: React.FormEvent) => {
         String(totalOt),
         String(r.overtimeUnitPrice || 0),
         String(otAmt),
+        String(totalLateHrs),
+        String(lateAmt),
+        String(totalPts),
         String(allowance),
         String(car),
         String(train),
@@ -2839,6 +2944,9 @@ const handleSaveRecord = async (e: React.FormEvent) => {
       String(sumOtHrs),
       "",
       String(sumOtAmt),
+      String(sumLateHrs),
+      String(sumLateAmt),
+      String(sumPts),
       String(sumAllowance),
       String(sumCar),
       String(sumTrain),
@@ -4182,6 +4290,18 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       />
                     </div>
                     <div>
+                      <label className="block text-[11px] font-bold text-indigo-700 mb-1">
+                        深夜加算（円/1h）
+                      </label>
+                      <input
+                        type="number"
+                        value={lateNightUnitPrice || ""}
+                        placeholder="0"
+                        onChange={(e) => setLateNightUnitPrice(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 border border-indigo-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">
                         運転者名
                       </label>
@@ -4195,6 +4315,38 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </div>
                   </div>
 
+                  {isManagerMode && canAccessUnitPrices && (
+                    <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="font-extrabold text-emerald-900">⚙️ 会社の手当1pt単価設定：</span>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-600">支払用</span>
+                        <input
+                          type="number"
+                          value={allowancePointUnitPrice}
+                          onChange={(e) => setAllowancePointUnitPrice(Number(e.target.value))}
+                          className="w-20 px-1.5 py-0.5 border border-emerald-400 rounded bg-white text-right font-mono"
+                        />
+                        <span>円/pt</span>
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-600">請求用</span>
+                        <input
+                          type="number"
+                          value={billingPointUnitPrice}
+                          onChange={(e) => setBillingPointUnitPrice(Number(e.target.value))}
+                          className="w-20 px-1.5 py-0.5 border border-blue-400 rounded bg-white text-right font-mono"
+                        />
+                        <span>円/pt</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => savePointUnitPolicy(allowancePointUnitPrice, billingPointUnitPrice)}
+                        className="ml-auto px-2.5 py-1 rounded bg-emerald-700 text-white font-bold hover:bg-emerald-800"
+                      >
+                        会社既定として保存
+                      </button>
+                    </div>
+                  )}
                   <div className="grid grid-cols-4 gap-1.5">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-600 mb-1">
@@ -5251,15 +5403,13 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             {reportFormat === "invoice" && (() => {
               const invStats = monthlyRecords.reduce(
                 (acc, mr) => {
-                  const qty = Math.max(mr.workersList.length, 1);
-                  const base =
-                    mr.billingMode === "individual"
-                      ? mr.workersList.reduce((s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0), 0)
-                      : qty * (mr.unitPrice || 0);
-                  const otHrs = mr.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
-                  const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
+                  const bc = calcRecordBilling(mr);
+                  const base = bc.baseAmt;
+                  const otHrs = bc.totalOt + bc.totalLateHrs;
+                  const ot = bc.otAmt + bc.lateAmt;
                   const exp =
                     (mr.allowanceTotal || 0) +
+                    bc.ptAmt +
                     (mr.carFee || 0) +
                     (mr.trainFee || 0) +
                     (mr.highwayFee || 0) +
@@ -5362,20 +5512,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     ) : (
                       monthlyRecords.map((mr) => {
                         const qty = Math.max(mr.workersList.length, 1);
-                        const base =
-                          mr.billingMode === "individual"
-                            ? mr.workersList.reduce(
-                                (s, w) => s + (w.customUnitPrice ?? mr.unitPrice ?? 0),
-                                0
-                              )
-                            : qty * (mr.unitPrice || 0);
-                        const otHrs = mr.workersList.reduce(
-                          (s, w) => s + Number(w.overtimeHours || 0),
-                          0
-                        );
-                        const ot = Math.round(otHrs * (mr.overtimeUnitPrice || 0));
+                        const bc = calcRecordBilling(mr);
+                        const base = bc.baseAmt;
+                        const otHrs = bc.totalOt;
+                        const ot = bc.otAmt + bc.lateAmt;
+                        const totalAllowWithPt = (mr.allowanceTotal || 0) + bc.ptAmt;
                         const expItems = [
-                          mr.allowanceTotal ? `手当¥${mr.allowanceTotal.toLocaleString()}` : "",
+                          bc.lateAmt ? `深夜¥${bc.lateAmt.toLocaleString()}` : "",
+                          totalAllowWithPt ? `手当¥${totalAllowWithPt.toLocaleString()}` : "",
                           mr.carFee ? `車/燃¥${mr.carFee.toLocaleString()}` : "",
                           mr.trainFee ? `電¥${mr.trainFee.toLocaleString()}` : "",
                           mr.highwayFee ? `高¥${mr.highwayFee.toLocaleString()}` : "",
@@ -5385,7 +5529,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                           mr.otherExpense ? `他¥${mr.otherExpense.toLocaleString()}` : "",
                         ].filter(Boolean);
                         const exp =
-                          (mr.allowanceTotal || 0) +
+                          totalAllowWithPt +
                           (mr.carFee || 0) +
                           (mr.trainFee || 0) +
                           (mr.highwayFee || 0) +
@@ -5948,16 +6092,11 @@ const handleSaveRecord = async (e: React.FormEvent) => {
 
               const dailyRows = periodRecs.map((r) => {
                 const wEntry = r.workersList.find((w) => w.name === ((currentUser as any)?.name || ""));
-                const otHrs = Number(wEntry?.overtimeHours || 0);
-                const baseWage = matchedMember?.dailyWage || personalDailyWage || 0;
-                const otRate =
-                  personalOtUnitPrice > 0
-                    ? personalOtUnitPrice
-                    : baseWage > 0
-                    ? Math.round((baseWage / 8) * 1.25)
-                    : 0;
-                const otPay = Math.round(otHrs * otRate);
-                const allow = Number(matchedMember?.allowance || 0) + Number(r.allowanceTotal || 0);
+                const wp = calcWorkerPayForRecord(r, wEntry, matchedMember?.dailyWage || personalDailyWage || 0, personalOtUnitPrice);
+                const otHrs = wp.otHrs;
+                const baseWage = wp.baseWage;
+                const otPay = wp.otPay + wp.latePay;
+                const allow = Number(matchedMember?.allowance || 0) + Number(r.allowanceTotal || 0) + wp.ptPay;
                 const earn = baseWage + otPay + allow;
                 const deduct = Number(lodgingFeePerDay || 0) + Number(personalDailyAdvance || 0);
 
@@ -6300,8 +6439,15 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               let totalWeeklyPaid = 0;
 
               const rows = periodRecs.map((r) => {
-                const basic = Number(r.unitPrice || 0);
-                const skill = Number(skillPoints || 0) * 500;
+                const wFirst = r.workersList?.[0];
+                const wp = calcWorkerPayForRecord(r, wFirst, Number(r.unitPrice || 0), Number(r.overtimeUnitPrice || 0));
+                const basic = wp.baseWage;
+                const allPts = r.workersList.reduce((acc, w) => acc + Number(w.allowancePoints || 0), 0);
+                const ptBonus = r.workersList.reduce(
+                  (acc, w) => acc + Math.round(Number(w.allowancePoints || 0) * Number(w.payAllowanceUnit ?? allowancePointUnitPrice ?? 500)),
+                  0
+                );
+                const skill = Number(skillPoints || 0) * allowancePointUnitPrice + ptBonus;
                 const drv = Number(driverAllowance || 0) + Number(r.carFee || 0);
                 const otHrs = r.workersList.reduce((s, w) => s + Number(w.overtimeHours || 0), 0);
                 const otRate =
@@ -6310,8 +6456,17 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     : basic > 0
                     ? Math.round((basic / 8) * 1.25)
                     : 0;
-                const ot = Math.round(otHrs * otRate);
-                const other = Number(r.allowanceTotal || 0);
+                const lateTotal = r.workersList.reduce(
+                  (acc, w) =>
+                    acc +
+                    Math.round(
+                      Number(w.lateNightHours || 0) *
+                        Number(w.payLateNightRate ?? (basic > 0 ? Math.round((basic / 8) * 0.25) : 0))
+                    ),
+                  0
+                );
+                const ot = Math.round(otHrs * otRate) + lateTotal;
+                const other = Number(r.allowanceTotal || 0) + (allPts ? 0 : 0);
                 const paySum = basic + skill + drv + ot + other;
 
                 const lodging = Number(lodgingFeePerDay || 0);
@@ -6427,7 +6582,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                   <div className="no-print grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-lg border border-slate-200">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
-                        技能ポイント(500円/pt)
+                        技能・手当ポイント({allowancePointUnitPrice}円/pt)
                       </label>
                       <input
                         type="number"
@@ -6639,19 +6794,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
 
                 targetRecs.forEach((r) => {
                   const wEntry = r.workersList.find((w) => w.name === personName);
-                  const base =
+                  const fallbackBase =
                     r.billingMode === "individual"
                       ? (wEntry?.customUnitPrice ?? r.unitPrice ?? matchedMember?.dailyWage ?? 0)
                       : (matchedMember?.dailyWage || r.unitPrice || 0);
-                  const otHrs = Number(wEntry?.overtimeHours || 0);
-                  const otRate =
-                    r.overtimeUnitPrice && r.overtimeUnitPrice > 0
-                      ? r.overtimeUnitPrice
-                      : base > 0
-                      ? Math.round((base / 8) * 1.25)
-                      : 0;
-                  const ot = Math.round(otHrs * otRate);
-                  const allow = Number(matchedMember?.allowance || 0) + Number(r.allowanceTotal || 0);
+                  const wp = calcWorkerPayForRecord(r, wEntry, fallbackBase, Number(r.overtimeUnitPrice || 0));
+                  const base = wp.baseWage;
+                  const ot = wp.otPay + wp.latePay;
+                  const allow = Number(matchedMember?.allowance || 0) + Number(r.allowanceTotal || 0) + wp.ptPay;
                   sumBase += base;
                   sumOtExclAllowance += ot;
                   sumAllowOnly += allow;
