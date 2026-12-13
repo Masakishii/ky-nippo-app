@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import FloatingStorageLink from "@/components/FloatingStorageLink";
 
 export const metadata: Metadata = {
   title: "KY活動記録 ＆ 作業検収書",
@@ -15,6 +16,7 @@ export default function RootLayout({
     <html lang="ja">
       <body className="bg-slate-100 text-slate-800 antialiased">
         {children}
+        <FloatingStorageLink />
       </body>
     </html>
   );

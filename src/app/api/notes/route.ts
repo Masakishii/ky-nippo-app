@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, getScopedDbKey } from "@/lib/access";
+import { syncToExternalStorage } from "@/lib/externalStorage";
 import { sendToDiscord } from "@/lib/logmemo/discord";
 
 const BASE_KEY = "ky_nippo_logmemo_notes_v1";
@@ -13,8 +14,9 @@ function isPrivateSiteKey(siteKey: string): boolean {
 async function readLocalDbNotes(dbKey: string): Promise<Record<string, any[]>> {
   try {
     const row = await (prisma as any).adminSetting?.findUnique?.({ where: { key: dbKey } });
-    if (row?.value) {
-      const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    const __rawVal = row?.valueJson ?? row?.value;
+    if (__rawVal) {
+      const parsed = typeof __rawVal === "string" ? JSON.parse(__rawVal) : __rawVal;
       if (parsed && typeof parsed === "object") return parsed;
     }
   } catch {}
@@ -26,8 +28,8 @@ async function writeLocalDbNotes(dbKey: string, mapObj: Record<string, any[]>): 
     const payload = JSON.stringify(mapObj);
     await (prisma as any).adminSetting?.upsert?.({
       where: { key: dbKey },
-      update: { value: payload },
-      create: { key: dbKey, value: payload },
+      update: { valueJson: payload },
+      create: { key: dbKey, valueJson: payload },
     });
   } catch {}
 }
@@ -127,6 +129,12 @@ export async function POST(request: NextRequest) {
     const curList = Array.isArray(allMap[siteKey]) ? allMap[siteKey] : [];
     allMap[siteKey] = [savedNote, ...curList].slice(0, 200);
     await writeLocalDbNotes(dbKey, allMap);
+    void syncToExternalStorage({
+      scopeKey: ctx.scopeKey,
+      relativePath: "ログメモ/notes.json",
+      content: JSON.stringify(allMap, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
 
     let cloudSynced = true;
     let syncError = "";
@@ -206,6 +214,12 @@ export async function DELETE(request: NextRequest) {
   if (Array.isArray(allMap[siteKey])) {
     allMap[siteKey] = allMap[siteKey].filter((n: any) => String(n.id) !== id);
     await writeLocalDbNotes(dbKey, allMap);
+    void syncToExternalStorage({
+      scopeKey: ctx.scopeKey,
+      relativePath: "ログメモ/notes.json",
+      content: JSON.stringify(allMap, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
   }
   if (apiUrl) {
     await fetch(`${apiUrl}/api/notes?id=${encodeURIComponent(id)}`, {

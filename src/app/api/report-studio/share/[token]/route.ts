@@ -8,8 +8,9 @@ async function readArchives(): Promise<any[]> {
     const row = await (prisma as any).adminSetting?.findUnique?.({
       where: { key: ARCHIVE_KEY },
     });
-    if (row?.value) {
-      const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    const __rawVal = row?.valueJson ?? row?.value;
+    if (__rawVal) {
+      const parsed = typeof __rawVal === "string" ? JSON.parse(__rawVal) : __rawVal;
       if (Array.isArray(parsed)) return parsed;
     }
   } catch {}
@@ -21,8 +22,8 @@ async function writeArchives(list: any[]): Promise<void> {
   if ((prisma as any).adminSetting?.upsert) {
     await (prisma as any).adminSetting.upsert({
       where: { key: ARCHIVE_KEY },
-      update: { value: payload },
-      create: { key: ARCHIVE_KEY, value: payload },
+      update: { valueJson: payload },
+      create: { key: ARCHIVE_KEY, valueJson: payload },
     });
   }
 }

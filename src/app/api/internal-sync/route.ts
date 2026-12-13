@@ -41,9 +41,9 @@ export async function GET(req: NextRequest) {
     for (const r of rows) {
       if (r?.key && isSyncKey(String(r.key))) {
         try {
-          records[r.key] = typeof r.value === "string" ? JSON.parse(r.value) : r.value;
+          records[r.key] = typeof (r.valueJson ?? r.value) === "string" ? JSON.parse((r.valueJson ?? r.value)) : (r.valueJson ?? r.value);
         } catch {
-          records[r.key] = r.value;
+          records[r.key] = (r.valueJson ?? r.value);
         }
       }
     }
@@ -82,8 +82,8 @@ export async function POST(req: NextRequest) {
         const payload = typeof v === "string" ? v : JSON.stringify(v);
         await (prisma as any).adminSetting?.upsert?.({
           where: { key: k },
-          update: { value: payload },
-          create: { key: k, value: payload },
+          update: { valueJson: payload },
+          create: { key: k, valueJson: payload },
         });
         updated++;
       }
@@ -111,9 +111,9 @@ export async function POST(req: NextRequest) {
       for (const r of rows) {
         if (r?.key && isSyncKey(String(r.key))) {
           try {
-            records[r.key] = typeof r.value === "string" ? JSON.parse(r.value) : r.value;
+            records[r.key] = typeof (r.valueJson ?? r.value) === "string" ? JSON.parse((r.valueJson ?? r.value)) : (r.valueJson ?? r.value);
           } catch {
-            records[r.key] = r.value;
+            records[r.key] = (r.valueJson ?? r.value);
           }
         }
       }

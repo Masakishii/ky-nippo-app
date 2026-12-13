@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/access";
+import { syncToExternalStorage } from "@/lib/externalStorage";
 import crypto from "crypto";
 
 const ARCHIVE_KEY = "ky_nippo_report_archives_v1";
@@ -10,8 +11,9 @@ async function readArchives(): Promise<any[]> {
     const row = await (prisma as any).adminSetting?.findUnique?.({
       where: { key: ARCHIVE_KEY },
     });
-    if (row?.value) {
-      const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    const __rawVal = row?.valueJson ?? row?.value;
+    if (__rawVal) {
+      const parsed = typeof __rawVal === "string" ? JSON.parse(__rawVal) : __rawVal;
       if (Array.isArray(parsed)) return parsed;
     }
   } catch {}
@@ -23,8 +25,8 @@ async function writeArchives(list: any[]): Promise<void> {
   if ((prisma as any).adminSetting?.upsert) {
     await (prisma as any).adminSetting.upsert({
       where: { key: ARCHIVE_KEY },
-      update: { value: payload },
-      create: { key: ARCHIVE_KEY, value: payload },
+      update: { valueJson: payload },
+      create: { key: ARCHIVE_KEY, valueJson: payload },
     });
   }
 }
@@ -88,6 +90,12 @@ export async function POST(req: Request) {
 
       const next = [record, ...list].slice(0, 500);
       await writeArchives(next);
+    void syncToExternalStorage({
+      scopeKey: guard.ctx.scopeKey,
+      relativePath: "レポートスタジオ/archives.json",
+      content: JSON.stringify(next, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
       return NextResponse.json({ ok: true, archive: record, archives: next });
     }
 
@@ -103,12 +111,24 @@ export async function POST(req: Request) {
           : item
       );
       await writeArchives(next);
+    void syncToExternalStorage({
+      scopeKey: guard.ctx.scopeKey,
+      relativePath: "レポートスタジオ/archives.json",
+      content: JSON.stringify(next, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
       return NextResponse.json({ ok: true, archives: next });
     }
 
     if (body.action === "delete") {
       const next = list.filter((item) => item.id !== body.id);
       await writeArchives(next);
+    void syncToExternalStorage({
+      scopeKey: guard.ctx.scopeKey,
+      relativePath: "レポートスタジオ/archives.json",
+      content: JSON.stringify(next, null, 2),
+      contentType: "application/json; charset=utf-8",
+    });
       return NextResponse.json({ ok: true, archives: next });
     }
 

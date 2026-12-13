@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, getScopedDbKey } from "@/lib/access";
+import { syncToExternalStorage } from "@/lib/externalStorage";
 
 const BASE_KEY = "ky_nippo_sticky_boards_v1";
 
@@ -29,7 +30,8 @@ export async function POST(req: NextRequest) {
     let boards: Record<string, any> = {};
     try {
       const row = await (prisma as any).adminSetting?.findUnique?.({ where: { key: dbKey } });
-      if (row?.value) boards = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+      const __rawVal = row?.valueJson ?? row?.value;
+      if (__rawVal) boards = typeof __rawVal === "string" ? JSON.parse(__rawVal) : __rawVal;
     } catch {}
 
     const now = new Date().toISOString();
@@ -70,8 +72,14 @@ export async function POST(req: NextRequest) {
 
     await (prisma as any).adminSetting?.upsert?.({
       where: { key: dbKey },
-      update: { value: JSON.stringify(boards) },
-      create: { key: dbKey, value: JSON.stringify(boards) },
+      update: { valueJson: JSON.stringify(boards) },
+      create: { key: dbKey, valueJson: JSON.stringify(boards) },
+    });
+    void syncToExternalStorage({
+      scopeKey: isPriv ? ctx.personalScopeKey : ctx.scopeKey,
+      relativePath: "付箋ボード/boards.json",
+      content: JSON.stringify(boards, null, 2),
+      contentType: "application/json; charset=utf-8",
     });
 
     return NextResponse.json({ ok: true, boardId: targetBoardId, noteId: newNote.id });
