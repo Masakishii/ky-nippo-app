@@ -4537,39 +4537,6 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     onSave={saveVisibilityPolicy}
                   />
                 )}
-                    </div>
-                    <p className="text-[11px] text-slate-600">
-                      チェックを入れた項目は、管理者（代表）以外の副管理者・営業・職長・作業員には非表示になります。
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                      {[
-                        { key: "roles", label: "権限付与・メンバー管理" },
-                        { key: "billing", label: "請求・請求書・請求集計" },
-                        { key: "unitPrices", label: "組織の単価・組織管理" },
-                        { key: "ledger", label: "預り金・債務台帳" },
-                        { key: "board", label: "縦札配置盤" },
-                      ].map((item) => (
-                        <label
-                          key={item.key}
-                          className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-100"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={(visibilityPolicy as any)[item.key]}
-                            onChange={(e) =>
-                              saveVisibilityPolicy({
-                                ...visibilityPolicy,
-                                [item.key]: e.target.checked,
-                              })
-                            }
-                            className="w-4 h-4 accent-slate-800"
-                          />
-                          <span>{item.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
                 <a
                   href="/register"
                   className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100"
