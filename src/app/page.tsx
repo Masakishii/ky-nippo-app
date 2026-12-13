@@ -2209,6 +2209,17 @@ const [reportFormat, setReportFormat] = useState<
     }
   };
 
+  
+  const isDemoUser = currentUser?.email === "demo@example.com";
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (isDemoUser) {
+      document.cookie = "ky_demo_mode=1; path=/; SameSite=Lax";
+    } else {
+      document.cookie = "ky_demo_mode=; path=/; max-age=0; SameSite=Lax";
+    }
+  }, [isDemoUser]);
+
   const handleDemoLogin = async () => {
     setSubmitting(true);
     try {
@@ -4405,6 +4416,13 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   📋 フォーム入力・点検
                 </button>
+                {isDemoUser && (
+                  <div className="col-span-full py-2 px-3 rounded-lg bg-slate-100 border border-slate-300 text-slate-600 text-[11px] font-bold text-center">
+                    🔒 サンプルアカウントでは「KY活動記録 ＆ 作業検収書」のみご利用いただけます
+                  </div>
+                )}
+                {!isDemoUser && (
+                  <>
                 <a href="/kouban" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-amber-100 text-amber-950 border-amber-500 hover:bg-amber-200 shadow-xs">🏗️ 工番・現場統括ハブ</a>
                 <a href="/logmemo" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-cyan-50 text-cyan-950 border-cyan-400 hover:bg-cyan-100 shadow-xs">🧠 LogMemo(AIメモ)</a>
                 <a href="/sticky-board" className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 border bg-yellow-50 text-yellow-950 border-yellow-400 hover:bg-yellow-100 shadow-xs">📌 現場付箋ボード</a>
@@ -4419,7 +4437,9 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 >
                   ⚠️ ヒヤリハット・豆図
                 </a>
-                {canAccessBoard && (
+                  </>
+                )}
+                {!isDemoUser && canAccessBoard && (
                   <a
                     href="/board"
                     className="py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
