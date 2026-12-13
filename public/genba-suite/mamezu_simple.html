@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>豆図シンプル（スマホ版・Pro互換）</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/hiyari-app/mamezu_presets.js"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -28,6 +29,7 @@
     <button onclick="undo()" class="px-1.5 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold" title="戻す">↩️</button>
     <button onclick="redo()" class="px-1.5 py-1.5 rounded-lg bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-xs font-bold" title="進む">↪️</button>
     <button onclick="clearAll()" class="px-1.5 py-1.5 rounded-lg bg-zinc-800 active:bg-rose-800 border border-zinc-700 text-xs font-bold" title="全消去">🗑️</button>
+    <button onclick="openPresetModal()" class="px-2 py-1.5 rounded-lg bg-emerald-700 active:bg-emerald-600 text-white text-xs font-extrabold whitespace-nowrap" title="8工種160種の略図テンプレート">📐テンプレ</button>
     <button onclick="openServerLoadModal()" class="px-2 py-1.5 rounded-lg bg-sky-700 active:bg-sky-600 text-white text-xs font-extrabold whitespace-nowrap" title="サーバーから読込（Pro保存分も読込可）">📂読込</button>
     <button onclick="saveExternal(false)" class="px-2 py-1.5 rounded-lg bg-indigo-600 active:bg-indigo-500 text-white text-xs font-extrabold whitespace-nowrap">☁️保存</button>
     <a href="/genba-suite?app=mamezu_new" target="_top" onclick="saveDraft()" class="px-2 py-1.5 rounded-lg bg-zinc-800 border border-amber-500/60 text-amber-300 text-[11px] font-bold whitespace-nowrap" title="このままPro版で詳細編集する">💻Pro</a>
@@ -129,6 +131,22 @@
       <button onclick="setTool('text')" data-tool="text" class="tool-btn min-w-[52px] flex-1 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 flex flex-col items-center text-[10px] font-bold shrink-0"><span class="text-base leading-none">🔤</span><span class="mt-0.5">文字</span></button>
     </div>
   </footer>
+
+  <!-- プリセット選択モーダル（8工種・160種） -->
+  <div id="preset-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2.5">
+    <div class="bg-[#18181b] border border-zinc-700 rounded-2xl w-full max-w-lg max-h-[86vh] flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b border-zinc-800 flex items-center justify-between gap-2">
+        <span class="font-extrabold text-sm text-emerald-300">📐 略図テンプレート（8工種・160種）</span>
+        <button onclick="document.getElementById('preset-modal').classList.add('hidden')" class="px-2 py-1 rounded bg-zinc-800 text-xs font-bold">✕</button>
+      </div>
+      <div class="p-2.5 border-b border-zinc-800 space-y-2 shrink-0">
+        <input id="preset-search" type="text" placeholder="キーワード検索（例：基礎、配筋、スリーブ、足場...）" oninput="renderPresetList()"
+          class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-400" />
+        <div id="preset-cats" class="flex items-center gap-1 overflow-x-auto pb-0.5"></div>
+      </div>
+      <div id="preset-list" class="p-2.5 space-y-1.5 overflow-y-auto flex-1 text-xs"></div>
+    </div>
+  </div>
 
   <!-- サーバー読込モーダル -->
   <div id="load-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
@@ -597,18 +615,41 @@ function drawObj(o) {
       ctx.fillText(o.text, mx, my);
     }
   } else if (o.type === 'hatch') {
-    drawHatchRect(o.x, o.y, o.w, o.h, o.hatchPattern || 'diag1', o.color || '#dc2626');
+    if (window.GenbaMamezuShared && GenbaMamezuShared.Renderer && GenbaMamezuShared.Renderer.drawHatchArea) {
+      const pat = o.hatchPattern === 'diag1' ? 'diag45' : (o.hatchPattern === 'diag2' ? 'diag135' : (o.hatchPattern || 'diag45'));
+      GenbaMamezuShared.Renderer.drawHatchArea(ctx, { ...o, hatchPattern: pat });
+    } else {
+      drawHatchRect(o.x, o.y, o.w, o.h, o.hatchPattern || 'diag1', o.color || '#dc2626');
+    }
+  } else if (o.type === 'cloud') {
+    drawCloudRect(o.x, o.y, o.w, o.h);
   } else if (o.type === 'rect') {
     if (o.lineStyle === 'cloud') drawCloudRect(o.x, o.y, o.w, o.h);
-    else { applyLineDash(o.lineStyle); ctx.strokeRect(o.x, o.y, o.w, o.h); ctx.setLineDash([]); }
+    else {
+      if (o.fillTint) { ctx.save(); ctx.globalAlpha = 0.14; ctx.fillRect(o.x, o.y, o.w, o.h); ctx.restore(); }
+      applyLineDash(o.lineStyle); ctx.strokeRect(o.x, o.y, o.w, o.h); ctx.setLineDash([]);
+    }
   } else if (o.type === 'circle') {
     applyLineDash(o.lineStyle);
-    ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.max(2, o.w / 2), Math.max(2, o.h / 2), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.max(2, o.w / 2), Math.max(2, o.h / 2), 0, 0, Math.PI * 2);
+    if (o.fillTint) { ctx.save(); ctx.globalAlpha = 0.14; ctx.fill(); ctx.restore(); }
+    ctx.stroke();
     ctx.setLineDash([]);
   } else if (o.type === 'text') {
-    ctx.font = `bold ${o.fontSize || 20}px sans-serif`;
+    const fs = o.fontSize || 20;
+    ctx.font = `bold ${fs}px sans-serif`;
     ctx.textBaseline = 'top';
-    ctx.fillText(o.text || '', o.x, o.y);
+    const txt = o.text || '';
+    if (o.textBoxStyle && o.textBoxStyle !== 'none' && txt) {
+      const tw = ctx.measureText(txt).width;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillRect(o.x - 6, o.y - 4, tw + 12, fs + 8);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(o.x - 6, o.y - 4, tw + 12, fs + 8);
+      ctx.restore();
+    }
+    ctx.fillText(txt, o.x, o.y);
   } else if (o._tool) {
     // ドラッグ中プレビュー
     const rx = Math.min(o.x1, o.x2), ry = Math.min(o.y1, o.y2);
@@ -760,6 +801,73 @@ async function openServerLoadModal() {
   } catch (e) {
     listEl.innerHTML = '<div class="text-rose-400">読み込みに失敗しました。</div>';
   }
+}
+
+let activePresetCat = 'all';
+
+function openPresetModal() {
+  if (!window.GenbaMamezuShared || !Array.isArray(GenbaMamezuShared.PRESETS)) {
+    showToast('⚠️ プリセットデータの読み込みに失敗しました');
+    return;
+  }
+  renderPresetCats();
+  renderPresetList();
+  document.getElementById('preset-modal').classList.remove('hidden');
+}
+
+function renderPresetCats() {
+  const wrapEl = document.getElementById('preset-cats');
+  const cats = [{ id: 'all', label: 'すべて' }, ...(GenbaMamezuShared.PRESET_CATEGORIES || [])];
+  wrapEl.innerHTML = '';
+  cats.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = c.id === activePresetCat
+      ? 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold shrink-0'
+      : 'px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 text-[11px] font-bold shrink-0';
+    btn.textContent = c.label;
+    btn.onclick = () => { activePresetCat = c.id; renderPresetCats(); renderPresetList(); };
+    wrapEl.appendChild(btn);
+  });
+}
+
+function renderPresetList() {
+  const listEl = document.getElementById('preset-list');
+  const q = (document.getElementById('preset-search').value || '').trim().toLowerCase();
+  const items = (GenbaMamezuShared.PRESETS || []).filter(item => {
+    if (activePresetCat !== 'all' && item.key !== 'blank' && item.cat !== activePresetCat) return false;
+    if (!q) return true;
+    return (item.name + ' ' + (item.desc || '') + ' ' + (item.note || '')).toLowerCase().includes(q);
+  });
+  if (!items.length) {
+    listEl.innerHTML = '<div class="text-zinc-400 text-center py-6">該当するテンプレートがありません</div>';
+    return;
+  }
+  listEl.innerHTML = '';
+  items.forEach(item => {
+    const btn = document.createElement('button');
+    btn.className = 'w-full text-left p-2.5 rounded-xl bg-zinc-900 active:bg-zinc-800 border border-zinc-800 flex items-center justify-between gap-2';
+    btn.innerHTML = `<div class="min-w-0"><div class="font-bold text-white truncate">${item.name.replace(/</g,'&lt;')}</div><div class="text-[10px] text-zinc-400 truncate">${(item.desc || '').replace(/</g,'&lt;')}</div></div><span class="px-2 py-1 rounded bg-emerald-700 text-white text-[10px] font-bold shrink-0">適用</span>`;
+    btn.onclick = () => applyPreset(item);
+    listEl.appendChild(btn);
+  });
+}
+
+function applyPreset(item) {
+  const sh = curSheet();
+  if (sh.objects.length > 0 && !confirm(`現在の描画を置き換えて「${item.name}」を読み込みますか？`)) return;
+  const objs = GenbaMamezuShared.buildPresetObjects(item.key) || [];
+  sh.objects = objs;
+  if (item.key !== 'blank') {
+    const cleanTitle = item.name.replace(/^\d+\.\s*/, '');
+    sh.title = cleanTitle;
+    document.getElementById('inp-title').value = cleanTitle;
+  }
+  selectedIdx = -1;
+  redoStack = [];
+  saveDraft();
+  render();
+  document.getElementById('preset-modal').classList.add('hidden');
+  showToast(`📐 ${item.key === 'blank' ? '白紙にリセットしました' : 'テンプレートを読み込みました'}`);
 }
 
 document.getElementById('inp-title').addEventListener('input', saveDraft);
