@@ -48,6 +48,18 @@ interface DetailItem {
 }
 
 interface WorkerEntry {
+  lateNightHours?: number;
+  isNightShift?: boolean;
+  allowancePoints?: number;
+  customOvertimePrice?: number;
+  customLateNightPrice?: number;
+  customNightShiftPrice?: number;
+  customAllowancePrice?: number;
+  payDailyWage?: number;
+  payOvertimeRate?: number;
+  payLateNightRate?: number;
+  payNightShiftRate?: number;
+  payAllowanceUnit?: number;
   name: string;
   jobType: string;
   overtimeHours?: number;
@@ -3755,7 +3767,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                       <span className="text-slate-600 font-bold shrink-0">全員一括残業:</span>
                       <input
                         type="number"
-                        step="0.5"
+                        step="0.25"
                         min="0"
                         value={batchOvertimeHours || ""}
                         placeholder="例: 2"
@@ -3829,7 +3841,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                               <span className="text-[10px] font-bold text-amber-700">残業</span>
                               <input
                                 type="number"
-                                step="0.5"
+                                step="0.25"
                                 min="0"
                                 placeholder="0"
                                 value={w.overtimeHours || ""}
@@ -3873,6 +3885,259 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                               />
                               <span className="text-slate-500">円</span>
                             </div>
+                          )}
+                          {/* 深夜時間(0.25h刻み)・夜勤区分・手当ポイント数 */}
+                          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/80 text-[11px]">
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] font-bold text-indigo-700">深夜</span>
+                              <input
+                                type="number"
+                                step="0.25"
+                                min="0"
+                                placeholder="0"
+                                value={w.lateNightHours || ""}
+                                onChange={(e) => {
+                                  const next = [...workersList];
+                                  next[i].lateNightHours = Number(e.target.value);
+                                  setWorkersList(next);
+                                }}
+                                className="w-14 px-1.5 py-0.5 border border-indigo-300 rounded text-xs bg-white text-right font-mono"
+                              />
+                              <span className="text-[10px] text-slate-500">h</span>
+                            </div>
+                            <label className="flex items-center gap-1 cursor-pointer select-none px-1.5 py-0.5 rounded bg-white border border-slate-300">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(w.isNightShift)}
+                                onChange={(e) => {
+                                  const next = [...workersList];
+                                  next[i].isNightShift = e.target.checked;
+                                  setWorkersList(next);
+                                }}
+                                className="w-3.5 h-3.5 accent-indigo-700"
+                              />
+                              <span className="text-[10px] font-bold text-slate-700">夜勤</span>
+                            </label>
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] font-bold text-emerald-700">手当</span>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                placeholder="0"
+                                value={w.allowancePoints || ""}
+                                onChange={(e) => {
+                                  const next = [...workersList];
+                                  next[i].allowancePoints = Number(e.target.value);
+                                  setWorkersList(next);
+                                }}
+                                className="w-14 px-1.5 py-0.5 border border-emerald-300 rounded text-xs bg-white text-right font-mono"
+                              />
+                              <span className="text-[10px] text-slate-500">pt</span>
+                            </div>
+                          </div>
+
+                          {/* 管理者・単価権限のみ：個人別の請求単価 ＆ 支払単価オーバーライド */}
+                          {isManagerMode && canAccessUnitPrices && (
+                            <details className="pt-1 border-t border-slate-200/80">
+                              <summary className="cursor-pointer text-[10px] font-bold text-blue-700 select-none hover:underline">
+                                💴 個人別の請求単価・支払単価を設定（任意・空欄は共通/既定値）
+                              </summary>
+                              <div className="mt-1.5 p-2 rounded bg-white border border-blue-200 space-y-2 text-[10px]">
+                                {/* 相手現場への請求単価 */}
+                                <div className="space-y-1">
+                                  <div className="font-extrabold text-blue-900">
+                                    ■ 相手現場への請求単価（円）
+                                  </div>
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                                    <label className="block">
+                                      <span className="text-slate-500">基本単価</span>
+                                      <input
+                                        type="number"
+                                        placeholder={String(unitPrice || 0)}
+                                        value={w.customUnitPrice ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].customUnitPrice =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                    <label className="block">
+                                      <span className="text-slate-500">残業/h</span>
+                                      <input
+                                        type="number"
+                                        placeholder="共通"
+                                        value={w.customOvertimePrice ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].customOvertimePrice =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                    <label className="block">
+                                      <span className="text-slate-500">深夜加算/h</span>
+                                      <input
+                                        type="number"
+                                        placeholder="0"
+                                        value={w.customLateNightPrice ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].customLateNightPrice =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                    <label className="block">
+                                      <span className="text-slate-500">夜勤単価</span>
+                                      <input
+                                        type="number"
+                                        placeholder="共通"
+                                        value={w.customNightShiftPrice ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].customNightShiftPrice =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                    <label className="block">
+                                      <span className="text-slate-500">手当/pt</span>
+                                      <input
+                                        type="number"
+                                        placeholder="0"
+                                        value={w.customAllowancePrice ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].customAllowancePrice =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+
+                                {/* 作業員への支払単価 */}
+                                <div className="space-y-1 pt-1 border-t border-slate-200">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-extrabold text-emerald-900">
+                                      ■ 作業員への支払単価（円）
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const matched = orgMembers.find(
+                                          (m) =>
+                                            m.name.replace(/\s+/g, "") ===
+                                            (w.name || "").replace(/\s+/g, "")
+                                        );
+                                        if (!matched) {
+                                          showToast("一致するメンバーが組織名簿に見つかりません");
+                                          return;
+                                        }
+                                        const next = [...workersList];
+                                        next[i].payDailyWage = matched.dailyWage ?? next[i].payDailyWage;
+                                        next[i].payOvertimeRate = matched.overtimeRate ?? next[i].payOvertimeRate;
+                                        next[i].payAllowanceUnit = matched.allowanceRate ?? next[i].payAllowanceUnit;
+                                        setWorkersList(next);
+                                        showToast(`${matched.name} の登録単価を反映しました`);
+                                      }}
+                                      className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold hover:bg-emerald-200"
+                                    >
+                                      名簿単価を反映
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                                    <label className="block">
+                                      <span className="text-slate-500">個人日当</span>
+                                      <input
+                                        type="number"
+                                        placeholder="既定"
+                                        value={w.payDailyWage ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].payDailyWage =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-emerald-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                    <label className="block">
+                                      <span className="text-slate-500">残業/h</span>
+                                      <input
+                                        type="number"
+                                        placeholder="既定"
+                                        value={w.payOvertimeRate ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].payOvertimeRate =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-emerald-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                    <label className="block">
+                                      <span className="text-slate-500">深夜加算/h</span>
+                                      <input
+                                        type="number"
+                                        placeholder="0"
+                                        value={w.payLateNightRate ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].payLateNightRate =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-emerald-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                    <label className="block">
+                                      <span className="text-slate-500">夜勤単価</span>
+                                      <input
+                                        type="number"
+                                        placeholder="既定"
+                                        value={w.payNightShiftRate ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].payNightShiftRate =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-emerald-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                    <label className="block">
+                                      <span className="text-slate-500">手当/pt</span>
+                                      <input
+                                        type="number"
+                                        placeholder="既定"
+                                        value={w.payAllowanceUnit ?? ""}
+                                        onChange={(e) => {
+                                          const next = [...workersList];
+                                          next[i].payAllowanceUnit =
+                                            e.target.value === "" ? undefined : Number(e.target.value);
+                                          setWorkersList(next);
+                                        }}
+                                        className="w-full px-1.5 py-0.5 border border-emerald-300 rounded text-right font-mono"
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+                              </div>
+                            </details>
                           )}
                         </div>
                       ))}
