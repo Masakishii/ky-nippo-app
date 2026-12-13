@@ -1259,7 +1259,7 @@ export default function KyNippoApp() {
   const [leaseFee, setLeaseFee] = useState<number>(0);
   const [otherExpense, setOtherExpense] = useState<number>(0);
 
-  const [isManagerMode, setIsManagerMode] = useState<boolean>(true);
+  const [isManagerMode, setIsManagerMode] = useState<boolean>(false);
   const [visibilityPolicy, setVisibilityPolicy] = useState<VisibilityPolicyMatrix>(DEFAULT_VISIBILITY_MATRIX);
   const [showVisibilityPanel, setShowVisibilityPanel] = useState<boolean>(false);
   const [savingVisibilityPolicy, setSavingVisibilityPolicy] = useState<boolean>(false);
@@ -2667,6 +2667,12 @@ const [reportFormat, setReportFormat] = useState<
 
   const handleUnlockManagerMode = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canSwitchManagerMode) {
+      setShowPinModal(false);
+      setPinInput("");
+      showToast("会社指定の管理者以外は責任者モードに切り替えできません");
+      return;
+    }
     const correctPin = currentUser?.managerPin || "1234";
     if (pinInput === correctPin) {
       setIsManagerMode(true);
@@ -3008,10 +3014,13 @@ const handleSaveRecord = async (e: React.FormEvent) => {
       (currentUser?.email && m.loginId?.toLowerCase() === currentUser.email.toLowerCase()) ||
       (currentUser?.name && m.name === currentUser.name)
   );
-  const currentOrgRole =
+  const isOrgOwner = Boolean(
     orgInfo?.ownerUserId && currentUser?.id && orgInfo.ownerUserId === currentUser.id
-      ? "master_admin"
-      : matchedOrgMember?.role || (isManagerMode ? "master_admin" : "worker");
+  );
+  const currentOrgRole = isOrgOwner
+    ? "master_admin"
+    : matchedOrgMember?.role ||
+      (!orgInfo && currentUser && (currentUser as any).role !== "worker" ? "master_admin" : "worker");
 
   const ROLE_BADGE_MAP: Record<string, string> = {
     master_admin: "管理者",
@@ -3026,6 +3035,24 @@ const handleSaveRecord = async (e: React.FormEvent) => {
   const currentRoleLabel = ROLE_BADGE_MAP[currentOrgRole] || currentOrgRole;
   const isStrictAdmin = currentOrgRole === "master_admin";
   const canAccessAdmin = currentOrgRole === "master_admin" || currentOrgRole === "sub_admin";
+  const canSwitchManagerMode = canAccessAdmin;
+
+  useEffect(() => {
+    if (!currentUser) return;
+    if (!canSwitchManagerMode) {
+      if (isManagerMode) setIsManagerMode(false);
+      if (showPinModal) setShowPinModal(false);
+      if (["invoice", "payout_list", "pay_statement", "ledger", "org_admin"].includes(reportFormat)) {
+        setReportFormat("slip");
+      }
+    } else {
+      // 会社指定の管理者でログインした場合は標準で管理者モードを有効化（手動で作業員モードへ切替も可能）
+      const savedMode = typeof window !== "undefined" ? localStorage.getItem("ky_nippo_manager_mode") : null;
+      if (savedMode !== "0") {
+        setIsManagerMode(true);
+      }
+    }
+  }, [currentUser?.id, orgInfo?.id, currentOrgRole, canSwitchManagerMode]);
   const userIdsForPolicy = [currentUser?.email || "", currentUser?.name || "", matchedOrgMember?.loginId || ""];
   const canAccessRoles = canUserAccessFeature(visibilityPolicy, "roles", currentOrgRole, userIdsForPolicy);
   const canAccessUnitPrices = canUserAccessFeature(visibilityPolicy, "unitPrices", currentOrgRole, userIdsForPolicy);
@@ -3289,26 +3316,31 @@ const handleSaveRecord = async (e: React.FormEvent) => {
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          {isManagerMode ? (
-            <button
-              type="button"
-              onClick={() => {
-                setIsManagerMode(false);
-                if (reportFormat === "invoice") setReportFormat("slip");
-                showToast("作業員入力モード（請求単価非表示）に切り替えました");
-              }}
-              className="text-[11px] bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold px-2.5 py-1.5 rounded-lg"
-            >
-              作業員モードへ
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowPinModal(true)}
-              className="text-[11px] bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold px-2.5 py-1.5 rounded-lg"
-            >
-              🔒 責任者解除
-            </button>
+          {canSwitchManagerMode && (
+            isManagerMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsManagerMode(false);
+                  try { localStorage.setItem("ky_nippo_manager_mode", "0"); } catch {}
+                  if (["invoice", "payout_list", "pay_statement", "ledger", "org_admin"].includes(reportFormat)) {
+                    setReportFormat("slip");
+                  }
+                  showToast("作業員入力モード（請求単価非表示）に切り替えました");
+                }}
+                className="text-[11px] bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold px-2.5 py-1.5 rounded-lg"
+              >
+                作業員モードへ
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowPinModal(true)}
+                className="text-[11px] bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold px-2.5 py-1.5 rounded-lg"
+              >
+                🔒 責任者モードへ戻る
+              </button>
+            )
           )}
           <button
             type="button"
@@ -10554,7 +10586,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
         </div>
       </nav>
 
-      {showPinModal && (
+      {canSwitchManagerMode && showPinModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleUnlockManagerMode}
