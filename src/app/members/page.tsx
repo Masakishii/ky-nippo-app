@@ -12,6 +12,20 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
+import {
+  MemberProfile,
+  DEFAULT_MEMBER_PROFILE,
+  HousingType,
+  GenderType,
+  HOUSING_TYPE_LABELS,
+  GENDER_LABELS,
+  DRIVER_LICENSE_OPTIONS,
+  QUALIFICATION_PRESETS,
+  calcAgeFromBirthDate,
+  getLicenseExpiryStatus,
+  parseMemberProfile,
+  buildPermissionsJsonWithProfile,
+} from "@/lib/memberProfile";
 
 type MemberRole =
   | "master_admin"
@@ -41,6 +55,7 @@ interface OrgMember {
   name: string;
   loginId: string;
   role: MemberRole;
+  permissionsJson?: string;
   affiliation: MemberAffiliation;
   status: MemberStatus;
   isActive: boolean;
@@ -80,6 +95,7 @@ const INITIAL_FORM = {
   empNo: "",
   name: "",
   loginId: "",
+  password: "",
   branchId: "",
   role: "worker" as MemberRole,
   affiliation: "employee" as MemberAffiliation,
@@ -89,7 +105,6 @@ const INITIAL_FORM = {
   overtimeRate: 2000,
   allowanceRate: 1000,
   phone: "",
-  emergencyPhone: "",
   ccusId: "",
 };
 
@@ -99,11 +114,14 @@ export default function MembersPage() {
   const [branches, setBranches] = useState<OrgBranch[]>([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingRawPermissionsJson, setEditingRawPermissionsJson] = useState<string | undefined>(undefined);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [profile, setProfile] = useState<MemberProfile>(DEFAULT_MEMBER_PROFILE);
 
   const [searchText, setSearchText] = useState("");
   const [filterRole, setFilterRole] = useState<string>("all");
   const [filterBranch, setFilterBranch] = useState<string>("all");
+  const [filterHousing, setFilterHousing] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("active");
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
@@ -179,6 +197,31 @@ export default function MembersPage() {
     return found ? found.name : branchId;
   };
 
+  const resetAllForm = () => {
+    setEditingId(null);
+    setEditingRawPermissionsJson(undefined);
+    setForm(INITIAL_FORM);
+    setProfile(DEFAULT_MEMBER_PROFILE);
+  };
+
+  const toggleLicenseType = (lt: string) => {
+    const exists = profile.driverLicenseTypes.includes(lt);
+    const next = exists
+      ? profile.driverLicenseTypes.filter((x) => x !== lt)
+      : [...profile.driverLicenseTypes, lt];
+    setProfile({ ...profile, driverLicenseTypes: next });
+  };
+
+  const toggleQualificationPreset = (q: string) => {
+    const list = profile.qualifications
+      .split(/[、,]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = list.includes(q);
+    const next = exists ? list.filter((x) => x !== q) : [...list, q];
+    setProfile({ ...profile, qualifications: next.join("、") });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!organizationId.trim()) {
@@ -190,10 +233,27 @@ export default function MembersPage() {
       return;
     }
 
+    const normalizedProfile: MemberProfile = {
+      ...profile,
+      companyHousingMonthlyDeduction:
+        profile.housingType === "company_housing"
+          ? Math.max(0, Math.round(Number(profile.companyHousingMonthlyDeduction || 0)))
+          : 0,
+      driverLicenseTypes: profile.hasDriverLicense ? profile.driverLicenseTypes : [],
+      driverLicenseExpiry: profile.hasDriverLicense ? profile.driverLicenseExpiry : "",
+    };
+
+    const permissionsJson = buildPermissionsJsonWithProfile(
+      editingRawPermissionsJson,
+      normalizedProfile
+    );
+
     const payload = {
       ...(editingId ? { id: editingId } : {}),
       organizationId: organizationId.trim(),
       ...form,
+      emergencyPhone: normalizedProfile.emergencyPhone,
+      permissionsJson,
     };
 
     try {
@@ -208,8 +268,7 @@ export default function MembersPage() {
       setMembers((prev) =>
         editingId ? prev.map((m) => (m.id === saved.id ? saved : m)) : [...prev, saved]
       );
-      setEditingId(null);
-      setForm(INITIAL_FORM);
+      resetAllForm();
       showToast(editingId ? "メンバー情報を更新しました" : "メンバーを登録しました");
     } catch {
       showToast("保存に失敗しました", "err");
@@ -218,10 +277,12 @@ export default function MembersPage() {
 
   const handleEdit = (m: OrgMember) => {
     setEditingId(m.id);
+    setEditingRawPermissionsJson(m.permissionsJson);
     setForm({
       empNo: m.empNo || "",
       name: m.name || "",
       loginId: m.loginId || "",
+      password: "",
       branchId: m.branchId || "",
       role: (m.role as MemberRole) || "worker",
       affiliation: (m.affiliation as MemberAffiliation) || "employee",
@@ -231,9 +292,9 @@ export default function MembersPage() {
       overtimeRate: m.overtimeRate ?? 2000,
       allowanceRate: m.allowanceRate ?? 1000,
       phone: m.phone || "",
-      emergencyPhone: m.emergencyPhone || "",
       ccusId: m.ccusId || "",
     });
+    setProfile(parseMemberProfile(m));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -248,8 +309,7 @@ export default function MembersPage() {
       if (!res.ok) throw new Error();
       setMembers((prev) => prev.filter((m) => m.id !== id));
       if (editingId === id) {
-        setEditingId(null);
-        setForm(INITIAL_FORM);
+        resetAllForm();
       }
       showToast("メンバーを削除しました");
     } catch {
@@ -258,9 +318,11 @@ export default function MembersPage() {
   };
 
   const filteredMembers = members.filter((m) => {
+    const prof = parseMemberProfile(m);
     const status = m.status || (m.isActive ? "active" : "retired");
     if (filterStatus !== "all" && status !== filterStatus) return false;
     if (filterRole !== "all" && m.role !== filterRole) return false;
+    if (filterHousing !== "all" && prof.housingType !== filterHousing) return false;
     if (filterBranch !== "all") {
       if (filterBranch === "__unassigned__") {
         if (m.branchId) return false;
@@ -277,14 +339,22 @@ export default function MembersPage() {
         (m.name || "").toLowerCase().includes(q) ||
         (m.empNo || "").toLowerCase().includes(q) ||
         bName.includes(q) ||
-        (m.loginId || "").toLowerCase().includes(q);
+        (m.loginId || "").toLowerCase().includes(q) ||
+        (m.phone || "").toLowerCase().includes(q) ||
+        prof.qualifications.toLowerCase().includes(q) ||
+        prof.address.toLowerCase().includes(q) ||
+        prof.emergencyName.toLowerCase().includes(q) ||
+        prof.driverLicenseTypes.join(" ").toLowerCase().includes(q);
       if (!hit) return false;
     }
     return true;
   });
 
-  const isLegacyBranchValue =
-    form.branchId && !branches.some((b) => b.id === form.branchId);
+  const isLegacyBranchValue = form.branchId && !branches.some((b) => b.id === form.branchId);
+  const currentAge = calcAgeFromBirthDate(profile.birthDate);
+  const currentLicenseStatus = profile.hasDriverLicense
+    ? getLicenseExpiryStatus(profile.driverLicenseExpiry)
+    : null;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 p-4 md:p-6">
@@ -312,7 +382,7 @@ export default function MembersPage() {
             </Link>
             <div className="flex items-center gap-2">
               <Users className="w-6 h-6 text-blue-600" />
-              <h1 className="text-xl font-bold">メンバー・権限管理</h1>
+              <h1 className="text-xl font-bold">作業員名簿・詳細プロフィール・権限管理</h1>
             </div>
           </div>
 
@@ -341,20 +411,17 @@ export default function MembersPage() {
         {/* 登録・編集フォーム */}
         <form
           onSubmit={handleSubmit}
-          className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4"
+          className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-5"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
             <h2 className="font-bold text-base flex items-center gap-2">
               <Plus className="w-4 h-4 text-blue-600" />
-              {editingId ? "メンバー情報を編集中" : "新規メンバー登録"}
+              {editingId ? `メンバー情報を編集中（${form.name}）` : "新規メンバー・作業員登録"}
             </h2>
             {editingId && (
               <button
                 type="button"
-                onClick={() => {
-                  setEditingId(null);
-                  setForm(INITIAL_FORM);
-                }}
+                onClick={resetAllForm}
                 className="text-xs text-slate-500 underline hover:text-slate-800"
               >
                 キャンセルして新規作成に戻る
@@ -362,169 +429,505 @@ export default function MembersPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">社員番号</label>
-              <input
-                type="text"
-                value={form.empNo}
-                onChange={(e) => setForm({ ...form, empNo: e.target.value })}
-                placeholder="例: 001"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
+          {/* ① 本人基本情報・権限・単価 */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-extrabold text-slate-700 border-l-4 border-blue-600 pl-2">
+              ① 本人基本情報・権限・基本単価
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">社員番号</label>
+                <input
+                  type="text"
+                  value={form.empNo}
+                  onChange={(e) => setForm({ ...form, empNo: e.target.value })}
+                  placeholder="例: 001"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                氏名 <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="山田 太郎"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  氏名 <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="山田 太郎"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">権限ロール</label>
-              <select
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value as MemberRole })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {(Object.keys(ROLE_LABELS) as MemberRole[]).map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </select>
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  生年月日（年齢は自動計算）
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={profile.birthDate}
+                    onChange={(e) => setProfile({ ...profile, birthDate: e.target.value })}
+                    className="flex-1 px-2.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                  <span className="shrink-0 px-2.5 py-2 rounded-lg bg-blue-50 border border-blue-200 text-xs font-extrabold text-blue-800 min-w-[68px] text-center">
+                    {currentAge !== null ? `${currentAge}歳` : "--歳"}
+                  </span>
+                </div>
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                所属営業所（拠点）
-              </label>
-              <select
-                value={form.branchId}
-                onChange={(e) => setForm({ ...form, branchId: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                <option value="">-- 未設定 / 全社 --</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}（{BRANCH_TYPE_LABELS[b.branchType] || b.branchType}）
-                  </option>
-                ))}
-                {isLegacyBranchValue && (
-                  <option value={form.branchId}>{form.branchId}（旧設定）</option>
-                )}
-              </select>
-              {branches.length === 0 && (
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  ※拠点はトップの「組織・権限・現場」から追加できます
-                </p>
-              )}
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">性別</label>
+                <select
+                  value={profile.gender}
+                  onChange={(e) => setProfile({ ...profile, gender: e.target.value as GenderType })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">-- 未選択 --</option>
+                  <option value="male">男性</option>
+                  <option value="female">女性</option>
+                  <option value="other">その他</option>
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">所属区分</label>
-              <select
-                value={form.affiliation}
-                onChange={(e) =>
-                  setForm({ ...form, affiliation: e.target.value as MemberAffiliation })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                <option value="employee">自社</option>
-                <option value="partner">協力会社</option>
-              </select>
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">携帯の番号</label>
+                <input
+                  type="text"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="090-xxxx-xxxx"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">ステータス</label>
-              <select
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value as MemberStatus })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                <option value="active">在籍・有効</option>
-                <option value="suspended">休職・一時停止</option>
-                <option value="retired">退職（ログイン停止）</option>
-              </select>
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  そのほか連絡方法（LINE・メール等）
+                </label>
+                <input
+                  type="text"
+                  value={profile.otherContact}
+                  onChange={(e) => setProfile({ ...profile, otherContact: e.target.value })}
+                  placeholder="例: LINE ID / メール / 家族連絡"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">ログインID</label>
-              <input
-                type="text"
-                value={form.loginId}
-                onChange={(e) => setForm({ ...form, loginId: e.target.value })}
-                placeholder="任意"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">権限ロール</label>
+                <select
+                  value={form.role}
+                  onChange={(e) => setForm({ ...form, role: e.target.value as MemberRole })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  {(Object.keys(ROLE_LABELS) as MemberRole[]).map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">CCUS技能者ID</label>
-              <input
-                type="text"
-                value={form.ccusId}
-                onChange={(e) => setForm({ ...form, ccusId: e.target.value })}
-                placeholder="14桁ID（任意）"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  所属営業所（拠点）
+                </label>
+                <select
+                  value={form.branchId}
+                  onChange={(e) => setForm({ ...form, branchId: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">-- 未設定 / 全社 --</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}（{BRANCH_TYPE_LABELS[b.branchType] || b.branchType}）
+                    </option>
+                  ))}
+                  {isLegacyBranchValue && (
+                    <option value={form.branchId}>{form.branchId}（旧設定）</option>
+                  )}
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">日当（円）</label>
-              <input
-                type="number"
-                value={form.dailyWage}
-                onChange={(e) => setForm({ ...form, dailyWage: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">所属区分</label>
+                <select
+                  value={form.affiliation}
+                  onChange={(e) =>
+                    setForm({ ...form, affiliation: e.target.value as MemberAffiliation })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="employee">自社</option>
+                  <option value="partner">協力会社</option>
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">日払い上限（円）</label>
-              <input
-                type="number"
-                value={form.dailyPayLimit}
-                onChange={(e) => setForm({ ...form, dailyPayLimit: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">ステータス</label>
+                <select
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value as MemberStatus })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="active">在籍・有効</option>
+                  <option value="suspended">休職・一時停止</option>
+                  <option value="retired">退職（ログイン停止）</option>
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">電話番号</label>
-              <input
-                type="text"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="090-xxxx-xxxx"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">ログインID</label>
+                <input
+                  type="text"
+                  value={form.loginId}
+                  onChange={(e) => setForm({ ...form, loginId: e.target.value })}
+                  placeholder="メールアドレス等（任意）"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">緊急連絡先</label>
-              <input
-                type="text"
-                value={form.emergencyPhone}
-                onChange={(e) => setForm({ ...form, emergencyPhone: e.target.value })}
-                placeholder="家族等の連絡先"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">CCUS技能者ID</label>
+                <input
+                  type="text"
+                  value={form.ccusId}
+                  onChange={(e) => setForm({ ...form, ccusId: e.target.value })}
+                  placeholder="14桁ID（任意）"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">日当（円）</label>
+                <input
+                  type="number"
+                  value={form.dailyWage}
+                  onChange={(e) => setForm({ ...form, dailyWage: Number(e.target.value) })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">残業単価（円/h）</label>
+                <input
+                  type="number"
+                  value={form.overtimeRate}
+                  onChange={(e) => setForm({ ...form, overtimeRate: Number(e.target.value) })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">固定手当/pt単価（円）</label>
+                <input
+                  type="number"
+                  value={form.allowanceRate}
+                  onChange={(e) => setForm({ ...form, allowanceRate: Number(e.target.value) })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">日払い上限（円）</label>
+                <input
+                  type="number"
+                  value={form.dailyPayLimit}
+                  onChange={(e) => setForm({ ...form, dailyPayLimit: Number(e.target.value) })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="flex justify-end">
+          {/* ② 住居区分（寮・社宅・通勤者）＆ 社宅月額控除 */}
+          <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-extrabold text-amber-950 border-l-4 border-amber-600 pl-2">
+                ② 住居区分（寮・社宅・通勤者の別）＆ 社宅控除設定
+              </h3>
+              <span className="text-[11px] text-amber-800">
+                ※「社宅」に設定した月額控除は、月の清算書（支払明細書・個人清算・給与CSV）に自動反映されます
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {(["dorm", "company_housing", "commuter"] as HousingType[]).map((ht) => {
+                const active = profile.housingType === ht;
+                return (
+                  <button
+                    key={ht}
+                    type="button"
+                    onClick={() => setProfile({ ...profile, housingType: ht })}
+                    className={`px-4 py-2 rounded-lg text-xs font-extrabold border transition ${
+                      active
+                        ? "bg-amber-700 text-white border-amber-700 shadow-xs"
+                        : "bg-white text-slate-700 border-slate-300 hover:bg-amber-100/50"
+                    }`}
+                  >
+                    {ht === "dorm" && "🏢 寮（日額寮費対象）"}
+                    {ht === "company_housing" && "🏠 社宅（月額控除対象）"}
+                    {ht === "commuter" && "🚃 通勤者（寮・社宅控除なし）"}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {profile.housingType === "company_housing"
+                    ? "社宅の住所・所在地（建物名・部屋番号含む） *"
+                    : profile.housingType === "commuter"
+                    ? "通勤者の現住所・所在地 *"
+                    : "寮名・部屋番号メモ（任意）"}
+                </label>
+                <input
+                  type="text"
+                  value={profile.address}
+                  onChange={(e) => setProfile({ ...profile, address: e.target.value })}
+                  placeholder={
+                    profile.housingType === "dorm"
+                      ? "例: 第一寮 203号室"
+                      : "例: 千葉県市川市〇〇 1-2-3 ハイツ〇〇 101号"
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+
+              {profile.housingType === "company_housing" && (
+                <div>
+                  <label className="block text-xs font-extrabold text-amber-900 mb-1">
+                    社宅 月額控除額（円/月・月の清算書へ反映）
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={profile.companyHousingMonthlyDeduction || ""}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        companyHousingMonthlyDeduction: Number(e.target.value),
+                      })
+                    }
+                    placeholder="例: 35000"
+                    className="w-full px-3 py-2 text-sm border-2 border-amber-500 rounded-lg bg-white text-right font-mono font-bold"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ③ 取得資格 ＆ 運転免許（所持・種別・有効期限） */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
+            <h3 className="text-xs font-extrabold text-slate-800 border-l-4 border-emerald-600 pl-2">
+              ③ 取得資格 ＆ 運転免許（所持の有無・種別・有効期限）
+            </h3>
+
+            {/* 取得資格 */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                取得資格（下のボタンでワンタップ追加、または自由入力）
+              </label>
+              <input
+                type="text"
+                value={profile.qualifications}
+                onChange={(e) => setProfile({ ...profile, qualifications: e.target.value })}
+                placeholder="例: 玉掛け、小型移動式クレーン、職長・安全衛生責任者"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              />
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {QUALIFICATION_PRESETS.map((q) => {
+                  const selected = profile.qualifications
+                    .split(/[、,]/)
+                    .map((s) => s.trim())
+                    .includes(q);
+                  return (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => toggleQualificationPreset(q)}
+                      className={`px-2 py-1 rounded text-[11px] font-bold border transition ${
+                        selected
+                          ? "bg-emerald-600 text-white border-emerald-600"
+                          : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
+                      }`}
+                    >
+                      {selected ? "✓ " : "+ "}
+                      {q}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 運転免許 */}
+            <div className="pt-3 border-t border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs font-bold text-slate-700">運転免許の所持：</span>
+                <button
+                  type="button"
+                  onClick={() => setProfile({ ...profile, hasDriverLicense: true })}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                    profile.hasDriverLicense
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white text-slate-600 border-slate-300"
+                  }`}
+                >
+                  🚗 所持あり
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProfile({ ...profile, hasDriverLicense: false })}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                    !profile.hasDriverLicense
+                      ? "bg-slate-700 text-white border-slate-700"
+                      : "bg-white text-slate-600 border-slate-300"
+                  }`}
+                >
+                  所持なし
+                </button>
+                {currentLicenseStatus && (
+                  <span
+                    className={`px-2.5 py-1 rounded text-xs font-bold border ${currentLicenseStatus.badgeClass}`}
+                  >
+                    {currentLicenseStatus.label}
+                  </span>
+                )}
+              </div>
+
+              {profile.hasDriverLicense && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="md:col-span-2 space-y-1">
+                    <label className="block text-xs font-medium text-slate-600">
+                      免許種別（複数選択可）
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DRIVER_LICENSE_OPTIONS.map((lt) => {
+                        const active = profile.driverLicenseTypes.includes(lt);
+                        return (
+                          <button
+                            key={lt}
+                            type="button"
+                            onClick={() => toggleLicenseType(lt)}
+                            className={`px-2.5 py-1 rounded text-xs font-bold border transition ${
+                              active
+                                ? "bg-blue-600 text-white border-blue-600"
+                                : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
+                            }`}
+                          >
+                            {active ? "✓ " : ""}
+                            {lt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      運転免許の有効期限
+                    </label>
+                    <input
+                      type="date"
+                      value={profile.driverLicenseExpiry}
+                      onChange={(e) =>
+                        setProfile({ ...profile, driverLicenseExpiry: e.target.value })
+                      }
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ④ 緊急連絡先（氏名・続柄・電話番号・住所） */}
+          <div className="p-4 rounded-xl bg-rose-50/50 border border-rose-200 space-y-3">
+            <h3 className="text-xs font-extrabold text-rose-950 border-l-4 border-rose-600 pl-2">
+              ④ 緊急連絡先（氏名・続柄・電話番号・住所）
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  緊急連絡先 氏名
+                </label>
+                <input
+                  type="text"
+                  value={profile.emergencyName}
+                  onChange={(e) => setProfile({ ...profile, emergencyName: e.target.value })}
+                  placeholder="例: 山田 花子"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">続柄</label>
+                <input
+                  type="text"
+                  list="relation-options"
+                  value={profile.emergencyRelation}
+                  onChange={(e) => setProfile({ ...profile, emergencyRelation: e.target.value })}
+                  placeholder="例: 配偶者・母・父・兄"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                />
+                <datalist id="relation-options">
+                  <option value="配偶者" />
+                  <option value="母" />
+                  <option value="父" />
+                  <option value="子" />
+                  <option value="兄" />
+                  <option value="弟" />
+                  <option value="姉" />
+                  <option value="妹" />
+                  <option value="親族" />
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  緊急連絡先 電話番号
+                </label>
+                <input
+                  type="text"
+                  value={profile.emergencyPhone}
+                  onChange={(e) => setProfile({ ...profile, emergencyPhone: e.target.value })}
+                  placeholder="090-xxxx-xxxx / 03-xxxx-xxxx"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  緊急連絡先 住所
+                </label>
+                <input
+                  type="text"
+                  value={profile.emergencyAddress}
+                  onChange={(e) => setProfile({ ...profile, emergencyAddress: e.target.value })}
+                  placeholder="都道府県・市区町村・番地"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetAllForm}
+                className="px-4 py-2 bg-slate-100 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-200"
+              >
+                キャンセル
+              </button>
+            )}
             <button
               type="submit"
-              className="px-5 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700"
+              className="px-6 py-2.5 bg-blue-600 text-white text-sm font-bold rounded-lg hover:bg-blue-700 shadow-xs"
             >
               {editingId ? "変更を保存する" : "メンバーを追加する"}
             </button>
@@ -534,18 +937,29 @@ export default function MembersPage() {
         {/* 一覧・フィルター */}
         <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-[220px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="氏名・社員番号・営業所で検索..."
+                placeholder="氏名・資格・免許種別・住所・緊急連絡先で検索..."
                 className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={filterHousing}
+                onChange={(e) => setFilterHousing(e.target.value)}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="all">全住居区分</option>
+                <option value="dorm">寮のみ</option>
+                <option value="company_housing">社宅のみ</option>
+                <option value="commuter">通勤者のみ</option>
+              </select>
+
               <select
                 value={filterBranch}
                 onChange={(e) => setFilterBranch(e.target.value)}
@@ -590,12 +1004,12 @@ export default function MembersPage() {
             <table className="w-full text-sm text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 text-xs">
-                  <th className="py-2.5 px-3">社員番号</th>
-                  <th className="py-2.5 px-3">氏名</th>
-                  <th className="py-2.5 px-3">ロール</th>
-                  <th className="py-2.5 px-3">営業所 / 区分</th>
-                  <th className="py-2.5 px-3">ステータス</th>
-                  <th className="py-2.5 px-3 text-right">日当 / 日払上限</th>
+                  <th className="py-2.5 px-3">氏名 / 年齢・連絡先</th>
+                  <th className="py-2.5 px-3">住居区分 / 所在地・控除</th>
+                  <th className="py-2.5 px-3">運転免許 / 取得資格</th>
+                  <th className="py-2.5 px-3">緊急連絡先</th>
+                  <th className="py-2.5 px-3">ロール / 拠点</th>
+                  <th className="py-2.5 px-3 text-right">日当 / 上限</th>
                   <th className="py-2.5 px-3 text-right">操作</th>
                 </tr>
               </thead>
@@ -614,60 +1028,145 @@ export default function MembersPage() {
                   </tr>
                 ) : (
                   filteredMembers.map((m) => {
+                    const prof = parseMemberProfile(m);
+                    const age = calcAgeFromBirthDate(prof.birthDate);
+                    const licStatus = prof.hasDriverLicense
+                      ? getLicenseExpiryStatus(prof.driverLicenseExpiry)
+                      : null;
                     const st = (m.status || (m.isActive ? "active" : "retired")) as MemberStatus;
                     const stInfo = STATUS_LABELS[st] || STATUS_LABELS.active;
+
                     return (
-                      <tr key={m.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-3 font-mono text-xs text-slate-600">
-                          {m.empNo || "-"}
-                        </td>
-                        <td className="py-2.5 px-3 font-medium">
-                          {m.name}
-                          {m.phone && (
-                            <div className="text-xs text-slate-400">{m.phone}</div>
+                      <tr key={m.id} className="hover:bg-slate-50 align-top">
+                        {/* 氏名・年齢・性別・連絡先 */}
+                        <td className="py-2.5 px-3">
+                          <div className="flex items-center gap-1.5">
+                            {m.empNo && (
+                              <span className="font-mono text-[11px] text-slate-500">#{m.empNo}</span>
+                            )}
+                            <span className="font-bold text-slate-900">{m.name}</span>
+                            <span className={`px-1.5 py-0.5 text-[10px] rounded ${stInfo.color}`}>
+                              {stInfo.label}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-600 mt-0.5">
+                            {age !== null ? `${age}歳（${prof.birthDate}）` : "生年月日未登録"}
+                            {prof.gender ? ` / ${GENDER_LABELS[prof.gender]}` : ""}
+                          </div>
+                          {m.phone && <div className="text-xs text-slate-500">📱 {m.phone}</div>}
+                          {prof.otherContact && (
+                            <div className="text-[11px] text-slate-500">💬 {prof.otherContact}</div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3">
-                          <span className="inline-block px-2 py-0.5 text-xs rounded bg-blue-50 text-blue-700 font-medium">
+
+                        {/* 住居区分・住所・社宅控除 */}
+                        <td className="py-2.5 px-3 text-xs">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded font-bold text-[11px] ${
+                              prof.housingType === "company_housing"
+                                ? "bg-amber-100 text-amber-900"
+                                : prof.housingType === "commuter"
+                                ? "bg-sky-100 text-sky-900"
+                                : "bg-slate-200 text-slate-800"
+                            }`}
+                          >
+                            {HOUSING_TYPE_LABELS[prof.housingType]}
+                          </span>
+                          {prof.housingType === "company_housing" && (
+                            <div className="font-mono font-bold text-rose-700 mt-0.5">
+                              控除 ¥{prof.companyHousingMonthlyDeduction.toLocaleString()}/月
+                            </div>
+                          )}
+                          {prof.address && (
+                            <div className="text-[11px] text-slate-500 mt-0.5 max-w-[180px] break-words">
+                              {prof.address}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* 運転免許・取得資格 */}
+                        <td className="py-2.5 px-3 text-xs space-y-1">
+                          {prof.hasDriverLicense ? (
+                            <div>
+                              <div className="font-bold text-blue-900">
+                                🚗 {prof.driverLicenseTypes.join("・") || "種別未選択"}
+                              </div>
+                              {licStatus && (
+                                <span
+                                  className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold border ${licStatus.badgeClass}`}
+                                >
+                                  {licStatus.label}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="text-slate-400 text-[11px]">免許なし</div>
+                          )}
+                          {prof.qualifications && (
+                            <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 max-w-[210px] break-words">
+                              資格: {prof.qualifications}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* 緊急連絡先 */}
+                        <td className="py-2.5 px-3 text-xs">
+                          {prof.emergencyName || prof.emergencyPhone ? (
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-slate-800">
+                                {prof.emergencyName || "氏名未登録"}
+                                {prof.emergencyRelation ? `（${prof.emergencyRelation}）` : ""}
+                              </div>
+                              {prof.emergencyPhone && (
+                                <div className="font-mono text-slate-600">{prof.emergencyPhone}</div>
+                              )}
+                              {prof.emergencyAddress && (
+                                <div className="text-[11px] text-slate-500 max-w-[170px] break-words">
+                                  {prof.emergencyAddress}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">未登録</span>
+                          )}
+                        </td>
+
+                        {/* ロール・拠点 */}
+                        <td className="py-2.5 px-3 text-xs">
+                          <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">
                             {ROLE_LABELS[m.role as MemberRole] || m.role}
                           </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-xs">
-                          <div>{getBranchLabel(m.branchId)}</div>
+                          <div className="mt-1 text-slate-600">{getBranchLabel(m.branchId)}</div>
                           <div className="text-slate-400">
                             {m.affiliation === "partner" ? "協力会社" : "自社"}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3">
-                          <span className={`inline-block px-2 py-0.5 text-xs rounded ${stInfo.color}`}>
-                            {stInfo.label}
-                          </span>
-                        </td>
+
+                        {/* 単価 */}
                         <td className="py-2.5 px-3 text-right text-xs font-mono">
                           <div>¥{(m.dailyWage || 0).toLocaleString()}</div>
                           <div className="text-slate-400">
                             上限 ¥{(m.dailyPayLimit || 0).toLocaleString()}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleEdit(m)}
-                              className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded"
-                              title="編集"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(m.id, m.name)}
-                              className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded"
-                              title="削除"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+
+                        {/* 操作 */}
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(m)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 rounded hover:bg-blue-100 mr-1.5"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            編集
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(m.id, m.name)}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 rounded"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </td>
                       </tr>
                     );

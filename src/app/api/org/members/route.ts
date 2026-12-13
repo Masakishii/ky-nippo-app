@@ -132,10 +132,11 @@ export async function PUT(req: Request) {
         name: String(body.name || "").trim(),
         loginId: String(body.loginId || "").trim(),
         role,
-        permissionsJson:
-          typeof body.permissionsJson === "string"
-            ? body.permissionsJson
-            : JSON.stringify(body.permissions || {}),
+        ...(body.permissionsJson !== undefined
+          ? { permissionsJson: String(body.permissionsJson) }
+          : body.permissions !== undefined
+          ? { permissionsJson: JSON.stringify(body.permissions) }
+          : {}),
         affiliation: body.affiliation === "partner" ? "partner" : "employee",
         status,
         isActive,

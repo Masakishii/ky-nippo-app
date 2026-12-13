@@ -1,5 +1,6 @@
 "use client";
 import VisibilityMatrixPanel, { DEFAULT_VISIBILITY_MATRIX, VisibilityPolicyMatrix, normalizeVisibilityPolicy, canUserAccessFeature } from "@/components/VisibilityMatrixPanel";
+import { parseMemberProfile, HOUSING_TYPE_LABELS } from "@/lib/memberProfile";
 import PersonalCashbookAnalytics from "@/components/PersonalCashbookAnalytics";
 import BranchAndVehicleManager from "@/components/BranchAndVehicleManager";
 import CustomReportStudio from "@/components/CustomReportStudio";
@@ -2155,11 +2156,14 @@ const [dormPolicy, setDormPolicy] = useState<any>(() => {
   );
   const downloadSalary36MonthsCsv = (personName: string, singleMonth?: string) => {
     const targetMonths = singleMonth ? [singleMonth] : salary36MonthsList;
-    const header = ["対象年月", "氏名", "出勤日数", "基本給計", "残業代計", "手当計", "総支給計", "控除計(寮費・日払等)", "差引支給額"];
+    const header = ["対象年月", "氏名", "出勤日数", "基本給計", "残業代計", "手当計", "総支給計", "控除計(寮費・社宅・日払等)", "差引支給額"];
     const rows: string[][] = [header];
 
     const matchedM = (members || []).find((m: any) => m.name === personName);
-    const matchedOrgM = (orgMembers || []).find((m: any) => m.name === personName);
+    const matchedOrgM = (orgMembers || []).find(
+      (m: any) => (m.name || "").replace(/\s+/g, "") === (personName || "").replace(/\s+/g, "")
+    );
+    const csvMemberProfile = matchedOrgM ? parseMemberProfile(matchedOrgM) : null;
 
     targetMonths.forEach((ym) => {
       const monthRecs = (records || []).filter((r: any) => {
@@ -2193,8 +2197,12 @@ const [dormPolicy, setDormPolicy] = useState<any>(() => {
         const skillPay = Number(r.skillPoints || 0) * allowancePointUnitPrice + wp.ptPay;
         const drvPay = Number(r.driverAllowance || 0) + Number(r.carFee || 0);
         const otherAllow = Number(r.allowanceTotal || 0) + Number(matchedM?.allowance || matchedOrgM?.allowanceRate || 0);
+        const dailyLodgingForCsv =
+          csvMemberProfile && csvMemberProfile.housingType !== "dorm"
+            ? 0
+            : Number(lodgingFeePerDay || 0);
         const deduct =
-          Number(lodgingFeePerDay || 0) +
+          dailyLodgingForCsv +
           Number(r.trainFee || 0) +
           Number(r.highwayFee || 0) +
           Number(r.parkingFee || 0);
@@ -2204,6 +2212,24 @@ const [dormPolicy, setDormPolicy] = useState<any>(() => {
         sumAllow += skillPay + drvPay + otherAllow;
         sumDeduct += deduct;
       });
+
+      if (workedDates.size > 0) {
+        if (csvMemberProfile?.housingType === "company_housing") {
+          sumDeduct += Number(csvMemberProfile.companyHousingMonthlyDeduction || 0);
+        } else if (personName === "ALL") {
+          (orgMembers || []).forEach((om: any) => {
+            const pf = parseMemberProfile(om);
+            if (pf.housingType === "company_housing" && pf.companyHousingMonthlyDeduction > 0) {
+              const worked = monthRecs.some(
+                (mr: any) =>
+                  mr.workerName === om.name ||
+                  (Array.isArray(mr.workersList) && mr.workersList.some((w: any) => w.name === om.name))
+              );
+              if (worked) sumDeduct += Number(pf.companyHousingMonthlyDeduction || 0);
+            }
+          });
+        }
+      }
 
       const grossPay = sumBasic + sumOt + sumAllow;
       const netPay = grossPay - sumDeduct;
@@ -6129,8 +6155,16 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 const baseWage = wp.baseWage;
                 const otPay = wp.otPay + wp.latePay;
                 const allow = Number(matchedMember?.allowance || 0) + Number(r.allowanceTotal || 0) + wp.ptPay;
+                const matchedOrgSelf = orgMembers.find(
+                  (m) =>
+                    (currentUser?.email && m.loginId?.toLowerCase() === currentUser.email.toLowerCase()) ||
+                    m.name.replace(/\s+/g, "") === (((currentUser as any)?.name || "") as string).replace(/\s+/g, "")
+                );
+                const selfProf = matchedOrgSelf ? parseMemberProfile(matchedOrgSelf) : null;
+                const selfDailyLodging =
+                  selfProf && selfProf.housingType !== "dorm" ? 0 : Number(lodgingFeePerDay || 0);
                 const earn = baseWage + otPay + allow;
-                const deduct = Number(lodgingFeePerDay || 0) + Number(personalDailyAdvance || 0);
+                const deduct = selfDailyLodging + Number(personalDailyAdvance || 0);
 
                 runningBalance += earn - deduct;
                 sumEarn += earn;
@@ -6444,6 +6478,30 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                             </tr>
                           ))
                         )}
+                        {(() => {
+                          const so = orgMembers.find(
+                            (m) =>
+                              (currentUser?.email && m.loginId?.toLowerCase() === currentUser.email.toLowerCase()) ||
+                              m.name.replace(/\s+/g, "") === (((currentUser as any)?.name || "") as string).replace(/\s+/g, "")
+                          );
+                          const pf = so ? parseMemberProfile(so) : null;
+                          const hd = pf?.housingType === "company_housing" ? Number(pf.companyHousingMonthlyDeduction || 0) : 0;
+                          if (hd <= 0) return null;
+                          return (
+                            <tr className="bg-amber-50/70">
+                              <td className="border border-slate-400 px-1.5 py-1.5 font-bold text-amber-950">
+                                🏠 社宅月額控除（月次清算分）
+                              </td>
+                              <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono">-</td>
+                              <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono font-bold text-red-700">
+                                ▲¥{hd.toLocaleString()}
+                              </td>
+                              <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono font-bold bg-emerald-50/40">
+                                ¥{runningBalance.toLocaleString()}
+                              </td>
+                            </tr>
+                          );
+                        })()}
                       </tbody>
                     </table>
                   </div>
@@ -6455,11 +6513,32 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             })()}
 
             
-            {/* 書式⑦：個人支払明細書（特殊締めサイクル・1,000円単位精算・預り金対応） */}
+            {/* 書式⑦：個人支払明細書（特殊締めサイクル・1,000円単位精算・預り金・社宅月額控除対応） */}
             {reportFormat === "pay_statement" && isManagerMode && (() => {
               const cycle = getSpecialPayCycle(reportMonth);
+              const stmtTargetName = selectedPersonalWorker || "";
+              const stmtNorm = (stmtTargetName || currentUser.name || "").replace(/\s+/g, "");
+              const stmtOrgMember = orgMembers.find(
+                (m) =>
+                  m.name.replace(/\s+/g, "") === stmtNorm ||
+                  (!stmtTargetName && currentUser?.email && m.loginId?.toLowerCase() === currentUser.email.toLowerCase())
+              );
+              const stmtProfile = stmtOrgMember ? parseMemberProfile(stmtOrgMember) : null;
+              const stmtHousingType = stmtProfile?.housingType || "dorm";
+              const stmtCompanyHousingDeduct =
+                stmtHousingType === "company_housing"
+                  ? Number(stmtProfile?.companyHousingMonthlyDeduction || 0)
+                  : 0;
+
               const periodRecs = records
-                .filter((r) => r.workDate >= cycle.startStr && r.workDate <= cycle.endStr)
+                .filter((r) => {
+                  if (r.workDate < cycle.startStr || r.workDate > cycle.endStr) return false;
+                  if (!stmtTargetName) return true;
+                  return (
+                    (r.workerName || "").replace(/\s+/g, "") === stmtNorm ||
+                    r.workersList.some((w) => (w.name || "").replace(/\s+/g, "") === stmtNorm)
+                  );
+                })
                 .sort((a, b) => a.workDate.localeCompare(b.workDate));
 
               let totalBasic = 0;
@@ -6471,8 +6550,15 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               let totalWeeklyPaid = 0;
 
               const rows = periodRecs.map((r) => {
-                const wFirst = r.workersList?.[0];
-                const wp = calcWorkerPayForRecord(r, wFirst, Number(r.unitPrice || 0), Number(r.overtimeUnitPrice || 0));
+                const wFirst = stmtTargetName
+                  ? r.workersList.find((w) => (w.name || "").replace(/\s+/g, "") === stmtNorm) || r.workersList?.[0]
+                  : r.workersList?.[0];
+                const wp = calcWorkerPayForRecord(
+                  r,
+                  wFirst,
+                  Number(stmtOrgMember?.dailyWage || r.unitPrice || 0),
+                  Number(stmtOrgMember?.overtimeRate || r.overtimeUnitPrice || 0)
+                );
                 const basic = wp.baseWage;
                 const allPts = r.workersList.reduce((acc, w) => acc + Number(w.allowancePoints || 0), 0);
                 const ptBonus = r.workersList.reduce(
@@ -6501,7 +6587,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 const other = Number(r.allowanceTotal || 0) + (allPts ? 0 : 0);
                 const paySum = basic + skill + drv + ot + other;
 
-                const lodging = Number(lodgingFeePerDay || 0);
+                const lodging = stmtHousingType === "dorm" ? Number(lodgingFeePerDay || 0) : 0;
                 const weekly = Number(r.trainFee || 0) + Number(r.highwayFee || 0) + Number(r.parkingFee || 0);
                 const deductSum = lodging + weekly;
 
@@ -6535,7 +6621,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               let dormNonWorkLodging = 0;
               let dormHolidayDiscountTotal = 0;
               let dormHolidayWageBonusTotal = 0;
-              const feePerDay = Number(lodgingFeePerDay || 0);
+              const feePerDay = stmtHousingType === "dorm" ? Number(lodgingFeePerDay || 0) : 0;
               const workedDateSet = new Set(periodRecs.map((r: any) => String(r.workDate || "").slice(0, 10)));
               const holidays: any[] = Array.isArray(dormPolicy?.specialHolidays) ? dormPolicy.specialHolidays : [];
 
@@ -6567,7 +6653,7 @@ const handleSaveRecord = async (e: React.FormEvent) => {
               }
 
               totalOtherAllow += dormHolidayWageBonusTotal;
-              totalLodging += dormNonWorkLodging;
+              totalLodging += dormNonWorkLodging + stmtCompanyHousingDeduct;
 
               const gross支給計 = totalBasic + totalSkill + totalDriver + totalOvertime + totalOtherAllow;
               const gross控除計 = totalLodging + totalWeeklyPaid;
@@ -6594,7 +6680,12 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                         支払明細書【{cycle.endStr}】
                       </h2>
                       <p className="text-[11px] text-slate-600">
-                        氏名：{currentUser.name} ／ 集計期間：{cycle.startStr} 〜 {cycle.endStr} ／ 支払日：{cycle.payStr}
+                        氏名：<span className="font-bold text-slate-900">{stmtOrgMember?.name || stmtTargetName || currentUser.name}</span>
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-[10px] font-bold">
+                          {HOUSING_TYPE_LABELS[stmtHousingType]}
+                          {stmtHousingType === "company_housing" && `（社宅月額控除: ¥${stmtCompanyHousingDeduct.toLocaleString()}）`}
+                        </span>
+                        {" "}／ 集計期間：{cycle.startStr} 〜 {cycle.endStr} ／ 支払日：{cycle.payStr}
                       </p>
                     </div>
                     <div className="text-right text-[11px]">
@@ -6611,7 +6702,45 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     </div>
                   </div>
 
-                  <div className="no-print grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                  <div className="no-print flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-blue-50/70 border border-blue-200 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-extrabold text-blue-950">👤 清算書の対象作業員：</span>
+                      <select
+                        value={selectedPersonalWorker}
+                        onChange={(e) => setSelectedPersonalWorker(e.target.value)}
+                        className="px-2.5 py-1 border border-blue-300 rounded bg-white font-bold text-xs"
+                      >
+                        <option value="">全体 / ログイン本人（{currentUser.name}）</option>
+                        {orgMembers.map((om) => {
+                          const pf = parseMemberProfile(om);
+                          const tag =
+                            pf.housingType === "company_housing"
+                              ? `社宅:控除¥${pf.companyHousingMonthlyDeduction.toLocaleString()}/月`
+                              : HOUSING_TYPE_LABELS[pf.housingType];
+                          return (
+                            <option key={om.id} value={om.name}>
+                              {om.name}（{tag}）
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                    {stmtHousingType === "company_housing" ? (
+                      <span className="font-extrabold text-rose-700 bg-white px-2.5 py-1 rounded border border-rose-300">
+                        🏠 社宅月額控除 ▲¥{stmtCompanyHousingDeduct.toLocaleString()} を控除計へ自動反映中（日額寮費0円）
+                      </span>
+                    ) : stmtHousingType === "commuter" ? (
+                      <span className="font-bold text-sky-800 bg-white px-2.5 py-1 rounded border border-sky-200">
+                        🚃 通勤者のため寮費・社宅控除なし（¥0）
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-slate-600">
+                        🏢 寮区分：日額寮費（¥{Number(lodgingFeePerDay || 0).toLocaleString()}/日）を適用中
+                      </span>
+                    )}
+                  </div>
+
+                                    <div className="no-print grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-lg border border-slate-200">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
                         技能・手当ポイント({allowancePointUnitPrice}円/pt)
@@ -6841,6 +6970,14 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                 });
 
                 // 週払いは「前週火曜〜当週月曜」の「手当を除いた残高」がベース
+                const payoutOrgM = orgMembers.find(
+                  (m) => m.name.replace(/\s+/g, "") === (personName || "").replace(/\s+/g, "")
+                );
+                const payoutProf = payoutOrgM ? parseMemberProfile(payoutOrgM) : null;
+                const payoutCompanyHousingDeduct =
+                  payoutProf?.housingType === "company_housing"
+                    ? Number(payoutProf.companyHousingMonthlyDeduction || 0)
+                    : 0;
                 const weeklyBalanceExclAllowance = Math.max(0, sumBase + sumOtExclAllowance - sumDeduct);
                 const rawNet =
                   payoutSheetTab === "daily"
@@ -6849,7 +6986,10 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     ? Math.max(0, sumOtExclAllowance + sumAllowOnly)
                     : (savedType === "週払い" || savedType === "日払＋週払")
                     ? weeklyBalanceExclAllowance
-                    : Math.max(0, sumBase + sumOtExclAllowance + sumAllowOnly - sumDeduct);
+                    : Math.max(
+                        0,
+                        sumBase + sumOtExclAllowance + sumAllowOnly - sumDeduct - payoutCompanyHousingDeduct
+                      );
 
                 const defaultPayout =
                   payoutSheetTab === "daily"
