@@ -1,3 +1,63 @@
+import { GoogleAnalytics } from "@next/third-parties/google";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import type { Metadata } from "next";
 import "./globals.css";
 import FloatingStorageLink from "@/components/FloatingStorageLink";
@@ -14,10 +74,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ja">
-      <body className="bg-slate-100 text-slate-800 antialiased">
+<body className="bg-slate-100 text-slate-800 antialiased">
         {children}
         <FloatingStorageLink />
       </body>
+      {process.env.NEXT_PUBLIC_GA_ID && (
+        <GoogleAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID} />
+      )}
     </html>
   );
 }
