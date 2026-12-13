@@ -1,5 +1,8 @@
 export type HousingType = "dorm" | "company_housing" | "commuter";
 export type GenderType = "" | "male" | "female" | "other";
+export type KentaikyoMethod = "electronic" | "stamp";
+export type CcusCardLevel = "" | "level1_white" | "level2_blue" | "level3_silver" | "level4_gold";
+export type CcusPosition = "worker" | "foreman" | "lead_engineer";
 
 export interface MemberProfile {
   birthDate: string;
@@ -16,6 +19,20 @@ export interface MemberProfile {
   hasDriverLicense: boolean;
   driverLicenseTypes: string[];
   driverLicenseExpiry: string;
+  // 建退共（建設業退職金共済）
+  kentaikyoEnrolled: boolean;
+  kentaikyoNumber: string;
+  kentaikyoMethod: KentaikyoMethod;
+  kentaikyoCertDate: string;
+  kentaikyoDailyUnit: number; // 0 = 会社既定(320円)を使用
+  // CCUS（建設キャリアアップシステム）＆ 社会保険
+  ccusCardLevel: CcusCardLevel;
+  ccusJobCategory: string;
+  ccusPosition: CcusPosition;
+  ccusKentaikyoLinked: boolean;
+  healthInsType: string;
+  pensionType: string;
+  employmentInsType: string;
 }
 
 export const DEFAULT_MEMBER_PROFILE: MemberProfile = {
@@ -33,6 +50,18 @@ export const DEFAULT_MEMBER_PROFILE: MemberProfile = {
   hasDriverLicense: false,
   driverLicenseTypes: [],
   driverLicenseExpiry: "",
+  kentaikyoEnrolled: false,
+  kentaikyoNumber: "",
+  kentaikyoMethod: "electronic",
+  kentaikyoCertDate: "",
+  kentaikyoDailyUnit: 0,
+  ccusCardLevel: "",
+  ccusJobCategory: "土工",
+  ccusPosition: "worker",
+  ccusKentaikyoLinked: true,
+  healthInsType: "協会けんぽ",
+  pensionType: "厚生年金",
+  employmentInsType: "加入",
 };
 
 export const HOUSING_TYPE_LABELS: Record<HousingType, string> = {
@@ -46,6 +75,25 @@ export const GENDER_LABELS: Record<string, string> = {
   female: "女性",
   other: "その他",
   "": "未設定",
+};
+
+export const KENTAIKYO_METHOD_LABELS: Record<KentaikyoMethod, string> = {
+  electronic: "電子申請（退職金ポイント）",
+  stamp: "共済証紙（手帳貼付）",
+};
+
+export const CCUS_LEVEL_LABELS: Record<CcusCardLevel, { label: string; badge: string }> = {
+  "": { label: "未登録", badge: "bg-slate-100 text-slate-500 border-slate-300" },
+  level1_white: { label: "レベル1（白）", badge: "bg-white text-slate-800 border-slate-400" },
+  level2_blue: { label: "レベル2（青）", badge: "bg-blue-100 text-blue-900 border-blue-400" },
+  level3_silver: { label: "レベル3（銀）", badge: "bg-slate-200 text-slate-900 border-slate-500" },
+  level4_gold: { label: "レベル4（金）", badge: "bg-amber-100 text-amber-900 border-amber-500" },
+};
+
+export const CCUS_POSITION_LABELS: Record<CcusPosition, string> = {
+  worker: "一般作業員",
+  foreman: "職長・班長",
+  lead_engineer: "主任技術者・監理技術者",
 };
 
 export const DRIVER_LICENSE_OPTIONS: string[] = [
@@ -127,6 +175,16 @@ export function parseMemberProfile(member: any): MemberProfile {
       : "dorm";
   const gd: GenderType =
     p.gender === "male" || p.gender === "female" || p.gender === "other" ? p.gender : "";
+  const km: KentaikyoMethod = p.kentaikyoMethod === "stamp" ? "stamp" : "electronic";
+  const cl: CcusCardLevel =
+    p.ccusCardLevel === "level1_white" ||
+    p.ccusCardLevel === "level2_blue" ||
+    p.ccusCardLevel === "level3_silver" ||
+    p.ccusCardLevel === "level4_gold"
+      ? p.ccusCardLevel
+      : "";
+  const cp: CcusPosition =
+    p.ccusPosition === "foreman" || p.ccusPosition === "lead_engineer" ? p.ccusPosition : "worker";
 
   return {
     birthDate: typeof p.birthDate === "string" ? p.birthDate : "",
@@ -150,6 +208,18 @@ export function parseMemberProfile(member: any): MemberProfile {
       ? p.driverLicenseTypes.map(String).filter(Boolean)
       : [],
     driverLicenseExpiry: typeof p.driverLicenseExpiry === "string" ? p.driverLicenseExpiry : "",
+    kentaikyoEnrolled: Boolean(p.kentaikyoEnrolled),
+    kentaikyoNumber: typeof p.kentaikyoNumber === "string" ? p.kentaikyoNumber : "",
+    kentaikyoMethod: km,
+    kentaikyoCertDate: typeof p.kentaikyoCertDate === "string" ? p.kentaikyoCertDate : "",
+    kentaikyoDailyUnit: Math.max(0, Math.round(Number(p.kentaikyoDailyUnit || 0))),
+    ccusCardLevel: cl,
+    ccusJobCategory: typeof p.ccusJobCategory === "string" && p.ccusJobCategory ? p.ccusJobCategory : "土工",
+    ccusPosition: cp,
+    ccusKentaikyoLinked: p.ccusKentaikyoLinked !== undefined ? Boolean(p.ccusKentaikyoLinked) : true,
+    healthInsType: typeof p.healthInsType === "string" ? p.healthInsType : "協会けんぽ",
+    pensionType: typeof p.pensionType === "string" ? p.pensionType : "厚生年金",
+    employmentInsType: typeof p.employmentInsType === "string" ? p.employmentInsType : "加入",
   };
 }
 

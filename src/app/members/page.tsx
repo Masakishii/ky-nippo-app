@@ -21,6 +21,11 @@ import {
   GENDER_LABELS,
   DRIVER_LICENSE_OPTIONS,
   QUALIFICATION_PRESETS,
+  KENTAIKYO_METHOD_LABELS,
+  CCUS_LEVEL_LABELS,
+  KentaikyoMethod,
+  CcusCardLevel,
+  CcusPosition,
   calcAgeFromBirthDate,
   getLicenseExpiryStatus,
   parseMemberProfile,
@@ -845,6 +850,171 @@ export default function MembersPage() {
             </div>
           </div>
 
+          {/* ⑤ 建退共（建設業退職金共済）＆ 建設キャリアアップ（CCUS）・社会保険 */}
+          <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-3">
+            <h3 className="text-xs font-extrabold text-indigo-950 border-l-4 border-indigo-600 pl-2">
+              ⑤ 建退共（建設業退職金共済）＆ 建設キャリアアップ（CCUS）・社会保険登録
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <label className="flex items-center gap-2 p-2.5 rounded-lg bg-white border border-indigo-300 text-xs font-extrabold text-indigo-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={profile.kentaikyoEnrolled}
+                  onChange={(e) => setProfile({ ...profile, kentaikyoEnrolled: e.target.checked })}
+                  className="w-4 h-4 accent-indigo-700"
+                />
+                <span>建退共 加入対象者</span>
+              </label>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  建退共 被共済者番号（手帳番号）
+                </label>
+                <input
+                  type="text"
+                  value={profile.kentaikyoNumber}
+                  onChange={(e) => setProfile({ ...profile, kentaikyoNumber: e.target.value })}
+                  placeholder="例: 123-4567"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  建退共 納付方式
+                </label>
+                <select
+                  value={profile.kentaikyoMethod}
+                  onChange={(e) =>
+                    setProfile({ ...profile, kentaikyoMethod: e.target.value as KentaikyoMethod })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="electronic">電子申請（退職金ポイント）</option>
+                  <option value="stamp">共済証紙（手帳貼付）</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  建退共 手帳交付・加入日
+                </label>
+                <input
+                  type="date"
+                  value={profile.kentaikyoCertDate}
+                  onChange={(e) => setProfile({ ...profile, kentaikyoCertDate: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  CCUS 技能者ID（14桁）
+                </label>
+                <input
+                  type="text"
+                  value={form.ccusId}
+                  onChange={(e) => setForm({ ...form, ccusId: e.target.value })}
+                  placeholder="14桁の技能者ID"
+                  className="w-full px-3 py-2 text-sm border border-blue-300 rounded-lg bg-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  CCUS カードレベル
+                </label>
+                <select
+                  value={profile.ccusCardLevel}
+                  onChange={(e) =>
+                    setProfile({ ...profile, ccusCardLevel: e.target.value as CcusCardLevel })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">-- 未登録 --</option>
+                  <option value="level1_white">レベル1（白カード）</option>
+                  <option value="level2_blue">レベル2（青カード）</option>
+                  <option value="level3_silver">レベル3（銀カード）</option>
+                  <option value="level4_gold">レベル4（金カード）</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  CCUS 技能職種 / 立場
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={profile.ccusJobCategory}
+                    onChange={(e) => setProfile({ ...profile, ccusJobCategory: e.target.value })}
+                    placeholder="土工・鳶等"
+                    className="w-1/2 px-2.5 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  />
+                  <select
+                    value={profile.ccusPosition}
+                    onChange={(e) =>
+                      setProfile({ ...profile, ccusPosition: e.target.value as CcusPosition })
+                    }
+                    className="w-1/2 px-2 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="worker">一般作業員</option>
+                    <option value="foreman">職長・班長</option>
+                    <option value="lead_engineer">主任技術者</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 p-2.5 rounded-lg bg-white border border-blue-200 text-xs font-bold text-blue-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={profile.ccusKentaikyoLinked}
+                  onChange={(e) =>
+                    setProfile({ ...profile, ccusKentaikyoLinked: e.target.checked })
+                  }
+                  className="w-4 h-4 accent-blue-700"
+                />
+                <span>CCUS就業履歴→建退共連携</span>
+              </label>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">健康保険</label>
+                <input
+                  type="text"
+                  value={profile.healthInsType}
+                  onChange={(e) => setProfile({ ...profile, healthInsType: e.target.value })}
+                  placeholder="協会けんぽ / 建設国保"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">年金保険</label>
+                <input
+                  type="text"
+                  value={profile.pensionType}
+                  onChange={(e) => setProfile({ ...profile, pensionType: e.target.value })}
+                  placeholder="厚生年金 / 国民年金"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">雇用保険</label>
+                <select
+                  value={profile.employmentInsType}
+                  onChange={(e) => setProfile({ ...profile, employmentInsType: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="加入">加入</option>
+                  <option value="適用除外(一人親方・役員等)">適用除外(一人親方・役員等)</option>
+                  <option value="未加入">未加入</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           {/* ④ 緊急連絡先（氏名・続柄・電話番号・住所） */}
           <div className="p-4 rounded-xl bg-rose-50/50 border border-rose-200 space-y-3">
             <h3 className="text-xs font-extrabold text-rose-950 border-l-4 border-rose-600 pl-2">
@@ -1139,6 +1309,18 @@ export default function MembersPage() {
                           <div className="mt-1 text-slate-600">{getBranchLabel(m.branchId)}</div>
                           <div className="text-slate-400">
                             {m.affiliation === "partner" ? "協力会社" : "自社"}
+                          </div>
+                          <div className="mt-1 space-y-0.5">
+                            {prof.kentaikyoEnrolled && (
+                              <div className="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold mr-1">
+                                建退共:{prof.kentaikyoMethod === "electronic" ? "電子" : "証紙"}
+                              </div>
+                            )}
+                            {m.ccusId && (
+                              <div className="inline-block px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-mono">
+                                CCUS:{CCUS_LEVEL_LABELS[prof.ccusCardLevel]?.label || "済"}
+                              </div>
+                            )}
                           </div>
                         </td>
 

@@ -1,6 +1,7 @@
 "use client";
 import VisibilityMatrixPanel, { DEFAULT_VISIBILITY_MATRIX, VisibilityPolicyMatrix, normalizeVisibilityPolicy, canUserAccessFeature } from "@/components/VisibilityMatrixPanel";
 import { parseMemberProfile, HOUSING_TYPE_LABELS } from "@/lib/memberProfile";
+import KentaikyoCcusPanel from "@/components/KentaikyoCcusPanel";
 import PersonalCashbookAnalytics from "@/components/PersonalCashbookAnalytics";
 import BranchAndVehicleManager from "@/components/BranchAndVehicleManager";
 import CustomReportStudio from "@/components/CustomReportStudio";
@@ -924,6 +925,7 @@ export default function KyNippoApp() {
 
   // ステップA：組織・アカウント種別・権限・会社ごとの現場管理
   const [orgInfo, setOrgInfo] = useState<OrgInfo | null>(null);
+  const [orgAdminSubTab, setOrgAdminSubTab] = useState<"org" | "kentaikyo_ccus">("org");
 
   useEffect(() => {
     if (orgInfo?.id) {
@@ -5031,10 +5033,26 @@ const handleSaveRecord = async (e: React.FormEvent) => {
                     📒 預り金・債務台帳
                   </button>
                 )}
+                {isManagerMode && canAccessAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrgAdminSubTab("kentaikyo_ccus");
+                      setReportFormat("org_admin");
+                    }}
+                    className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
+                      reportFormat === "org_admin" && orgAdminSubTab === "kentaikyo_ccus"
+                        ? "bg-indigo-700 text-white border-indigo-700"
+                        : "bg-indigo-50 text-indigo-900 border-indigo-300 hover:bg-indigo-100"
+                    }`}
+                  >
+                    🏗️ 建退共・CCUS処理
+                  </button>
+                )}
                 {isManagerMode && canAccessUnitPrices && (
                   <button
                     type="button"
-                    onClick={() => setReportFormat("org_admin")}
+                    onClick={() => { setOrgAdminSubTab("org"); setReportFormat("org_admin"); }}
                     className={`py-2 px-2 min-w-0 leading-tight text-center rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 border ${
                       reportFormat === "org_admin"
                         ? "bg-emerald-700 text-white border-emerald-700"
@@ -5941,6 +5959,53 @@ const handleSaveRecord = async (e: React.FormEvent) => {
             )}
 
 {reportFormat === "org_admin" && (
+              <div className="no-print mb-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOrgAdminSubTab("org")}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-extrabold border ${
+                    orgAdminSubTab === "org"
+                      ? "bg-emerald-700 text-white border-emerald-700"
+                      : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  🏢 組織・拠点・現場マスタ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrgAdminSubTab("kentaikyo_ccus")}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-extrabold border ${
+                    orgAdminSubTab === "kentaikyo_ccus"
+                      ? "bg-indigo-700 text-white border-indigo-700"
+                      : "bg-white text-indigo-900 border-indigo-300 hover:bg-indigo-50"
+                  }`}
+                >
+                  🏗️ 建退共（証紙・電子ポイント）＆ CCUS（就業履歴・登録）
+                </button>
+              </div>
+            )}
+            {reportFormat === "org_admin" && orgAdminSubTab === "kentaikyo_ccus" && (
+              <div className="mb-4">
+                <KentaikyoCcusPanel
+                  records={records}
+                  members={orgMembers}
+                  orgSites={orgSites}
+                  companyName={orgInfo?.name || currentUser.companyName}
+                  defaultMonth={String(reportMonth || "")}
+                  onRefreshMembers={() => {
+                    if (!orgInfo?.id) return;
+                    fetch(`/api/org/members?organizationId=${encodeURIComponent(orgInfo.id)}`)
+                      .then((r) => (r.ok ? r.json() : null))
+                      .then((list) => {
+                        if (Array.isArray(list)) setOrgMembers(list);
+                      })
+                      .catch(() => {});
+                  }}
+                  onShowToast={showToast}
+                />
+              </div>
+            )}
+            {reportFormat === "org_admin" && (
               <div className="mb-4">
                 <BranchAndVehicleManager
                   organizationId={orgInfo?.id}
