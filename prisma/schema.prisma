@@ -295,3 +295,50 @@ model StorageSyncConfig {
 
   @@unique([scopeKey, provider])
 }
+model ChatOrgSetting {
+  id             String   @id @default(cuid())
+  scopeKey       String   @unique
+  defaultWebhook String   @default("")
+  updatedAt      DateTime @updatedAt
+}
+
+model ChatRoom {
+  roomId         String   @id
+  scopeKey       String
+  organizationId String?
+  roomName       String
+  koubanNo       String   @default("")
+  passcode       String   @default("")
+  discordWebhook String   @default("")
+  workEndDate    String   @default("")
+  expiresAt      BigInt
+  closedManually Boolean  @default(false)
+  maxMembers     Int      @default(5)
+  createdAt      BigInt
+
+  @@index([scopeKey, createdAt])
+}
+
+model ChatMember {
+  memberId    String
+  roomId      String
+  displayName String
+  joinedAt    BigInt
+
+  @@id([roomId, memberId])
+  @@index([roomId, joinedAt])
+}
+
+model ChatMessage {
+  id         Int    @id @default(autoincrement())
+  roomId     String
+  senderId   String
+  senderName String
+  targetId   String @default("ALL")
+  targetName String @default("全員")
+  body       String @default("")
+  imagePath  String @default("")
+  createdAt  BigInt
+
+  @@index([roomId, id])
+}
