@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccessContext } from "@/lib/access";
+import { deleteRoomUploadDir } from "@/lib/chatHelper";
 
 export async function POST(req: Request, context: { params: Promise<{ roomId: string }> }) {
   const ctx = await getAccessContext();
@@ -21,6 +22,17 @@ export async function POST(req: Request, context: { params: Promise<{ roomId: st
     });
     return NextResponse.json({ ok: true });
   }
+
+  if (body.action === "delete") {
+    await prisma.$transaction([
+      (prisma as any).chatMessage.deleteMany({ where: { roomId } }),
+      (prisma as any).chatMember.deleteMany({ where: { roomId } }),
+      (prisma as any).chatRoom.delete({ where: { roomId } }),
+    ]);
+    deleteRoomUploadDir(roomId);
+    return NextResponse.json({ ok: true });
+  }
+
   if (body.action === "webhook") {
     const url = String(body.discord_webhook || "").trim();
     if (url && !url.startsWith("https://")) {

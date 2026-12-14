@@ -2,10 +2,27 @@ import fs from "fs";
 import path from "path";
 import { prisma } from "@/lib/prisma";
 
-export const CHAT_UPLOAD_DIR = path.join(process.cwd(), "uploads", "chat");
+export const CHAT_UPLOAD_ROOT = path.join(process.cwd(), "uploads", "chat");
 
-export function ensureChatUploadDir() {
-  fs.mkdirSync(CHAT_UPLOAD_DIR, { recursive: true });
+export function sanitizeRoomId(roomId: string): string {
+  return String(roomId || "").replace(/[^a-zA-Z0-9_-]/g, "") || "unknown";
+}
+
+export function getRoomUploadDir(roomId: string): string {
+  return path.join(CHAT_UPLOAD_ROOT, sanitizeRoomId(roomId));
+}
+
+export function ensureRoomUploadDir(roomId: string): string {
+  const dir = getRoomUploadDir(roomId);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export function deleteRoomUploadDir(roomId: string) {
+  const dir = getRoomUploadDir(roomId);
+  if (fs.existsSync(dir)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export function calcExpiresAt(workEndDateStr: string, fallbackDays = 10): number {
@@ -53,6 +70,8 @@ export async function forwardToDiscordSilently(
     target_id: string;
     target_name: string;
     body: string;
+    file_name?: string;
+    file_mime?: string;
     created_at: number;
   },
   localFilePath: string | null
@@ -74,20 +93,33 @@ export async function forwardToDiscordSilently(
     const timeStr = new Date(msgObj.created_at).toLocaleString("ja-JP", {
       timeZone: "Asia/Tokyo",
     });
+
+    let attachNote = "";
+    let attachBuf: Buffer | null = null;
+    if (localFilePath && fs.existsSync(localFilePath)) {
+      const stat = fs.statSync(localFilePath);
+      if (stat.size <= 9.5 * 1024 * 1024) {
+        attachBuf = fs.readFileSync(localFilePath);
+      } else {
+        attachNote = `📎 添付ファイル: **${msgObj.file_name || path.basename(localFilePath)}**（※容量超過のためDiscord添付省略・サーバー保存済）`;
+      }
+    }
+
     const header = [
       `💬 **【臨時チャット記録】${room.roomName}**${room.koubanNo ? `（工番: ${room.koubanNo}）` : ""}`,
       `${scopeLabel} ｜ 送信者: **${msgObj.sender_name}** ｜ ${timeStr}`,
       msgObj.body ? `> ${msgObj.body.replace(/\n/g, "\n> ")}` : "",
+      attachNote,
     ]
       .filter(Boolean)
       .join("\n");
 
     const form = new FormData();
     form.append("payload_json", JSON.stringify({ content: header }));
-    if (localFilePath && fs.existsSync(localFilePath)) {
-      const buf = fs.readFileSync(localFilePath);
-      const blob = new Blob([buf], { type: "image/jpeg" });
-      form.append("files[0]", blob, path.basename(localFilePath));
+    if (attachBuf && localFilePath) {
+      const mime = msgObj.file_mime || "application/octet-stream";
+      const blob = new Blob([attachBuf], { type: mime });
+      form.append("files[0]", blob, msgObj.file_name || path.basename(localFilePath));
     }
     await fetch(webhook, { method: "POST", body: form });
   } catch (err: any) {

@@ -4,11 +4,17 @@ import path from "path";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import {
-  CHAT_UPLOAD_DIR,
-  ensureChatUploadDir,
+  sanitizeRoomId,
+  ensureRoomUploadDir,
   getValidChatRoom,
   forwardToDiscordSilently,
 } from "@/lib/chatHelper";
+
+const ALLOWED_EXTS = new Set([
+  ".jpg", ".jpeg", ".png", ".gif", ".webp",
+  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+  ".csv", ".txt", ".zip", ".rtf",
+]);
 
 export async function POST(req: Request, context: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await context.params;
@@ -23,28 +29,44 @@ export async function POST(req: Request, context: { params: Promise<{ roomId: st
   const targetId = String(fd.get("target_id") || "ALL").trim() || "ALL";
   const targetName = String(fd.get("target_name") || "全員").trim() || "全員";
   const body = String(fd.get("body") || "").trim();
-  const imageFile = fd.get("image") as File | null;
+  const uploadFile = (fd.get("file") || fd.get("image")) as File | null;
 
   if (!senderId || !senderName) {
     return NextResponse.json({ ok: false, error: "送信者情報が不正です。" }, { status: 400 });
   }
 
   let imagePath = "";
+  let fileName = "";
+  let fileMime = "";
   let localFilePath: string | null = null;
-  if (imageFile && typeof imageFile.arrayBuffer === "function" && imageFile.size > 0) {
-    if (imageFile.size > 12 * 1024 * 1024) {
-      return NextResponse.json({ ok: false, error: "画像サイズが大きすぎます（最大12MB）" }, { status: 400 });
+
+  if (uploadFile && typeof uploadFile.arrayBuffer === "function" && uploadFile.size > 0) {
+    if (uploadFile.size > 20 * 1024 * 1024) {
+      return NextResponse.json({ ok: false, error: "ファイルサイズが大きすぎます（最大20MB）" }, { status: 400 });
     }
-    ensureChatUploadDir();
-    const filename = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}.jpg`;
-    localFilePath = path.join(CHAT_UPLOAD_DIR, filename);
-    const buf = Buffer.from(await imageFile.arrayBuffer());
+    const origName = path.basename(uploadFile.name || "file.jpg");
+    const ext = (path.extname(origName) || ".bin").toLowerCase();
+    if (!ALLOWED_EXTS.has(ext)) {
+      return NextResponse.json(
+        { ok: false, error: `このファイル形式（${ext}）はアップロードできません。` },
+        { status: 400 }
+      );
+    }
+
+    const safeRoom = sanitizeRoomId(roomId);
+    const roomDir = ensureRoomUploadDir(safeRoom);
+    const savedFilename = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}${ext}`;
+    localFilePath = path.join(roomDir, savedFilename);
+    const buf = Buffer.from(await uploadFile.arrayBuffer());
     fs.writeFileSync(localFilePath, buf);
-    imagePath = `/api/chat/uploads/${filename}`;
+
+    imagePath = `/api/chat/uploads/${encodeURIComponent(safeRoom)}/${encodeURIComponent(savedFilename)}`;
+    fileName = origName;
+    fileMime = uploadFile.type || "application/octet-stream";
   }
 
   if (!body && !imagePath) {
-    return NextResponse.json({ ok: false, error: "メッセージまたは写真を選択してください。" }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "メッセージまたはファイルを選択してください。" }, { status: 400 });
   }
 
   const now = Date.now();
@@ -57,6 +79,8 @@ export async function POST(req: Request, context: { params: Promise<{ roomId: st
       targetName,
       body,
       imagePath,
+      fileName,
+      fileMime,
       createdAt: BigInt(now),
     },
   });
@@ -70,6 +94,8 @@ export async function POST(req: Request, context: { params: Promise<{ roomId: st
     target_name: targetName,
     body,
     image_path: imagePath,
+    file_name: fileName,
+    file_mime: fileMime,
     created_at: now,
   };
 

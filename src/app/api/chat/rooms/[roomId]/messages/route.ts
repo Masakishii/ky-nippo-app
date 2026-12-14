@@ -43,6 +43,8 @@ export async function GET(req: Request, context: { params: Promise<{ roomId: str
       target_name: m.targetName,
       body: m.body,
       image_path: m.imagePath,
+      file_name: m.fileName || "",
+      file_mime: m.fileMime || "",
       created_at: Number(m.createdAt),
     })),
     members: members.map((m: any) => ({

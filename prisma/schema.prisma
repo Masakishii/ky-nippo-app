@@ -338,6 +338,8 @@ model ChatMessage {
   targetName String @default("全員")
   body       String @default("")
   imagePath  String @default("")
+  fileName   String @default("")
+  fileMime   String @default("")
   createdAt  BigInt
 
   @@index([roomId, id])

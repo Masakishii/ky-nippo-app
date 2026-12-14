@@ -20,6 +20,8 @@ type ChatMsg = {
   target_name: string;
   body: string;
   image_path: string;
+  file_name?: string;
+  file_mime?: string;
   created_at: number;
 };
 
@@ -33,6 +35,12 @@ function getDeviceId() {
     localStorage.setItem(DEVICE_KEY, id);
   }
   return id;
+}
+
+function isImageAttachment(m: ChatMsg): boolean {
+  if (!m.image_path) return false;
+  if (m.file_mime) return m.file_mime.startsWith("image/");
+  return /\.(jpe?g|png|gif|webp)$/i.test(m.image_path);
 }
 
 export default function ChatRoomPage() {
@@ -54,8 +62,7 @@ export default function ChatRoomPage() {
   const [readUpTo, setReadUpTo] = useState<Record<string, number>>({});
 
   const [inputText, setInputText] = useState("");
-  const [selectedBlob, setSelectedBlob] = useState<Blob | null>(null);
-  const [previewUrl, setPreviewUrl] = useState("");
+  const [selectedFile, setSelectedFile] = useState<{ blob: Blob; name: string; isImage: boolean; previewUrl: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [showMention, setShowMention] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState("");
@@ -116,8 +123,7 @@ export default function ChatRoomPage() {
         lastMsgIdRef.current = incoming[incoming.length - 1].id;
         setMessages((prev) => {
           const seen = new Set(prev.map((x) => x.id));
-          const merged = [...prev, ...incoming.filter((x) => !seen.has(x.id))];
-          return merged;
+          return [...prev, ...incoming.filter((x) => !seen.has(x.id))];
         });
       }
     } catch {}
@@ -164,46 +170,64 @@ export default function ChatRoomPage() {
     setJoined(true);
   };
 
-  const handleSelectImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const maxEdge = 1280;
-        let w = img.width;
-        let h = img.height;
-        if (Math.max(w, h) > maxEdge) {
-          const r = maxEdge / Math.max(w, h);
-          w = Math.round(w * r);
-          h = Math.round(h * r);
-        }
-        const c = document.createElement("canvas");
-        c.width = w;
-        c.height = h;
-        c.getContext("2d")?.drawImage(img, 0, 0, w, h);
-        c.toBlob(
-          (blob) => {
-            if (blob) {
-              setSelectedBlob(blob);
-              setPreviewUrl(c.toDataURL("image/jpeg", 0.82));
-            }
-          },
-          "image/jpeg",
-          0.82
-        );
-      };
-      img.src = String(ev.target?.result || "");
-    };
-    reader.readAsDataURL(file);
     e.target.value = "";
+
+    if (file.type.startsWith("image/")) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxEdge = 1280;
+          let w = img.width;
+          let h = img.height;
+          if (Math.max(w, h) > maxEdge) {
+            const r = maxEdge / Math.max(w, h);
+            w = Math.round(w * r);
+            h = Math.round(h * r);
+          }
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          c.getContext("2d")?.drawImage(img, 0, 0, w, h);
+          c.toBlob(
+            (blob) => {
+              if (blob) {
+                setSelectedFile({
+                  blob,
+                  name: file.name.replace(/\.[^.]+$/, "") + ".jpg",
+                  isImage: true,
+                  previewUrl: c.toDataURL("image/jpeg", 0.82),
+                });
+              }
+            },
+            "image/jpeg",
+            0.82
+          );
+        };
+        img.src = String(ev.target?.result || "");
+      };
+      reader.readAsDataURL(file);
+    } else {
+      if (file.size > 20 * 1024 * 1024) {
+        alert("ファイルサイズは20MB以下にしてください。");
+        return;
+      }
+      setSelectedFile({
+        blob: file,
+        name: file.name,
+        isImage: false,
+        previewUrl: "",
+      });
+    }
   };
 
   const handleSend = async (e?: React.FormEvent, quickText?: string) => {
     if (e) e.preventDefault();
     const body = (quickText ?? inputText).trim();
-    if (!body && !selectedBlob) return;
+    if (!body && !selectedFile) return;
     setSending(true);
     try {
       const peer = activeTargetId === "ALL" ? null : members.find((m) => m.member_id === activeTargetId);
@@ -213,7 +237,9 @@ export default function ChatRoomPage() {
       fd.append("target_id", activeTargetId);
       fd.append("target_name", peer ? peer.display_name : "全員");
       fd.append("body", body);
-      if (selectedBlob) fd.append("image", selectedBlob, `chat_${Date.now()}.jpg`);
+      if (selectedFile) {
+        fd.append("file", selectedFile.blob, selectedFile.name);
+      }
 
       const res = await fetch(`/api/chat/rooms/${encodeURIComponent(roomId)}/send`, {
         method: "POST",
@@ -222,8 +248,7 @@ export default function ChatRoomPage() {
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "送信失敗");
       setInputText("");
-      setSelectedBlob(null);
-      setPreviewUrl("");
+      setSelectedFile(null);
       await pollMessages();
     } catch (err: any) {
       alert(err.message);
@@ -355,6 +380,7 @@ export default function ChatRoomPage() {
           visibleMsgs.map((m) => {
             const isMine = m.sender_id === myMemberId;
             const isMentioned = !isMine && activeTargetId === "ALL" && (m.body.includes(`@${displayName}`) || m.body.includes("@全員"));
+            const isImg = isImageAttachment(m);
             return (
               <div key={m.id} className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}>
                 <div className="text-[10px] text-slate-400 mb-0.5 px-1">
@@ -369,13 +395,26 @@ export default function ChatRoomPage() {
                       : "bg-slate-800 border border-slate-700 text-slate-100"
                   }`}
                 >
-                  {m.image_path && (
+                  {m.image_path && isImg && (
                     <img
                       src={m.image_path}
-                      alt="添付写真"
+                      alt={m.file_name || "添付写真"}
                       onClick={() => setLightboxSrc(m.image_path)}
                       className="max-h-52 rounded-xl mb-1.5 cursor-pointer"
                     />
+                  )}
+                  {m.image_path && !isImg && (
+                    <a
+                      href={m.image_path}
+                      download={m.file_name || "download"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 px-2.5 py-2 mb-1.5 rounded-xl bg-slate-950/60 border border-white/20 hover:bg-slate-950/90 text-cyan-200 font-bold"
+                    >
+                      <span>📄</span>
+                      <span className="truncate max-w-[180px]">{m.file_name || "添付ファイル"}</span>
+                      <span className="text-[10px] underline shrink-0">開く</span>
+                    </a>
                   )}
                   {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
                 </div>
@@ -404,19 +443,22 @@ export default function ChatRoomPage() {
         </div>
       )}
 
-      {previewUrl && (
-        <div className="px-3 py-2 bg-slate-800 border-t border-slate-700 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <img src={previewUrl} alt="preview" className="h-10 w-10 object-cover rounded-lg" />
-            <span className="text-xs text-cyan-300 font-bold">📷 圧縮済み写真</span>
+      {selectedFile && (
+        <div className="px-3 py-2 bg-slate-800 border-t border-slate-700 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {selectedFile.isImage ? (
+              <img src={selectedFile.previewUrl} alt="preview" className="h-10 w-10 object-cover rounded-lg shrink-0" />
+            ) : (
+              <span className="text-xl shrink-0">📄</span>
+            )}
+            <span className="text-xs text-cyan-300 font-bold truncate">
+              {selectedFile.isImage ? `📷 ${selectedFile.name}（圧縮済）` : selectedFile.name}
+            </span>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setSelectedBlob(null);
-              setPreviewUrl("");
-            }}
-            className="px-2 py-1 bg-rose-900 text-rose-200 rounded text-xs"
+            onClick={() => setSelectedFile(null)}
+            className="px-2 py-1 bg-rose-900 text-rose-200 rounded text-xs shrink-0"
           >
             ✕ 取消
           </button>
@@ -437,9 +479,17 @@ export default function ChatRoomPage() {
           ))}
         </div>
         <form onSubmit={(e) => handleSend(e)} className="flex items-end gap-1.5">
-          <label className="p-2.5 rounded-xl bg-teal-700 text-white font-bold cursor-pointer shrink-0">
-            📷
-            <input type="file" accept="image/*" onChange={handleSelectImage} className="hidden" />
+          <label
+            className="p-2.5 rounded-xl bg-teal-700 hover:bg-teal-600 text-white font-bold cursor-pointer shrink-0"
+            title="写真・PDF・Excel・Word等を添付"
+          >
+            📎
+            <input
+              type="file"
+              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip"
+              onChange={handleSelectFile}
+              className="hidden"
+            />
           </label>
           {activeTargetId === "ALL" && (
             <button

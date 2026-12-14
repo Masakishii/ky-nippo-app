@@ -153,6 +153,19 @@ export default function ChatAdminPage() {
     }
   };
 
+  const handleDeleteRoom = async (id: string, name: string) => {
+    if (!confirm(`ルーム「${name}」と、その中のメッセージ・添付ファイル（フォルダごと）を完全に削除しますか？\n※この操作は取り消せません。`)) return;
+    const res = await fetch(`/api/chat/rooms/${encodeURIComponent(id)}/admin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete" }),
+    });
+    if (res.ok) {
+      await loadOverview();
+      showNotice("ルームと添付ファイルフォルダを完全に削除しました");
+    }
+  };
+
   const handleCloseRoom = async (id: string) => {
     if (!confirm("この臨時チャットを今すぐ強制終了しますか？")) return;
     const res = await fetch(`/api/chat/rooms/${encodeURIComponent(id)}/admin`, {
@@ -383,6 +396,13 @@ export default function ChatAdminPage() {
                           </button>
                         </>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRoom(r.room_id, r.room_name)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900 text-rose-300 border border-rose-800/60 font-bold"
+                      >
+                        🗑️ 削除
+                      </button>
                     </div>
                   </div>
                 );
