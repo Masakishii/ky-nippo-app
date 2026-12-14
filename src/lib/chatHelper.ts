@@ -118,7 +118,7 @@ export async function forwardToDiscordSilently(
     form.append("payload_json", JSON.stringify({ content: header }));
     if (attachBuf && localFilePath) {
       const mime = msgObj.file_mime || "application/octet-stream";
-      const blob = new Blob([attachBuf], { type: mime });
+      const blob = new Blob([new Uint8Array(attachBuf)], { type: mime });
       form.append("files[0]", blob, msgObj.file_name || path.basename(localFilePath));
     }
     await fetch(webhook, { method: "POST", body: form });
