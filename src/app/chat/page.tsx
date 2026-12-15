@@ -22,6 +22,13 @@ export default function ChatAdminPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState("");
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [standaloneMode, setStandaloneMode] = useState<"login" | "register">("login");
+  const [saUsername, setSaUsername] = useState("");
+  const [saDisplayName, setSaDisplayName] = useState("");
+  const [saPassword, setSaPassword] = useState("");
+  const [saBusy, setSaBusy] = useState(false);
+  const [saErr, setSaErr] = useState("");
   const [orgName, setOrgName] = useState("");
   const [defaultWebhook, setDefaultWebhook] = useState("");
   const [sites, setSites] = useState<SiteOption[]>([]);
@@ -46,6 +53,7 @@ export default function ChatAdminPage() {
         return;
       }
       setAuthError("");
+      setIsStandalone(Boolean(data.isStandalone));
       setOrgName(data.orgName || "");
       setDefaultWebhook(data.defaultWebhook || "");
       setSites(data.sites || []);
@@ -189,15 +197,122 @@ export default function ChatAdminPage() {
     return <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">読み込み中...</div>;
   }
 
+  const handleStandaloneAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaBusy(true);
+    setSaErr("");
+    try {
+      const res = await fetch("/api/chat/standalone/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: standaloneMode,
+          username: saUsername,
+          displayName: saDisplayName,
+          password: saPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setSaErr(data.error || "認証に失敗しました");
+        return;
+      }
+      setSaPassword("");
+      await loadOverview();
+    } catch {
+      setSaErr("通信エラーが発生しました");
+    } finally {
+      setSaBusy(false);
+    }
+  };
+
+  const handleStandaloneLogout = async () => {
+    await fetch("/api/chat/standalone/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "logout" }),
+    });
+    setIsStandalone(false);
+    await loadOverview();
+  };
+
   if (authError) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
-          <h1 className="text-lg font-bold">臨時・現場チャット 管理者画面</h1>
-          <p className="text-xs text-rose-300">{authError}</p>
-          <Link href="/" className="inline-block px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold">
-            トップページでログインする
-          </Link>
+        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+          <div className="text-center space-y-1">
+            <h1 className="text-lg font-bold">臨時・現場チャット</h1>
+            <p className="text-xs text-slate-400">単体アカウントでログイン・新規作成（有効期限：最終投稿から3か月）</p>
+          </div>
+
+          <div className="flex rounded-xl bg-slate-950 p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => { setStandaloneMode("login"); setSaErr(""); }}
+              className={`flex-1 py-2 rounded-lg ${standaloneMode === "login" ? "bg-sky-600 text-white" : "text-slate-400"}`}
+            >
+              ログイン
+            </button>
+            <button
+              type="button"
+              onClick={() => { setStandaloneMode("register"); setSaErr(""); }}
+              className={`flex-1 py-2 rounded-lg ${standaloneMode === "register" ? "bg-emerald-600 text-white" : "text-slate-400"}`}
+            >
+              新規アカウント作成
+            </button>
+          </div>
+
+          <form onSubmit={handleStandaloneAuth} className="space-y-3 text-xs">
+            <div>
+              <label className="block text-slate-300 font-bold mb-1">アカウント名（ログインID）</label>
+              <input
+                type="text"
+                required
+                value={saUsername}
+                onChange={(e) => setSaUsername(e.target.value)}
+                placeholder="例: tanaka01"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+              />
+            </div>
+            {standaloneMode === "register" && (
+              <div>
+                <label className="block text-slate-300 font-bold mb-1">表示名（チャットに表示される名前）</label>
+                <input
+                  type="text"
+                  required
+                  value={saDisplayName}
+                  onChange={(e) => setSaDisplayName(e.target.value)}
+                  placeholder="例: 田中 太郎"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                />
+              </div>
+            )}
+            <div>
+              <label className="block text-slate-300 font-bold mb-1">パスワード</label>
+              <input
+                type="password"
+                required
+                value={saPassword}
+                onChange={(e) => setSaPassword(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+              />
+            </div>
+            {saErr && <p className="text-rose-400 font-bold">{saErr}</p>}
+            <button
+              type="submit"
+              disabled={saBusy}
+              className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold disabled:opacity-50"
+            >
+              {saBusy ? "処理中..." : standaloneMode === "register" ? "アカウントを作成して開始" : "ログイン"}
+            </button>
+          </form>
+
+          <div className="pt-3 border-t border-slate-800 text-center space-y-2">
+            <p className="text-[11px] text-slate-400">KY-Nippo をご利用の方はこちらからログイン</p>
+            <Link href="/" className="inline-block px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
+              KY-Nippo トップページへ
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -205,6 +320,14 @@ export default function ChatAdminPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6">
+      {isStandalone && (
+        <div className="max-w-5xl mx-auto mb-3 px-4 py-2 rounded-xl bg-emerald-950/60 border border-emerald-700/50 flex items-center justify-between text-xs">
+          <span className="text-emerald-200 font-bold">💬 単体チャットモード：{orgName}（ルーム期限：最終投稿から3か月）</span>
+          <button type="button" onClick={handleStandaloneLogout} className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">
+            ログアウト
+          </button>
+        </div>
+      )}
       <div className="max-w-5xl mx-auto space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
           <div>

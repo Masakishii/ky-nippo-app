@@ -344,3 +344,22 @@ model ChatMessage {
 
   @@index([roomId, id])
 }
+
+
+model ChatStandaloneUser {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  displayName  String
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model ChatArchiveLog {
+  id             String    @id @default(cuid())
+  roomId         String    @unique
+  roomName       String
+  remoteFolder   String
+  archivedAt     DateTime  @default(now())
+  deleteAfterAt  DateTime
+  deletedAt      DateTime?
+}

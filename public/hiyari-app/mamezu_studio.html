@@ -3779,37 +3779,7 @@
 <style>
   @media print { #ky-storage-float-link { display: none !important; } }
 </style>
-<script>
-  (function () {
-    if (window.self !== window.top) return; // ハブ(iframe)内では親のボタンを使うため非表示
-    if (document.getElementById("ky-storage-float-link")) return;
-    var a = document.createElement("a");
-    a.id = "ky-storage-float-link";
-    a.href = "/settings/storage";
-    a.title = "Nextcloud / SharePoint 外部保存設定を開く";
-    a.textContent = "☁️ 外部保存設定";
-    a.style.cssText = [
-      "position:fixed",
-      "bottom:16px",
-      "right:16px",
-      "z-index:99999",
-      "display:inline-flex",
-      "align-items:center",
-      "gap:6px",
-      "padding:8px 14px",
-      "border-radius:9999px",
-      "border:1px solid #a5b4fc",
-      "background:rgba(255,255,255,0.95)",
-      "color:#312e81",
-      "font-size:12px",
-      "font-weight:700",
-      "text-decoration:none",
-      "box-shadow:0 4px 12px rgba(0,0,0,0.15)",
-      "font-family:sans-serif"
-    ].join(";");
-    document.body.appendChild(a);
-  })();
-</script>
+<script src="/genba-suite/storage_float_helper.js"></script>
 
 </body>
 </html>

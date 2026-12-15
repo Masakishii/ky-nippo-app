@@ -99,6 +99,13 @@ export async function POST(req: Request, context: { params: Promise<{ roomId: st
     created_at: now,
   };
 
+  // 単体チャットルームは最終投稿から3か月(90日)へ有効期限を自動延長
+  if (String(check.room.scopeKey || "").startsWith("standalone:")) {
+    await (prisma as any).chatRoom.update({
+      where: { roomId },
+      data: { expiresAt: BigInt(Date.now() + 90 * 24 * 60 * 60 * 1000) },
+    }).catch(() => {});
+  }
   void forwardToDiscordSilently(check.room, msgObj, localFilePath);
   return NextResponse.json({ ok: true, message: msgObj });
 }

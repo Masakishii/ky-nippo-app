@@ -2,13 +2,18 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getAccessContext } from "@/lib/access";
+import { getStandaloneChatUser } from "@/lib/chatStandaloneAuth";
 import { calcExpiresAt, serializePublicRoom } from "@/lib/chatHelper";
 
 export async function POST(req: Request) {
   const ctx = await getAccessContext();
-  if (!ctx || (!ctx.isManager && !ctx.isOrgRepresentative && ctx.accountType !== "personal")) {
-    return NextResponse.json({ ok: false, error: "ルーム作成には管理者ログインが必要です" }, { status: 403 });
+  const standaloneUser = !ctx ? await getStandaloneChatUser() : null;
+  const isNippoAllowed = Boolean(ctx && (ctx.isManager || ctx.isOrgRepresentative || ctx.accountType === "personal"));
+  if (!isNippoAllowed && !standaloneUser) {
+    return NextResponse.json({ ok: false, error: "ルーム作成にはログインが必要です" }, { status: 403 });
   }
+  const effectiveScopeKey = isNippoAllowed ? ctx!.scopeKey : `standalone:${standaloneUser.id}`;
+  const effectiveOrgId = isNippoAllowed ? ctx!.organizationId : null;
 
   const body = await req.json().catch(() => ({}));
   const rawId = String(body.room_id || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -20,10 +25,10 @@ export async function POST(req: Request) {
   const passcode = String(body.passcode || "").trim();
   const discordWebhook = String(body.discord_webhook || "").trim();
   const workEndDate = String(body.work_end_date || "").trim();
-  const expiresAt = BigInt(calcExpiresAt(workEndDate, 10));
+  const expiresAt = isNippoAllowed ? BigInt(calcExpiresAt(workEndDate, 10)) : BigInt(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
   const existing = await (prisma as any).chatRoom.findUnique({ where: { roomId } });
-  if (existing && existing.scopeKey !== ctx.scopeKey) {
+  if (existing && existing.scopeKey !== effectiveScopeKey) {
     return NextResponse.json(
       { ok: false, error: "そのルームIDは既に使用されています。別のIDを指定してください。" },
       { status: 409 }
@@ -46,8 +51,8 @@ export async function POST(req: Request) {
     : await (prisma as any).chatRoom.create({
         data: {
           roomId,
-          scopeKey: ctx.scopeKey,
-          organizationId: ctx.organizationId,
+          scopeKey: effectiveScopeKey,
+          organizationId: effectiveOrgId,
           roomName,
           koubanNo,
           passcode,
