@@ -363,3 +363,17 @@ model ChatArchiveLog {
   deleteAfterAt  DateTime
   deletedAt      DateTime?
 }
+
+
+model ZumenMemoProject {
+  id          String   @id @default(cuid())
+  userId      String
+  koubanNo    String
+  projectName String
+  dataJson    String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, koubanNo])
+  @@index([userId, updatedAt])
+}
