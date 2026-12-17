@@ -9,6 +9,7 @@ interface MamezuCanvasProps {
   height?: number;
   initialObjects?: any[];
   onExportPng?: (dataUrl: string, objects: any[]) => void;
+  onSendToZumen?: (payload: { title: string; pngDataUrl: string; jsonData: string }) => void;
 }
 
 const QUICK_TOOLS: { id: MamezuToolId; icon: string; short: string }[] = [
@@ -34,12 +35,10 @@ const QUICK_TOOLS: { id: MamezuToolId; icon: string; short: string }[] = [
 
 const COLORS = ["#dc2626", "#2563eb", "#059669", "#d97706", "#111827", "#7c3aed"];
 
-export default function MamezuCanvas({
-  width = 960,
+export default function MamezuCanvas({ width = 960,
   height = 560,
   initialObjects,
-  onExportPng,
-}: MamezuCanvasProps) {
+  onExportPng, onSendToZumen }: MamezuCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<ReturnType<typeof createMamezuEngine> | null>(null);
 
@@ -59,17 +58,36 @@ export default function MamezuCanvas({
     dimExtStyle: "tick_short",
     cadSnap: true,
     selectedCount: 0,
+    selectedType: null as string | null,
+    selectedText: "",
+    selectedTableCells: null as string[][] | null,
+    tableRows: 3,
+    tableCols: 3,
     canUndo: false,
     canRedo: false,
   });
   const [labelText, setLabelText] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const [posJsonInput, setPosJsonInput] = useState('{ "x": 100, "y": 100 }');
   const [toast, setToast] = useState<string | null>(null);
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2500);
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const engine = createMamezuEngine(canvas, {
-      onStateChange: (snap) => setUi((prev) => ({ ...prev, ...snap })),
+      onStateChange: (snap) => {
+        setUi((prev) => ({ ...prev, ...snap }));
+        if (snap.selectedType && ["text", "leader", "dimension", "angle_dim", "radius_dim"].includes(snap.selectedType)) {
+          setLabelText(snap.selectedText ?? "");
+        }
+        if (snap.selectedPositionJson) {
+          setPosJsonInput(snap.selectedPositionJson);
+        }
+      },
       onToast: (msg) => {
         setToast(msg);
         setTimeout(() => setToast(null), 2200);
@@ -319,27 +337,218 @@ export default function MamezuCanvas({
           </select>
         </label>
 
-        {/* 文字・引出・付箋用ラベル */}
-        <input
-          value={labelText}
-          onChange={(e) => {
-            setLabelText(e.target.value);
-            engineRef.current?.setInputLabelText(e.target.value);
-          }}
-          placeholder="文字・引出・付箋テキスト"
-          className="bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-xs w-40"
-        />
+        {/* 文字・引出・寸法値・付箋用ラベル（選択中にも即時反映） */}
+        <div className="flex items-center gap-1">
+          <input
+            value={labelText}
+            onChange={(e) => {
+              const v = e.target.value;
+              setLabelText(v);
+              engineRef.current?.setInputLabelText(v);
+              engineRef.current?.updateSelectedText(v);
+            }}
+            placeholder={ui.selectedType === "dimension" ? "寸法値(空欄で自動mm)" : "文字・引出・寸法値"}
+            className="bg-slate-950 border border-sky-600/70 rounded px-2 py-0.5 text-xs w-44 text-white"
+          />
+          {ui.selectedType === "dimension" && labelText && (
+            <button
+              onClick={() => {
+                setLabelText("");
+                engineRef.current?.updateSelectedText("");
+              }}
+              title="自動mmに戻す"
+              className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+            >
+              自動mm
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* キャンバス領域 */}
-      <div className="flex-1 overflow-auto p-4 flex items-start justify-center bg-slate-900/60">
+      {/* 上部アクション＆拡大縮小バー（キャンバスに被らない固定バー） */}
+      <div className="bg-slate-900 border-b border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        {/* 左側：拡大縮小（ズーム）＆ 位置JSON */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-0.5">
+            <span className="text-slate-400 font-bold mr-1">表示拡大縮小</span>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))}
+              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
+              title="縮小"
+            >
+              －
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom(1)}
+              className="px-2 py-0.5 rounded hover:bg-slate-800 font-mono text-sky-300 font-bold w-14 text-center cursor-pointer"
+              title="クリックで100%にリセット"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(2)))}
+              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
+              title="拡大"
+            >
+              ＋
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-slate-300">
+            <span className="text-slate-400">位置JSON:</span>
+            <input
+              value={posJsonInput}
+              onChange={(e) => setPosJsonInput(e.target.value)}
+              className="bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-200 w-36 font-mono"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const res = engineRef.current?.applyPositionJson(posJsonInput);
+                if (res?.message) showToast(res.message);
+              }}
+              className="px-2.5 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer"
+            >
+              適用
+            </button>
+          </div>
+        </div>
+
+        {/* 右側：保存・PDF出力・図面メモへ貼付 */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const json = engineRef.current?.exportJsonData();
+              if (!json) return;
+              const blob = new Blob([json], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `mamezu_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              showToast("JSONファイルを保存しました");
+            }}
+            className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>💾</span> jsonで保存
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const dataUrl = engineRef.current?.exportPngDataUrl();
+              if (!dataUrl) return;
+              const win = window.open("", "_blank");
+              if (!win) {
+                showToast("ポップアップがブロックされました");
+                return;
+              }
+              win.document.write(`<!doctype html><html><head><title>豆図PDF出力</title><style>@page{margin:10mm;}body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;}img{max-width:100%;height:auto;}</style></head><body><img src="${dataUrl}" onload="window.print();"/></body></html>`);
+              win.document.close();
+            }}
+            className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>📄</span> PDF出力
+          </button>
+
+          {onSendToZumen && (
+            <button
+              type="button"
+              onClick={() => {
+                const pngDataUrl = engineRef.current?.exportPngDataUrl();
+                const jsonData = engineRef.current?.exportJsonData() || "{}";
+                if (!pngDataUrl) return;
+                onSendToZumen({
+                  title: "豆図プロ作成図",
+                  pngDataUrl,
+                  jsonData,
+                });
+              }}
+              className="px-3.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold flex items-center gap-1.5 cursor-pointer shadow"
+            >
+              <span>📌</span> 図面メモへ貼付
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* キャンバス領域（Ctrl + ホイールでも拡大縮小可能） */}
+      <div
+        onWheel={(e) => {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            const delta = e.deltaY < 0 ? 0.1 : -0.1;
+            setZoom((z) => Math.min(2.5, Math.max(0.4, +(z + delta).toFixed(2))));
+          }
+        }}
+        className="flex-1 overflow-auto p-4 flex bg-slate-900/60 relative"
+      >
         <canvas
           ref={canvasRef}
           width={width}
           height={height}
-          style={{ width, height }} className="bg-white shadow-2xl border-2 border-slate-700 rounded touch-none shrink-0"
+          style={{
+            width: Math.round(width * zoom),
+            height: Math.round(height * zoom),
+          }}
+          className="m-auto bg-white shadow-2xl border-2 border-slate-700 rounded touch-none shrink-0"
         />
       </div>
+
+      {/* 表（Table）選択時のみ表示されるセル編集パネル */}
+      {ui.selectedType === "table" && ui.selectedTableCells && (
+        <div className="fixed bottom-4 left-4 z-40 bg-slate-900/95 border border-sky-500/60 rounded-xl p-3.5 shadow-2xl w-80">
+          <div className="text-xs font-bold text-slate-100 mb-2 flex items-center justify-between">
+            <span>📊 表の行数・列数・セル編集</span>
+            <span className="text-[10px] text-sky-400">即時反映</span>
+          </div>
+          <div className="flex items-center gap-3 mb-2.5 text-xs text-slate-300">
+            <label className="flex items-center gap-1.5">
+              行数:
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={ui.tableRows}
+                onChange={(e) => engineRef.current?.setTableGridSize(Number(e.target.value), ui.tableCols)}
+                className="bg-slate-950 border border-slate-700 rounded px-2 py-1 w-14 text-white text-center"
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              列数:
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={ui.tableCols}
+                onChange={(e) => engineRef.current?.setTableGridSize(ui.tableRows, Number(e.target.value))}
+                className="bg-slate-950 border border-slate-700 rounded px-2 py-1 w-14 text-white text-center"
+              />
+            </label>
+          </div>
+          <div
+            style={{ gridTemplateColumns: `repeat(${Math.min(6, ui.tableCols)}, minmax(0, 1fr))` }}
+            className="grid gap-1.5 max-h-44 overflow-y-auto pr-0.5"
+          >
+            {ui.selectedTableCells.map((row, rIdx) =>
+              row.map((val, cIdx) => (
+                <input
+                  key={`${rIdx}-${cIdx}`}
+                  value={val}
+                  onChange={(e) => engineRef.current?.updateSelectedTableCell(rIdx, cIdx, e.target.value)}
+                  placeholder={`${rIdx + 1}-${cIdx + 1}`}
+                  className="bg-slate-950 border border-slate-700 focus:border-sky-400 rounded px-1.5 py-1 text-xs text-white w-full"
+                />
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 border border-sky-500 text-white px-4 py-2 rounded-full text-xs font-bold shadow-xl z-50">

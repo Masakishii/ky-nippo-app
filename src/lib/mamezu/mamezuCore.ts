@@ -29,6 +29,8 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
     hatchBgColor: "#fef08a",
     hatchBgFill: false,
     hatchLineStyle: "solid",
+    tableRows: 3,
+    tableCols: 3,
     dimTextPos: "center",
     dimExtStyle: "tick_short",
     textBoxStyle: "none",
@@ -101,6 +103,15 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
       angleSnap: state.angleSnap,
       selectedIndex: state.selectedIndex,
       selectedCount: getSelectedIndicesSet().size,
+      selectedType: state.selectedIndex >= 0 && state.objects[state.selectedIndex] ? state.objects[state.selectedIndex].type : null,
+      tableRows: state.selectedIndex >= 0 && state.objects[state.selectedIndex]?.type === "table" ? (state.objects[state.selectedIndex].rowHeights?.length || state.tableRows) : state.tableRows,
+      tableCols: state.selectedIndex >= 0 && state.objects[state.selectedIndex]?.type === "table" ? (state.objects[state.selectedIndex].colWidths?.length || state.tableCols) : state.tableCols,
+      selectedPositionJson: state.selectedIndex >= 0 && state.objects[state.selectedIndex] ? JSON.stringify(getObjectAnchor(state.objects[state.selectedIndex])) : null,
+      selectedText: state.selectedIndex >= 0 && state.objects[state.selectedIndex] ? (state.objects[state.selectedIndex].text ?? "") : "",
+      selectedTableCells:
+        state.selectedIndex >= 0 && state.objects[state.selectedIndex]?.type === "table"
+          ? (state.objects[state.selectedIndex].cells || []).map((row: any[]) => row.map((c: any) => c?.text || ""))
+          : null,
       objectCount: state.objects.length,
       canUndo: state.undoStack.length > 0,
       canRedo: state.redoStack.length > 0,
@@ -229,6 +240,16 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
   }
 
 
+
+  function getObjectAnchor(o: any) {
+    if (!o) return { x: 100, y: 100 };
+    if (typeof o.x === "number" && typeof o.y === "number") return { x: Math.round(o.x), y: Math.round(o.y) };
+    if (typeof o.x1 === "number" && typeof o.y1 === "number") return { x: Math.round(o.x1), y: Math.round(o.y1) };
+    if (typeof o.cx === "number" && typeof o.cy === "number") return { x: Math.round(o.cx), y: Math.round(o.cy) };
+    if (Array.isArray(o.points) && o.points[0]) return { x: Math.round(o.points[0].x), y: Math.round(o.points[0].y) };
+    return { x: 100, y: 100 };
+  }
+
   function getSingleLineDash(styleId: string, sw = 2) {
     const k = Math.max(1, sw / 2.2);
     switch (styleId) {
@@ -274,8 +295,7 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
       rowHeights: [38, 38, 38],
       fontSize: 18,
       borderColor: "#0f172a",
-      cells: Array.from({ length: 3 }, () =>
-        Array.from({ length: 3 }, () => ({ text: "", bg: "#ffffff", color: "#0f172a", bold: false, diag: "none" }))
+      cells: Array.from({ length: Math.max(1, Math.min(20, Number(state.tableRows) || 3)) }, () => Array.from({ length: Math.max(1, Math.min(20, Number(state.tableCols) || 3)) }, () => ({ text: "", bg: "#ffffff", color: "#0f172a", bold: false, diag: "none" }))
       ),
       opacity: 100,
     };
@@ -2080,6 +2100,50 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
     });
   }
 
+
+  function onCanvasDblClick(e: MouseEvent) {
+    const pt = getCanvasPoint(e);
+    const hitIdx = findObjectAt(pt.x, pt.y);
+    if (hitIdx < 0) return;
+    selectSingleIndex(hitIdx);
+    const o = state.objects[hitIdx];
+    if (!o) return;
+    if (["text", "leader", "dimension", "angle_dim", "radius_dim"].includes(o.type)) {
+      const label = o.type === "dimension" ? "寸法値を入力（空欄で自動mm）" : "テキストを入力";
+      const res = window.prompt(label, o.text || "");
+      if (res !== null) {
+        pushUndoSnapshot();
+        o.text = res;
+        renderCanvas();
+        syncToolUi();
+      }
+    } else if (o.type === "table") {
+      // クリック位置のセルを特定して編集
+      let cy = o.y;
+      for (let r = 0; r < (o.rowHeights || []).length; r++) {
+        const rh = o.rowHeights[r];
+        let cx = o.x;
+        for (let c = 0; c < (o.colWidths || []).length; c++) {
+          const cw = o.colWidths[c];
+          if (pt.x >= cx && pt.x <= cx + cw && pt.y >= cy && pt.y <= cy + rh) {
+            const cur = o.cells?.[r]?.[c]?.text || "";
+            const res = window.prompt(`表セル (${r + 1}行 ${c + 1}列) の文字`, cur);
+            if (res !== null) {
+              pushUndoSnapshot();
+              o.cells[r][c].text = res;
+              renderCanvas();
+              syncToolUi();
+            }
+            return;
+          }
+          cx += cw;
+        }
+        cy += rh;
+      }
+    }
+  }
+  canvas.addEventListener("dblclick", onCanvasDblClick);
+
   return {
     state,
     render: (cleanExport = false) => renderCanvas(cleanExport),
@@ -2174,6 +2238,106 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
       renderCanvas(); syncToolUi();
       showToast("📝 付箋を追加しました");
     },
+    setTableGridSize: (rowsInput: number, colsInput: number) => {
+      const rows = Math.max(1, Math.min(20, Math.round(Number(rowsInput) || 1)));
+      const cols = Math.max(1, Math.min(20, Math.round(Number(colsInput) || 1)));
+      state.tableRows = rows;
+      state.tableCols = cols;
+      const sel = state.objects[state.selectedIndex];
+      if (sel && sel.type === "table") {
+        pushUndoSnapshot();
+        const oldRows = sel.rowHeights || [];
+        const oldCols = sel.colWidths || [];
+        const oldCells = sel.cells || [];
+        const defaultH = oldRows[0] || 42;
+        const defaultW = oldCols[0] || 110;
+        sel.rowHeights = Array.from({ length: rows }, (_, r) => oldRows[r] ?? defaultH);
+        sel.colWidths = Array.from({ length: cols }, (_, c) => oldCols[c] ?? defaultW);
+        sel.cells = Array.from({ length: rows }, (_, r) =>
+          Array.from({ length: cols }, (_, c) =>
+            oldCells[r]?.[c] ? { ...oldCells[r][c] } : { text: "", bg: "#ffffff", color: "#0f172a", bold: false, diag: "none" }
+          )
+        );
+      }
+      renderCanvas();
+      syncToolUi();
+    },
+    applyPositionJson: (jsonStr: string) => {
+      const sel = state.objects[state.selectedIndex];
+      if (!sel) return { ok: false, message: "移動する図形を先に選択してください" };
+      let parsed: any;
+      try {
+        parsed = JSON.parse(jsonStr);
+      } catch {
+        return { ok: false, message: 'JSON形式が正しくありません（例: { "x": 100, "y": 100 }）' };
+      }
+      const nx = Number(parsed?.x);
+      const ny = Number(parsed?.y);
+      if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
+        return { ok: false, message: "x と y に数値を指定してください" };
+      }
+      const cur = getObjectAnchor(sel);
+      const dx = nx - cur.x;
+      const dy = ny - cur.y;
+      pushUndoSnapshot();
+      if (typeof sel.x === "number") sel.x += dx;
+      if (typeof sel.y === "number") sel.y += dy;
+      if (typeof sel.x1 === "number") sel.x1 += dx;
+      if (typeof sel.y1 === "number") sel.y1 += dy;
+      if (typeof sel.x2 === "number") sel.x2 += dx;
+      if (typeof sel.y2 === "number") sel.y2 += dy;
+      if (typeof sel.cx === "number") sel.cx += dx;
+      if (typeof sel.cy === "number") sel.cy += dy;
+      if (Array.isArray(sel.points)) {
+        sel.points = sel.points.map((pt: any) => ({ ...pt, x: pt.x + dx, y: pt.y + dy }));
+      }
+      renderCanvas();
+      syncToolUi();
+      return { ok: true, message: `座標 (${nx}, ${ny}) に適用しました` };
+    },
+    exportJsonData: () => {
+      return JSON.stringify(
+        {
+          version: "mamezu-native-v1",
+          width: canvas.width,
+          height: canvas.height,
+          mmPerPx: state.mmPerPx,
+          objects: state.objects,
+        },
+        null,
+        2
+      );
+    },
+    exportPngDataUrl: () => {
+      const prevSel = state.selectedIndex;
+      const prevSet = new Set(state.selectedIndices || []);
+      state.selectedIndex = -1;
+      state.selectedIndices = [];
+      renderCanvas();
+      const url = canvas.toDataURL("image/png");
+      state.selectedIndex = prevSel;
+      state.selectedIndices = Array.from(prevSet);
+      renderCanvas();
+      return url;
+    },
+    updateSelectedText: (txt: string) => {
+      state.inputLabelText = txt;
+      const sel = state.objects[state.selectedIndex];
+      if (sel && ["text", "leader", "dimension", "angle_dim", "radius_dim"].includes(sel.type)) {
+        sel.text = txt;
+        renderCanvas();
+        syncToolUi();
+      }
+    },
+    updateSelectedTableCell: (row: number, col: number, txt: string) => {
+      const sel = state.objects[state.selectedIndex];
+      if (!sel || sel.type !== "table") return;
+      if (sel.cells?.[row]?.[col]) {
+        sel.cells[row][col].text = txt;
+        renderCanvas();
+        syncToolUi();
+      }
+    },
     setInputLabelText: (txt: string) => { state.inputLabelText = txt; },
     toggleCadSnap: () => { state.cadSnap = !state.cadSnap; renderCanvas(); syncToolUi(); },
     undo: undoAction,
@@ -2194,6 +2358,7 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
       return url;
     },
     destroy: () => {
+      canvas.removeEventListener("dblclick", onCanvasDblClick);
       cleanupFns.forEach((fn) => fn());
     },
   };

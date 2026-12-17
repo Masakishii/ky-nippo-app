@@ -8,6 +8,8 @@ const HIDDEN_PREFIXES = [
   "/register",
   "/logmemo/login",
   "/share",
+  "/zumen-memo",
+  "/mamezu",
 ];
 
 export default function FloatingStorageLink() {

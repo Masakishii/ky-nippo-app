@@ -1,96 +1,60 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
+import fs from "fs/promises";
+import path from "path";
 
-export async function GET(req: Request) {
-  const session = await getSessionUser();
-  if (!session) {
-    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
-  }
+const DATA_DIR = path.join(process.cwd(), "data", "genba-memo-v2");
 
-  const { searchParams } = new URL(req.url);
-  const koubanNo = searchParams.get("koubanNo")?.trim();
-
-  if (koubanNo) {
-    const project = await prisma.zumenMemoProject.findUnique({
-      where: {
-        userId_koubanNo: {
-          userId: String(session.userId),
-          koubanNo,
-        },
-      },
-    });
-    if (!project) {
-      return NextResponse.json({ error: "該当する図面メモが見つかりません" }, { status: 404 });
-    }
-    return NextResponse.json({
-      project: {
-        id: project.id,
-        koubanNo: project.koubanNo,
-        projectName: project.projectName,
-        updatedAt: project.updatedAt,
-        data: JSON.parse(project.dataJson),
-      },
-    });
-  }
-
-  const projects = await prisma.zumenMemoProject.findMany({
-    where: { userId: String(session.userId) },
-    orderBy: { updatedAt: "desc" },
-    select: {
-      id: true,
-      koubanNo: true,
-      projectName: true,
-      updatedAt: true,
-    },
-  });
-
-  return NextResponse.json({ projects });
+function sanitizeKouban(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64) || "default";
 }
 
-export async function POST(req: Request) {
-  const session = await getSessionUser();
-  if (!session) {
-    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
-  }
+export async function GET(req: NextRequest) {
+  try {
+    const koubanNo = req.nextUrl.searchParams.get("koubanNo") || "K-2026-0418";
+    const safeName = sanitizeKouban(koubanNo);
+    const filePath = path.join(DATA_DIR, `${safeName}.json`);
 
+    try {
+      const content = await fs.readFile(filePath, "utf8");
+      const project = JSON.parse(content);
+      return NextResponse.json({ ok: true, project });
+    } catch {
+      return NextResponse.json({ ok: true, project: null });
+    }
+  } catch (err: any) {
+    return NextResponse.json(
+      { ok: false, error: err?.message || "Failed to load genba memo" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const state = body?.project;
-    const koubanNo = String(state?.koubanNo || "").trim();
-    const projectName = String(state?.projectName || "無題の図面メモ").trim();
+    const koubanNo = String(body?.koubanNo || body?.project?.koubanNo || "K-2026-0418");
+    const project = body?.project;
 
-    if (!koubanNo) {
-      return NextResponse.json({ error: "工番（koubanNo）を入力してください" }, { status: 400 });
+    if (!project || typeof project !== "object") {
+      return NextResponse.json({ ok: false, error: "Invalid project payload" }, { status: 400 });
     }
 
-    const saved = await prisma.zumenMemoProject.upsert({
-      where: {
-        userId_koubanNo: {
-          userId: String(session.userId),
-          koubanNo,
-        },
-      },
-      update: {
-        projectName,
-        dataJson: JSON.stringify(state),
-      },
-      create: {
-        userId: String(session.userId),
-        koubanNo,
-        projectName,
-        dataJson: JSON.stringify(state),
-      },
-      select: {
-        id: true,
-        koubanNo: true,
-        projectName: true,
-        updatedAt: true,
-      },
-    });
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    const safeName = sanitizeKouban(koubanNo);
+    const filePath = path.join(DATA_DIR, `${safeName}.json`);
 
-    return NextResponse.json({ ok: true, project: saved });
+    const saved = {
+      ...project,
+      koubanNo,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await fs.writeFile(filePath, JSON.stringify(saved, null, 2), "utf8");
+    return NextResponse.json({ ok: true, koubanNo, updatedAt: saved.updatedAt });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "DB保存に失敗しました" }, { status: 500 });
+    return NextResponse.json(
+      { ok: false, error: err?.message || "Failed to save genba memo" },
+      { status: 500 }
+    );
   }
 }

@@ -3005,25 +3005,52 @@
 
       function pullFromMamezuProManual() {
         try {
-          const bridge = JSON.parse(localStorage.getItem(BRIDGE_STORAGE_KEY) || 'null');
-          if (bridge && bridge.pngDataUrl) {
-            applyMamezuProData(bridge);
-            return;
-          }
-          // ブリッジ未送信の場合はPro側の自動保存シートまたはiframe内canvasから直接取得
+          // 1) 現在開いている豆図Proのiframe内キャンバスから直接最新状態を取得（最優先）
           const proWin = mamezuProFrame.contentWindow;
           if (proWin && typeof proWin.document !== 'undefined') {
             const proCanvas = proWin.document.getElementById('studioCanvas');
             if (proCanvas) {
+              if (typeof proWin.renderCanvas === 'function') {
+                try { proWin.renderCanvas(true); } catch (e) {}
+              }
               const url = proCanvas.toDataURL('image/png');
-              applyMamezuProData({ title: '豆図スタジオ Pro', pngDataUrl: url });
+              if (typeof proWin.renderCanvas === 'function') {
+                try { proWin.renderCanvas(false); } catch (e) {}
+              }
+              let cleanObjs = undefined;
+              let sheetTitle = '豆図スタジオ Pro';
+              try {
+                if (typeof proWin.getCurObjects === 'function') {
+                  cleanObjs = proWin.getCurObjects().map(o => { const c = { ...o }; delete c._img; return c; });
+                }
+                if (typeof proWin.getCurSheet === 'function' && proWin.getCurSheet()?.title) {
+                  sheetTitle = proWin.getCurSheet().title;
+                }
+              } catch (e) {}
+
+              const latestPayload = { title: sheetTitle, pngDataUrl: url, objects: cleanObjs, updatedAt: Date.now() };
+              try {
+                localStorage.setItem(BRIDGE_STORAGE_KEY, JSON.stringify(latestPayload));
+                lastBridgeTimestamp = latestPayload.updatedAt;
+              } catch (e) {}
+
+              applyMamezuProData(latestPayload);
               return;
             }
+          }
+
+          // 2) クロスオリジン等で直接取得できない場合のみ、モーダル起動後に更新されたブリッジデータを参照
+          const rawBridge = JSON.parse(localStorage.getItem(BRIDGE_STORAGE_KEY) || 'null');
+          const bridge = Array.isArray(rawBridge) ? rawBridge[0] : rawBridge;
+          if (bridge && bridge.pngDataUrl && (bridge.updatedAt || 0) > lastBridgeTimestamp) {
+            lastBridgeTimestamp = bridge.updatedAt || Date.now();
+            applyMamezuProData(bridge);
+            return;
           }
         } catch (e) {
           console.error(e);
         }
-        showToast('⚠️ 豆図Pro側で先に作図し、「🚀 台帳・野帳へ送る」を押してください');
+        showToast('⚠️ 豆図Pro側で作図してから適用ボタンを押してください');
       }
 
       window.addEventListener('storage', (e) => {
