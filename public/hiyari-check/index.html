@@ -770,7 +770,7 @@
                 <span>イラスト・写真</span>
                 <div class="no-print absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
                   <button type="button" id="btnOpenMamezu" class="bg-sky-600 hover:bg-sky-500 text-white font-bold text-[9px] px-1.5 py-0.5 rounded shadow-xs" title="軽量シンプル豆図エディタ（20種スタンプ）を開く">📐簡易</button>
-                  <button type="button" id="btnOpenMamezuPro" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[9px] px-1.5 py-0.5 rounded shadow-xs" title="高機能CAD「豆図スタジオ Pro（厳選176種スタンプ・略図160種・切り抜き）」を開く">🚀Pro</button>
+                  <button type="button" id="btnOpenMamezuPro" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[9px] px-1.5 py-0.5 rounded shadow-xs" title="高機能CAD「豆図スタジオ Pro（25分類2,130種スタンプ・略図160種・切り抜き）」を開く">🚀Pro</button>
                   <label class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[9px] px-1.5 py-0.5 rounded cursor-pointer shadow-xs" title="写真を挿入">
                     📷写真
                     <input type="file" id="inputSketchPhoto" accept="image/*" class="hidden">
@@ -1209,13 +1209,13 @@
   </div>
 
   <!-- ========================================================================
-       豆図スタジオ Pro 連携モーダル（高機能CAD・厳選176種スタンプ・略図160種）
+       豆図スタジオ Pro 連携モーダル（高機能CAD・25分類2,130種スタンプ・略図160種）
        ======================================================================== -->
   <div id="mamezuProModal" class="no-print hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-1 sm:p-3">
     <div class="bg-[#141419] text-white rounded-2xl shadow-2xl border border-indigo-500/60 w-full max-w-[96vw] h-[94vh] flex flex-col overflow-hidden text-xs">
       <div class="px-4 py-2 bg-[#191922] border-b border-[#2e2e38] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2">
-          <span class="font-extrabold text-sm text-indigo-300">🚀 豆図スタジオ Pro（高機能CAD・厳選176種スタンプ・略図160種）</span>
+          <span class="font-extrabold text-sm text-indigo-300">🚀 豆図スタジオ Pro（高機能CAD・25分類2,130種スタンプ・略図160種）</span>
           <span class="hidden md:inline text-[11px] text-slate-400">作図後に「🚀 台帳・野帳へ送る」または右下の「✅ 報告書に反映する」を押すと取り込めます</span>
         </div>
         <div class="flex items-center gap-1.5">
@@ -2564,8 +2564,7 @@
           c.beginPath();
           c.ellipse(x + w * 0.5, y + h * 0.5, w * 0.48, h * 0.35, 0, 0, Math.PI * 2);
           c.stroke();
-          c.font = 'bold 11px sans-serif';
-          c.fillText('滑', x + w * 0.5 - 6, y + h * 0.5 + 4);
+          c.beginPath(); c.ellipse(x + w * 0.5, y + h * 0.5, w * 0.25, h * 0.14, 0, 0, Math.PI * 2); c.stroke();
         } else if (o.type === 'stamp_spark') {
           const cx = x + w * 0.5, cy = y + h * 0.5;
           c.beginPath();
@@ -2992,17 +2991,17 @@
 
         // 同一ディレクトリに mamezu_studio.html があるか確認し、無ければファイル選択ガイドを表示
         try {
-          const res = await fetch("mamezu_studio.html?v=1797684158389", { method: 'HEAD' });
+          const res = await fetch("mamezu_studio.html?v=1797706848505", { method: 'HEAD' });
           if (res.ok) {
             mamezuProNotFoundHint.classList.add('hidden');
-            mamezuProFrame.src = "mamezu_studio.html?v=1797684158389";
+            mamezuProFrame.src = "mamezu_studio.html?v=1797706848505";
           } else {
             mamezuProNotFoundHint.classList.remove('hidden');
           }
         } catch (err) {
           // file:// プロトコル等ではとりあえず読み込みを試みつつ、エラー時にガイドを表示
           mamezuProNotFoundHint.classList.add('hidden');
-          mamezuProFrame.src = "mamezu_studio.html?v=1797684158389";
+          mamezuProFrame.src = "mamezu_studio.html?v=1797706848505";
           setTimeout(() => {
             try {
               const doc = mamezuProFrame.contentDocument;
@@ -3101,7 +3100,7 @@
         e.target.value = '';
       });
       document.getElementById('btnOpenMamezuProNewTab').addEventListener('click', () => {
-        window.open(customMamezuProBlobUrl || "mamezu_studio.html?v=1797684158389", '_blank', 'noopener');
+        window.open(customMamezuProBlobUrl || "mamezu_studio.html?v=1797706848505", '_blank', 'noopener');
       });
       document.getElementById('btnHintToSimple').addEventListener('click', () => {
         mamezuProModal.classList.add('hidden');

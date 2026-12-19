@@ -133,12 +133,12 @@ export default function MamezuCanvas({ width = 960,
           className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer shadow-xs"
           title="現場・安全・建築・重機・設備スタンプ（全196種）を選択して配置"
         >
-          🏗️ スタンプ(196種)
+          🏗️ スタンプ(2,130種)
         </button>
         <MamezuStampModal
           open={stampModalOpen}
           onClose={() => setStampModalOpen(false)}
-          onSelect={(stampId) => {
+          onSelect={(stampId: string) => {
             (engineRef.current as any)?.addStamp?.(stampId);
             setStampModalOpen(false);
             showToast("🏗️ スタンプを配置しました（ドラッグで移動・四隅で拡大縮小）");

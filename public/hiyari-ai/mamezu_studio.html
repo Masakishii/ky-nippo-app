@@ -4,7 +4,7 @@
   <script src="/genba-suite/vps_local_sync_lock.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>豆図スタジオ Pro（全機能完全統合・10分類176種専用スタンプ・スナップ強化版）</title>
+  <title>豆図スタジオ Pro（全機能完全統合・25分類2,130種スタンプ・スナップ強化版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -38,6 +38,7 @@
     ::-webkit-scrollbar-thumb { background: #363644; border-radius: 9999px; }
   </style>
   <script src="mamezu_presets.js"></script>
+  <script src="/genba-suite/mamezu_stamps_v3_2130.js?v=1797706848505"></script>
   <script src="mamezu_stamp_renderers.js?v=1797684158389"></script>
   <script src="/genba-suite/universal_mamezu_bridge.js"></script>
 <script>/*__LOCAL_STICKY_MIRROR__*/
@@ -477,7 +478,7 @@
   </div>
 
   <!-- ========================================================================
-       5. 最下段フッター（10分類176種専用スタンプ＋用紙サイズ＋ズーム＋強化スナップ）
+       5. 最下段フッター（25分類2,130種スタンプ＋用紙サイズ＋ズーム＋強化スナップ）
        ======================================================================== -->
   <footer class="bg-[#141419] border-t border-[#2a2a35] px-2.5 py-1 flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-30 text-xs">
     <div class="flex flex-wrap items-center gap-1.5">
@@ -896,7 +897,7 @@
     }
 
     // ========================================================================
-    // 10分類 10分類176種専用スタンプマスター生成
+    // 10分類 25分類2,130種スタンプマスター生成
     // ========================================================================
     const STAMP_CAT_SPECS = [
       { cat: 'stickman', prefix: '🚶', count: 36, names: [
@@ -1525,20 +1526,15 @@
           : null;
         const rawName = meta ? meta.name.replace(/^\S+\s+\d+\.\s*/, "") : t.replace(/^stamp_/, "");
         const shortLabel = rawName.replace(/\s*\(\d+\)$/, "").slice(0, 6);
-        const drawLabel = (txt, yy = y + h - 2) => {
-          c.save();
-          c.font = "bold 9px sans-serif";
-          c.textAlign = "center";
-          c.fillStyle = col;
-          c.fillText(txt, cx0, yy);
-          c.restore();
-        };
+        const drawLabel = () => {};
 
         // 描画領域（下部にラベル余白を確保）
-        const bh = h - 11;
+        const bh = h;
         const bcy = y + bh / 2;
 
-        if (window.MamezuUniqueStampRenderer && window.MamezuUniqueStampRenderer.draw(c, t, rawName, x, y, w, h, col, sw)) {} else if (t.startsWith('stamp_stickman')) {
+        if (window.MamezuStampsV3 && window.MamezuStampsV3.draw(c, t, x, y, w, h, col, sw, rawName)) {
+          // v3 2,130点ベクター描画完了
+        } else if (window.MamezuUniqueStampRenderer && window.MamezuUniqueStampRenderer.draw(c, t, rawName, x, y, w, h, col, sw)) {} else if (t.startsWith('stamp_stickman')) {
           // 棒人間：ラベルなし・36種個別ポーズ描画
           const px = (u) => x + w * u;
           const py = (v) => y + h * v;
@@ -2862,6 +2858,172 @@
       myStamps.unshift({ name, w: off.width, h: off.height, dataUrl: off.toDataURL('image/png') });
       localStorage.setItem(STORAGE_MY_STAMPS, JSON.stringify(myStamps));
       rebuildStampDropdown();
+
+    // ========================================================================
+    // v3 スタンプ2,130点（25分類・説明文字なし）カタログ同期 ＆ ビジュアル一覧ピッカー
+    // ========================================================================
+    (function __initV3StampSystem() {
+      const v3 = window.MamezuStampsV3;
+      if (!v3) return;
+
+      // STUDIO_STAMP_CATALOG を全2,130点に入れ替え
+      STUDIO_STAMP_CATALOG.length = 0;
+      v3.CATALOG.forEach(it => STUDIO_STAMP_CATALOG.push(it));
+
+      // フッターの分類セレクトを全25分類に更新
+      const catSel = document.getElementById("selStampCategory");
+      if (catSel) {
+        catSel.innerHTML =
+          '<option value="all">🏗️ スタンプ全種 (2,130点・25分類)</option>' +
+          v3.CATEGORIES.map(c => '<option value="' + c.id + '">' + c.icon + ' ' + c.id + '. ' + c.name + ' (' + c.count + ')</option>').join('') +
+          '<option value="custom">⭐ マイスタンプ</option>';
+      }
+
+      // 検索でキーワード(kw)もヒットするように rebuildStampDropdown を強化
+      const origRebuild = typeof rebuildStampDropdown === "function" ? rebuildStampDropdown : null;
+      if (catSel && document.getElementById("selStampList")) {
+        const updateList = () => {
+          const cat = catSel.value;
+          const kw = (document.getElementById("inpStampSearch")?.value || "").trim().toLowerCase();
+          const sel = document.getElementById("selStampList");
+          let html = "", cnt = 0;
+          if (cat === "all" || cat === "custom") {
+            (myStamps || []).forEach((ms, i) => {
+              if (!kw || ms.name.toLowerCase().includes(kw)) {
+                html += '<option value="my_' + i + '">⭐ ' + escapeHtml(ms.name) + '</option>';
+                cnt++;
+              }
+            });
+          }
+          if (cat !== "custom") {
+            STUDIO_STAMP_CATALOG.forEach(s => {
+              if ((cat === "all" || s.cat === cat) && (!kw || s.name.toLowerCase().includes(kw) || (s.kw && s.kw.toLowerCase().includes(kw)))) {
+                html += '<option value="std_' + s.id + '">' + escapeHtml(s.name) + '</option>';
+                cnt++;
+              }
+            });
+          }
+          sel.innerHTML = '<option value="">🏗️ スタンプ選択 (' + cnt + '件)...</option>' + html;
+        };
+        catSel.onchange = updateList;
+        const sInp = document.getElementById("inpStampSearch");
+        if (sInp) sInp.oninput = updateList;
+        updateList();
+      }
+
+      // フッターに「🖼️ 図形一覧(2130)」ボタン＆モーダルを追加
+      const selList = document.getElementById("selStampList");
+      if (selList && !document.getElementById("btnOpenV3VisualPicker")) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "btnOpenV3VisualPicker";
+        btn.className = "px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer";
+        btn.textContent = "🖼️ 図形一覧(2130)";
+        selList.parentNode.insertBefore(btn, selList.nextSibling);
+
+        const modal = document.createElement("div");
+        modal.id = "v3VisualPickerModal";
+        modal.className = "hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3";
+        modal.innerHTML = `
+          <div class="bg-[#181820] border border-[#343446] rounded-2xl shadow-2xl w-full max-w-5xl h-[86vh] flex flex-col overflow-hidden text-xs text-slate-100">
+            <div class="px-4 py-2.5 bg-[#121218] border-b border-[#2c2c3a] flex flex-wrap items-center justify-between gap-2">
+              <div class="font-extrabold text-sm text-emerald-300">🖼️ スタンプ図形一覧パレット（全25分類・2,130点｜説明文字なし）</div>
+              <div class="flex items-center gap-2">
+                <select id="v3ModalCat" class="bg-[#22222c] border border-[#3e3e50] rounded-lg px-2 py-1 text-white font-bold"></select>
+                <input id="v3ModalSearch" type="text" placeholder="キーワード検索（例：足場、クレーン、矢印）..." class="w-56 bg-[#101015] border border-[#3e3e50] rounded-lg px-2.5 py-1 text-white" />
+                <button type="button" id="v3ModalClose" class="w-7 h-7 rounded-lg bg-[#2a2a36] hover:bg-rose-700 text-base font-bold cursor-pointer">&times;</button>
+              </div>
+            </div>
+            <div id="v3ModalCount" class="px-4 py-1 bg-[#15151c] border-b border-[#262632] text-[11px] text-slate-400"></div>
+            <div id="v3ModalGrid" class="flex-1 overflow-y-auto p-3 grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-8 gap-2"></div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+
+        const mCat = modal.querySelector("#v3ModalCat");
+        const mSearch = modal.querySelector("#v3ModalSearch");
+        const mGrid = modal.querySelector("#v3ModalGrid");
+        const mCount = modal.querySelector("#v3ModalCount");
+
+        mCat.innerHTML =
+          '<option value="all">すべての分類 (2,130点)</option>' +
+          v3.CATEGORIES.map(c => '<option value="' + c.id + '">' + c.icon + ' ' + c.id + '. ' + c.name + ' (' + c.count + ')</option>').join('');
+
+        const thumbCache = new Map();
+        function getThumb(item) {
+          if (thumbCache.has(item.id)) return thumbCache.get(item.id);
+          const cv = document.createElement("canvas");
+          cv.width = item.w > item.h ? 112 : 76;
+          cv.height = 76;
+          const c2 = cv.getContext("2d");
+          c2.fillStyle = "#ffffff";
+          c2.fillRect(0, 0, cv.width, cv.height);
+          v3.draw(c2, item.id, 6, 6, cv.width - 12, cv.height - 12, "#111111", 2.6);
+          const u = cv.toDataURL("image/png");
+          thumbCache.set(item.id, u);
+          return u;
+        }
+
+        function renderModalGrid() {
+          const cVal = mCat.value;
+          const kw = mSearch.value.trim().toLowerCase();
+          const matched = v3.CATALOG.filter(it =>
+            (cVal === "all" || it.cat === cVal) &&
+            (!kw || it.name.toLowerCase().includes(kw) || it.id.toLowerCase().includes(kw) || (it.kw && it.kw.toLowerCase().includes(kw)))
+          );
+          const limit = kw || cVal !== "all" ? matched.length : 240;
+          const slice = matched.slice(0, limit);
+          mCount.textContent = `該当: ${matched.length} 点${matched.length > limit ? "（先頭240点を表示中・上の分類選択または検索で絞り込めます）" : "（クリックするとキャンバス中央へ配置します）"}`;
+
+          mGrid.innerHTML = "";
+          const frag = document.createDocumentFragment();
+          slice.forEach(it => {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "bg-[#22222c] hover:bg-[#2c2c3a] border border-[#343444] hover:border-emerald-400 rounded-xl p-1.5 flex flex-col items-center gap-1 text-center cursor-pointer transition";
+            card.innerHTML = `
+              <div class="w-full h-14 bg-white rounded-lg flex items-center justify-center p-1 overflow-hidden">
+                <img src="${getThumb(it)}" alt="" class="max-h-full max-w-full object-contain" />
+              </div>
+              <div class="text-[10px] font-bold text-slate-200 line-clamp-2 leading-tight">${escapeHtml(it.rawName)}</div>
+            `;
+            card.onclick = () => {
+              pushUndo();
+              const objs = getCurObjects();
+              const cx0 = Math.round(canvas.width / 2 - it.w / 2);
+              const cy0 = Math.round(canvas.height / 2 - it.h / 2);
+              objs.push({
+                type: "stamp_" + it.id,
+                x: cx0,
+                y: cy0,
+                w: it.w,
+                h: it.h,
+                color: state.color,
+                strokeWidth: state.strokeWidth,
+                opacity: state.objOpacity
+              });
+              state.selectedIndices = [objs.length - 1];
+              setTool("select");
+              renderCanvas();
+              saveAllData();
+              modal.classList.add("hidden");
+            };
+            frag.appendChild(card);
+          });
+          mGrid.appendChild(frag);
+        }
+
+        btn.onclick = () => {
+          mCat.value = catSel.value !== "custom" ? catSel.value : "all";
+          renderModalGrid();
+          modal.classList.remove("hidden");
+        };
+        modal.querySelector("#v3ModalClose").onclick = () => modal.classList.add("hidden");
+        mCat.onchange = renderModalGrid;
+        mSearch.oninput = renderModalGrid;
+      }
+    })();
+
       showToast(`⭐ 「${name}」をマイスタンプ登録しました`);
     };
 

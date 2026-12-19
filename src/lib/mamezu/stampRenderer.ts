@@ -134,6 +134,24 @@ function drawStampHead(c, type, x, y, ang, size, col) {
   c.restore();
 }
 
+export function ensureV3StampsLoaded(): Promise<any> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  if ((window as any).MamezuStampsV3) return Promise.resolve((window as any).MamezuStampsV3);
+  return new Promise((resolve) => {
+    const existing = document.getElementById("mamezu-stamps-v3-loader") as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener("load", () => resolve((window as any).MamezuStampsV3));
+      return;
+    }
+    const s = document.createElement("script");
+    s.id = "mamezu-stamps-v3-loader";
+    s.src = "/genba-suite/mamezu_stamps_v3_2130.js?v=1797706848605";
+    s.onload = () => resolve((window as any).MamezuStampsV3);
+    s.onerror = () => resolve(null);
+    document.head.appendChild(s);
+  });
+}
+
 function drawMamezuStamp(c: CanvasRenderingContext2D, typeStr: string, x: number, y: number, w: number, h: number, strokeCol?: string, strokeW?: number): boolean {
   const cleanId = String(typeStr || "").replace(/^stamp_/, "");
   let item = MAMEZU_STAMP_CATALOG.find((s) => s.id === cleanId);

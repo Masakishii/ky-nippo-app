@@ -948,3 +948,33 @@ function drawMamezuStamp(c, typeStr, x, y, w, h, strokeCol, strokeW) {
     mountCadStampButton();
   }
 })();
+
+;(function(){
+  if (typeof window !== "undefined" && window.MamezuStampsV3 && window.MamezuStampBundle) {
+    const v3 = window.MamezuStampsV3;
+    const origDraw = window.MamezuStampBundle.drawMamezuStamp;
+    window.MamezuStampBundle.CATEGORIES = [
+      ...v3.CATEGORIES.map(c => ({ id: c.id, label: c.icon + " " + c.id + ". " + c.name + " (" + c.count + ")" })),
+      { id: "mini20", label: "🛡️ 簡易安全スタンプ (20)" }
+    ];
+    const miniOnly = (window.MamezuStampBundle.CATALOG || []).filter(x => x.catId === "mini20");
+    window.MamezuStampBundle.CATALOG = [
+      ...v3.CATALOG.map(it => ({
+        id: it.id,
+        type: "stamp_" + it.id,
+        catId: it.cat,
+        category: it.catName,
+        name: it.name,
+        rawName: it.rawName,
+        w: it.w,
+        h: it.h,
+        kw: it.kw
+      })),
+      ...miniOnly
+    ];
+    window.MamezuStampBundle.drawMamezuStamp = function(c, typeStr, x, y, w, h, col, sw) {
+      if (v3.draw(c, typeStr, x, y, w, h, col, sw)) return true;
+      return origDraw ? origDraw(c, typeStr, x, y, w, h, col, sw) : false;
+    };
+  }
+})();

@@ -44,16 +44,7 @@
     c.restore();
   }
 
-  function drawBottomCaption(c, txt, cx, bottomY, col) {
-    c.save();
-    c.setLineDash([]);
-    c.font = 'bold 8.5px "Noto Sans JP", sans-serif';
-    c.textAlign = "center";
-    c.textBaseline = "alphabetic";
-    c.fillStyle = col;
-    c.fillText(txt, cx, bottomY);
-    c.restore();
-  }
+  function drawBottomCaption() { /* 説明文字非表示 */ }
 
   function drawProhibitRing(c, cx, cy, r, sw) {
     c.save();
@@ -1564,7 +1555,7 @@
       drawBottomCaption(c, "排水管VU", x + w / 2, y + h - 2, col);
     },
     "配管エルボ": (c, x, y, w, h, col, sw) => {
-      const bh = h - 11;
+      const bh = h;
       // 左から入り下へ曲がる90°エルボ継手（外R・内R二重円弧＋両端ソケットカラー）
       const cx0 = x + 14, cy0 = y + bh - 8, rIn = 8, rOut = 21;
       c.beginPath();
