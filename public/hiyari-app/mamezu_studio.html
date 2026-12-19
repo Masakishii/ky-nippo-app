@@ -4,7 +4,7 @@
   <script src="/genba-suite/vps_local_sync_lock.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>豆図スタジオ Pro（全機能完全統合・10分類1000種スタンプ・スナップ強化版）</title>
+  <title>豆図スタジオ Pro（全機能完全統合・10分類176種専用スタンプ・スナップ強化版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -37,7 +37,8 @@
     ::-webkit-scrollbar-track { background: #141419; }
     ::-webkit-scrollbar-thumb { background: #363644; border-radius: 9999px; }
   </style>
-  <script src="mamezu_presets.js"></script>
+  <script src="mamezu_presets.js"></script> 
+  <script src="mamezu_stamp_renderers.js?v=1797685276520"></script>
   <script src="/genba-suite/universal_mamezu_bridge.js"></script>
 <script>/*__LOCAL_STICKY_MIRROR__*/
 (function(){
@@ -476,7 +477,7 @@
   </div>
 
   <!-- ========================================================================
-       5. 最下段フッター（10分類1000種スタンプ＋用紙サイズ＋ズーム＋強化スナップ）
+       5. 最下段フッター（10分類176種専用スタンプ＋用紙サイズ＋ズーム＋強化スナップ）
        ======================================================================== -->
   <footer class="bg-[#141419] border-t border-[#2a2a35] px-2.5 py-1 flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-30 text-xs">
     <div class="flex flex-wrap items-center gap-1.5">
@@ -895,7 +896,7 @@
     }
 
     // ========================================================================
-    // 10分類 1,000種スタンプマスター生成
+    // 10分類 10分類176種専用スタンプマスター生成
     // ========================================================================
     const STAMP_CAT_SPECS = [
       { cat: 'stickman', prefix: '🚶', count: 36, names: [
@@ -919,7 +920,7 @@
 
     const STUDIO_STAMP_CATALOG = [];
     STAMP_CAT_SPECS.forEach(spec => {
-      for (let i = 0; i < spec.count; i++) {
+      for (let i = 0; i < spec.names.length; i++) { /* unique-only */
         const baseName = spec.names[i % spec.names.length];
         const variant = Math.floor(i / spec.names.length);
         const label = variant === 0 ? baseName : `${baseName} (${variant + 1})`;
@@ -1295,6 +1296,16 @@
       };
     }
 
+    
+    function resolveStampBaseName(typeStr) {
+      const id = String(typeStr || "").replace(/^stamp_/, "");
+      const meta = (typeof STUDIO_STAMP_CATALOG !== "undefined")
+        ? STUDIO_STAMP_CATALOG.find(item => item.id === id)
+        : null;
+      if (meta) return meta.name.replace(/^\S+\s+\d+\.\s*/, "").replace(/\s*\(\d+\)$/, "").trim();
+      return id;
+    }
+
     function drawSingleObject(c, o, isSelected = false) {
       const col = o.color || '#0f172a';
       const sw = Number(o.strokeWidth) || 3.5;
@@ -1518,20 +1529,14 @@
         const t = String(o.type);
         const x = o.x, y = o.y, w = o.w, h = o.h;
         const cx0 = x + w / 2, cy0 = y + h / 2;
-        const meta = (typeof STUDIO_STAMP_CATALOG !== "undefined")
-          ? STUDIO_STAMP_CATALOG.find(item => "stamp_" + item.id === t)
-          : null;
-        const rawName = meta ? meta.name.replace(/^\S+\s+\d+\.\s*/, "") : t.replace(/^stamp_/, "");
+        const rawName = typeof resolveStampBaseName === "function" ? resolveStampBaseName(t) : t.replace(/^stamp_/, "");
+        if (window.MamezuUniqueStampRenderer && window.MamezuUniqueStampRenderer.draw(c, t, rawName, x, y, w, h, col, sw)) {
+          // 専用ユニーク図形で描画完了
+        } else {
         const shortLabel = rawName.replace(/\s*\(\d+\)$/, "").slice(0, 6);
         const drawLabel = (txt, yy = y + h - 2) => {
-          c.save();
-          c.font = "bold 9px sans-serif";
-          c.textAlign = "center";
-          c.fillStyle = col;
-          c.fillText(txt, cx0, yy);
-          c.restore();
+          c.save(); c.font = "bold 9px sans-serif"; c.textAlign = "center"; c.fillStyle = col; c.fillText(txt, cx0, yy); c.restore();
         };
-
         // 描画領域（下部にラベル余白を確保）
         const bh = h - 11;
         const bcy = y + bh / 2;
@@ -1859,6 +1864,7 @@
           c.beginPath(); c.moveTo(x + 6, bcy - 5); c.lineTo(x + w - 6, bcy - 5); c.moveTo(x + 6, bcy + 4); c.lineTo(x + w - 6, bcy + 4);
           c.moveTo(x + 14, y + 6); c.lineTo(x + 8, y + bh - 4); c.moveTo(x + w - 14, y + 6); c.lineTo(x + w - 8, y + bh - 4); c.stroke();
           drawLabel(shortLabel);
+        }
         }
       }
 

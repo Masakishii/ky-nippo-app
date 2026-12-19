@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { drawMamezuStamp, MAMEZU_STAMP_CATALOG } from "./stampRenderer";
 import { CIRCLED_NUMS, CANVAS_PRESETS, MAMEZU_STYLE_DEFS } from "./constants";
 
 export interface MamezuCallbacks {
@@ -1273,6 +1274,12 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
           }
           ctx.stroke();
           ctx.setLineDash([]);
+        } else if (typeof (o as any).type === 'string' && String((o as any).type).startsWith('stamp_')) {
+          const rx = o.w >= 0 ? o.x : o.x + o.w;
+          const ry = o.h >= 0 ? o.y : o.y + o.h;
+          const rw = Math.max(14, Math.abs(o.w || 76));
+          const rh = Math.max(14, Math.abs(o.h || 76));
+          drawMamezuStamp(ctx, String((o as any).type), rx, ry, rw, rh, col, sw);
         } else if (o.type === 'rect' || o.type === 'roundrect') {
           ctx.lineWidth = sw;
           ctx.setLineDash(getDashArrayForObject(o, sw));
@@ -2219,6 +2226,26 @@ export function createMamezuEngine(canvas: HTMLCanvasElement, callbacks: MamezuC
       state.textBoxStyle = st;
       applyToSelected((o) => { if (o.type === "text" || o.type === "leader") o.textBoxStyle = st; });
       renderCanvas(); syncToolUi();
+    },
+    addStamp: (stampId: string) => {
+      const meta = (MAMEZU_STAMP_CATALOG as any[]).find((s) => s.id === stampId);
+      const w = meta ? meta.w : 80;
+      const h = meta ? meta.h : 80;
+      pushUndoSnapshot();
+      const off = (state.objects.length % 6) * 18;
+      state.objects.push({
+        type: "stamp_" + stampId,
+        x: Math.round(canvas.width / 2 - w / 2 + off - 36),
+        y: Math.round(canvas.height / 2 - h / 2 + off - 36),
+        w,
+        h,
+        color: state.color || "#0f172a",
+        strokeWidth: state.strokeWidth || 2.5,
+      } as any);
+      state.tool = "select";
+      selectSingleIndex(state.objects.length - 1);
+      renderCanvas();
+      syncToolUi();
     },
     addStickyNote: (text = "確認メモ") => {
       pushUndoSnapshot();

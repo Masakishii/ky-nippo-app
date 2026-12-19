@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { createMamezuEngine } from "@/lib/mamezu/mamezuCore";
+import MamezuStampModal from "./MamezuStampModal";
 import { TOOL_LABELS, MAMEZU_STYLE_DEFS, type MamezuToolId } from "@/lib/mamezu/constants";
 
 interface MamezuCanvasProps {
@@ -70,6 +71,7 @@ export default function MamezuCanvas({ width = 960,
   const [zoom, setZoom] = useState(1);
   const [posJsonInput, setPosJsonInput] = useState('{ "x": 100, "y": 100 }');
   const [toast, setToast] = useState<string | null>(null);
+  const [stampModalOpen, setStampModalOpen] = useState(false);
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2500);
@@ -125,6 +127,23 @@ export default function MamezuCanvas({ width = 960,
         >
           📝 付箋追加
         </button>
+        <button
+          type="button"
+          onClick={() => setStampModalOpen(true)}
+          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer shadow-xs"
+          title="現場・安全・建築・重機・設備スタンプ（全196種）を選択して配置"
+        >
+          🏗️ スタンプ(196種)
+        </button>
+        <MamezuStampModal
+          open={stampModalOpen}
+          onClose={() => setStampModalOpen(false)}
+          onSelect={(stampId) => {
+            (engineRef.current as any)?.addStamp?.(stampId);
+            setStampModalOpen(false);
+            showToast("🏗️ スタンプを配置しました（ドラッグで移動・四隅で拡大縮小）");
+          }}
+        />
 
         <div className="ml-auto flex items-center gap-1.5">
           <button
