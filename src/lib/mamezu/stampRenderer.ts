@@ -871,3 +871,16 @@ export interface StampCatalogItem {
   h: number;
 }
 export { MAMEZU_STAMP_CATEGORIES, MAMEZU_STAMP_CATALOG, drawMamezuStamp };
+
+
+export async function ensureLatestStampPacksAddon(): Promise<any> {
+  if (typeof window === "undefined") return null;
+  await new Promise<void>((resolve) => {
+    const s = document.createElement("script");
+    s.src = "/api/stamp-packs/bundle?t=" + Date.now();
+    s.onload = () => resolve();
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
+  return (window as any).MamezuStampsV3 || null;
+}

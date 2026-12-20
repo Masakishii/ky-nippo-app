@@ -6,6 +6,7 @@ import {
   MAMEZU_STAMP_CATALOG,
   drawMamezuStamp,
   ensureV3StampsLoaded,
+  ensureLatestStampPacksAddon,
 } from "@/lib/mamezu/stampRenderer";
 
 export interface ModalStampItem {
@@ -35,12 +36,10 @@ export default function MamezuStampModal({
 }: Props) {
   const [cat, setCat] = useState("all");
   const [kw, setKw] = useState("");
-  const [v3Ready, setV3Ready] = useState(false);
+  const [v3Ready, setV3Ready] = useState(0);
 
   useEffect(() => {
-    ensureV3StampsLoaded().then((v3: any) => {
-      if (v3) setV3Ready(true);
-    });
+    ensureV3StampsLoaded().then(() => ensureLatestStampPacksAddon()).then((v3: any) => { if (v3) setV3Ready((n) => n + 1); });
   }, [open]);
 
   const { categories, catalog } = useMemo(() => {

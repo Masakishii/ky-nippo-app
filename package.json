@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "stamps:sync": "node scripts/stamp-pack-cli.js sync",
+    "stamps:add": "node scripts/stamp-pack-cli.js add",
+    "stamps:list": "node scripts/stamp-pack-cli.js list"
   },
   "dependencies": {
     "@next/third-parties": "^16.5.1",
