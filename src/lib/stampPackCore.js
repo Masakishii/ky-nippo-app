@@ -677,6 +677,9 @@ function buildClientAddonJs(packs) {
 
     // スタジオ画面（ヒヤリハット4系統・単体版CAD）のUIプルダウン＆件数を自動同期
     function syncStudioDom() {
+      if (typeof window !== "undefined" && typeof window.__syncMamezuStudioStamps === "function") {
+        window.__syncMamezuStudioStamps();
+      }
       if (typeof STUDIO_STAMP_CATALOG !== "undefined" && Array.isArray(STUDIO_STAMP_CATALOG)) {
         STUDIO_STAMP_CATALOG.length = 0;
         V.CATALOG.forEach(function(it){ STUDIO_STAMP_CATALOG.push(it); });
@@ -702,9 +705,9 @@ function buildClientAddonJs(packs) {
       });
     }
 
-    if (document.readyState === "loading") {
+    if (typeof document !== "undefined" && document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", syncStudioDom);
-    } else {
+    } else if (typeof document !== "undefined") {
       setTimeout(syncStudioDom, 0);
     }
     window.dispatchEvent(new CustomEvent("mamezu-stamps-updated", { detail: { total: V.CATALOG.length, categories: V.CATEGORIES.length } }));

@@ -38,8 +38,8 @@
     ::-webkit-scrollbar-thumb { background: #363644; border-radius: 9999px; }
   </style>
   <script src="mamezu_presets.js"></script>
-  <script src="/genba-suite/mamezu_stamps_v3_2130.js?v=1797750439276"></script>
-  <script src="/api/stamp-packs/bundle?v=1797750439276" onerror="void 0"></script>
+  <script src="/genba-suite/mamezu_stamps_v3_2130.js?v=1797753514234"></script>
+  <script src="/api/stamp-packs/bundle?v=1797753514234" onerror="void 0"></script>
   <script src="mamezu_stamp_renderers.js?v=1797684158389"></script>
   <script src="/genba-suite/universal_mamezu_bridge.js"></script>
 <script>/*__LOCAL_STICKY_MIRROR__*/
@@ -2863,35 +2863,46 @@
 
     // ========================================================================
     // v3 スタンプ2,130点（25分類・説明文字なし）カタログ同期 ＆ ビジュアル一覧ピッカー
+    
+
+      showToast(`⭐ 「${name}」をマイスタンプ登録しました`);
+    };
+
+    // ========================================================================
+    // スタンプカタログ同期 ＆ ビジュアル図形一覧ピッカー（全パック自動追従版）
     // ========================================================================
     (function __initV3StampSystem() {
-      const v3 = window.MamezuStampsV3;
-      if (!v3) return;
+      function syncFromV3() {
+        const v3 = window.MamezuStampsV3;
+        if (!v3 || !Array.isArray(v3.CATALOG)) return;
 
-      // STUDIO_STAMP_CATALOG を全2,130点に入れ替え
-      STUDIO_STAMP_CATALOG.length = 0;
-      v3.CATALOG.forEach(it => STUDIO_STAMP_CATALOG.push(it));
+        // 内部カタログ配列を全件（3,730点〜）に入れ替え＆グローバル参照公開
+        STUDIO_STAMP_CATALOG.length = 0;
+        v3.CATALOG.forEach(it => STUDIO_STAMP_CATALOG.push(it));
+        window.STUDIO_STAMP_CATALOG = STUDIO_STAMP_CATALOG;
 
-      // フッターの分類セレクトを全25分類に更新
-      const catSel = document.getElementById("selStampCategory");
-      if (catSel) {
-        catSel.innerHTML =
-          '<option value="all">🏗️ スタンプ全種 (2,130点・25分類)</option>' +
-          v3.CATEGORIES.map(c => '<option value="' + c.id + '">' + c.icon + ' ' + c.id + '. ' + c.name + ' (' + c.count + ')</option>').join('') +
-          '<option value="custom">⭐ マイスタンプ</option>';
-      }
+        const catSel = document.getElementById("selStampCategory");
+        const selList = document.getElementById("selStampList");
+        const sInp = document.getElementById("inpStampSearch");
 
-      // 検索でキーワード(kw)もヒットするように rebuildStampDropdown を強化
-      const origRebuild = typeof rebuildStampDropdown === "function" ? rebuildStampDropdown : null;
-      if (catSel && document.getElementById("selStampList")) {
+        if (catSel) {
+          const prev = catSel.value || "all";
+          catSel.innerHTML =
+            '<option value="all">🏗️ スタンプ全種 (' + v3.CATALOG.length.toLocaleString() + '点・' + v3.CATEGORIES.length + '分類)</option>' +
+            v3.CATEGORIES.map(c => '<option value="' + c.id + '">' + (c.icon || '📌') + ' ' + c.id + '. ' + c.name + ' (' + c.count + ')</option>').join('') +
+            '<option value="custom">⭐ マイスタンプ</option>';
+          const exists = prev === "all" || prev === "custom" || v3.CATEGORIES.some(c => String(c.id) === String(prev));
+          catSel.value = exists ? prev : "all";
+        }
+
         const updateList = () => {
-          const cat = catSel.value;
-          const kw = (document.getElementById("inpStampSearch")?.value || "").trim().toLowerCase();
-          const sel = document.getElementById("selStampList");
+          if (!catSel || !selList) return;
+          const cat = catSel.value || "all";
+          const kw = (sInp?.value || "").trim().toLowerCase();
           let html = "", cnt = 0;
           if (cat === "all" || cat === "custom") {
             (myStamps || []).forEach((ms, i) => {
-              if (!kw || ms.name.toLowerCase().includes(kw)) {
+              if (!kw || String(ms.name || "").toLowerCase().includes(kw)) {
                 html += '<option value="my_' + i + '">⭐ ' + escapeHtml(ms.name) + '</option>';
                 cnt++;
               }
@@ -2899,135 +2910,159 @@
           }
           if (cat !== "custom") {
             STUDIO_STAMP_CATALOG.forEach(s => {
-              if ((cat === "all" || s.cat === cat) && (!kw || s.name.toLowerCase().includes(kw) || (s.kw && s.kw.toLowerCase().includes(kw)))) {
+              if ((cat === "all" || String(s.cat) === String(cat)) &&
+                  (!kw ||
+                   String(s.name || "").toLowerCase().includes(kw) ||
+                   (s.rawName && String(s.rawName).toLowerCase().includes(kw)) ||
+                   (s.kw && String(s.kw).toLowerCase().includes(kw)) ||
+                   String(s.id || "").toLowerCase().includes(kw))) {
                 html += '<option value="std_' + s.id + '">' + escapeHtml(s.name) + '</option>';
                 cnt++;
               }
             });
           }
-          sel.innerHTML = '<option value="">🏗️ スタンプ選択 (' + cnt + '件)...</option>' + html;
+          selList.innerHTML = '<option value="">🏗️ スタンプ選択 (' + cnt.toLocaleString() + '件)...</option>' + html;
         };
-        catSel.onchange = updateList;
-        const sInp = document.getElementById("inpStampSearch");
+
+        window.rebuildStampDropdown = updateList;
+        if (catSel) catSel.onchange = updateList;
         if (sInp) sInp.oninput = updateList;
         updateList();
-      }
 
-      // フッターに「🖼️ 図形一覧(2130)」ボタン＆モーダルを追加
-      const selList = document.getElementById("selStampList");
-      if (selList && !document.getElementById("btnOpenV3VisualPicker")) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.id = "btnOpenV3VisualPicker";
-        btn.className = "px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer";
-        btn.textContent = "🖼️ 図形一覧(2130)";
-        selList.parentNode.insertBefore(btn, selList.nextSibling);
+        // フッターの「🖼️ 図形一覧」ボタン＆ビジュアル選択モーダルを構築・更新
+        if (selList && !document.getElementById("btnOpenV3VisualPicker")) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.id = "btnOpenV3VisualPicker";
+          btn.className = "px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer shrink-0";
+          selList.parentNode.insertBefore(btn, selList.nextSibling);
 
-        const modal = document.createElement("div");
-        modal.id = "v3VisualPickerModal";
-        modal.className = "hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3";
-        modal.innerHTML = `
-          <div class="bg-[#181820] border border-[#343446] rounded-2xl shadow-2xl w-full max-w-5xl h-[86vh] flex flex-col overflow-hidden text-xs text-slate-100">
-            <div class="px-4 py-2.5 bg-[#121218] border-b border-[#2c2c3a] flex flex-wrap items-center justify-between gap-2">
-              <div class="font-extrabold text-sm text-emerald-300">🖼️ スタンプ図形一覧パレット（全25分類・2,130点｜説明文字なし）</div>
-              <div class="flex items-center gap-2">
-                <select id="v3ModalCat" class="bg-[#22222c] border border-[#3e3e50] rounded-lg px-2 py-1 text-white font-bold"></select>
-                <input id="v3ModalSearch" type="text" placeholder="キーワード検索（例：足場、クレーン、矢印）..." class="w-56 bg-[#101015] border border-[#3e3e50] rounded-lg px-2.5 py-1 text-white" />
-                <button type="button" id="v3ModalClose" class="w-7 h-7 rounded-lg bg-[#2a2a36] hover:bg-rose-700 text-base font-bold cursor-pointer">&times;</button>
+          const modal = document.createElement("div");
+          modal.id = "v3VisualPickerModal";
+          modal.className = "hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3";
+          modal.innerHTML = `
+            <div class="bg-[#181820] border border-[#343446] rounded-2xl shadow-2xl w-full max-w-5xl h-[86vh] flex flex-col overflow-hidden text-xs text-slate-100">
+              <div class="px-4 py-2.5 bg-[#121218] border-b border-[#2c2c3a] flex flex-wrap items-center justify-between gap-2">
+                <div id="v3ModalTitle" class="font-extrabold text-sm text-emerald-300"></div>
+                <div class="flex items-center gap-2">
+                  <select id="v3ModalCat" class="bg-[#22222c] border border-[#3e3e50] rounded-lg px-2 py-1 text-white font-bold max-w-[260px]"></select>
+                  <input id="v3ModalSearch" type="text" placeholder="キーワード検索（例：JIS、矢印、地図、足場）..." class="w-56 bg-[#101015] border border-[#3e3e50] rounded-lg px-2.5 py-1 text-white" />
+                  <button type="button" id="v3ModalClose" class="w-7 h-7 rounded-lg bg-[#2a2a36] hover:bg-rose-700 text-base font-bold cursor-pointer">&times;</button>
+                </div>
               </div>
+              <div id="v3ModalCount" class="px-4 py-1 bg-[#15151c] border-b border-[#262632] text-[11px] text-slate-400"></div>
+              <div id="v3ModalGrid" class="flex-1 overflow-y-auto p-3 grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-8 gap-2"></div>
             </div>
-            <div id="v3ModalCount" class="px-4 py-1 bg-[#15151c] border-b border-[#262632] text-[11px] text-slate-400"></div>
-            <div id="v3ModalGrid" class="flex-1 overflow-y-auto p-3 grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-8 gap-2"></div>
-          </div>
-        `;
-        document.body.appendChild(modal);
+          `;
+          document.body.appendChild(modal);
 
-        const mCat = modal.querySelector("#v3ModalCat");
-        const mSearch = modal.querySelector("#v3ModalSearch");
-        const mGrid = modal.querySelector("#v3ModalGrid");
-        const mCount = modal.querySelector("#v3ModalCount");
+          const mCat = modal.querySelector("#v3ModalCat");
+          const mSearch = modal.querySelector("#v3ModalSearch");
+          const mGrid = modal.querySelector("#v3ModalGrid");
+          const mCount = modal.querySelector("#v3ModalCount");
+          const thumbCache = new Map();
 
-        mCat.innerHTML =
-          '<option value="all">すべての分類 (2,130点)</option>' +
-          v3.CATEGORIES.map(c => '<option value="' + c.id + '">' + c.icon + ' ' + c.id + '. ' + c.name + ' (' + c.count + ')</option>').join('');
+          function getThumb(item) {
+            if (thumbCache.has(item.id)) return thumbCache.get(item.id);
+            const cv = document.createElement("canvas");
+            cv.width = item.w > item.h ? 112 : 76;
+            cv.height = 76;
+            const c2 = cv.getContext("2d");
+            c2.fillStyle = "#ffffff";
+            c2.fillRect(0, 0, cv.width, cv.height);
+            window.MamezuStampsV3.draw(c2, item.id, 6, 6, cv.width - 12, cv.height - 12, "#111111", 2.8);
+            const u = cv.toDataURL("image/png");
+            thumbCache.set(item.id, u);
+            return u;
+          }
 
-        const thumbCache = new Map();
-        function getThumb(item) {
-          if (thumbCache.has(item.id)) return thumbCache.get(item.id);
-          const cv = document.createElement("canvas");
-          cv.width = item.w > item.h ? 112 : 76;
-          cv.height = 76;
-          const c2 = cv.getContext("2d");
-          c2.fillStyle = "#ffffff";
-          c2.fillRect(0, 0, cv.width, cv.height);
-          v3.draw(c2, item.id, 6, 6, cv.width - 12, cv.height - 12, "#111111", 2.6);
-          const u = cv.toDataURL("image/png");
-          thumbCache.set(item.id, u);
-          return u;
+          window.__renderV3ModalGrid = function() {
+            const cur = window.MamezuStampsV3;
+            if (!cur) return;
+            const cVal = mCat.value || "all";
+            const kw = mSearch.value.trim().toLowerCase();
+            const matched = cur.CATALOG.filter(it =>
+              (cVal === "all" || String(it.cat) === String(cVal)) &&
+              (!kw ||
+               String(it.name || "").toLowerCase().includes(kw) ||
+               (it.rawName && String(it.rawName).toLowerCase().includes(kw)) ||
+               String(it.id || "").toLowerCase().includes(kw) ||
+               (it.kw && String(it.kw).toLowerCase().includes(kw)))
+            );
+            const limit = kw || cVal !== "all" ? matched.length : 240;
+            const slice = matched.slice(0, limit);
+            mCount.textContent = `該当: ${matched.length.toLocaleString()} 点${matched.length > limit ? "（先頭240点を表示中・上の分類選択または検索で全件絞り込めます）" : "（クリックするとキャンバス中央へ配置します）"}`;
+
+            mGrid.innerHTML = "";
+            const frag = document.createDocumentFragment();
+            slice.forEach(it => {
+              const card = document.createElement("button");
+              card.type = "button";
+              card.className = "bg-[#22222c] hover:bg-[#2c2c3a] border border-[#343444] hover:border-emerald-400 rounded-xl p-1.5 flex flex-col items-center gap-1 text-center cursor-pointer transition";
+              card.innerHTML = `
+                <div class="w-full h-14 bg-white rounded-lg flex items-center justify-center p-1 overflow-hidden">
+                  <img src="${getThumb(it)}" alt="" class="max-w-full max-h-full object-contain" />
+                </div>
+                <div class="text-[10px] font-bold text-slate-200 line-clamp-2 leading-tight">${escapeHtml(it.rawName || it.name)}</div>
+              `;
+              card.onclick = () => {
+                pushUndo();
+                const objs = getCurObjects();
+                const w = it.w || 56, h = it.h || 56;
+                const cx = Math.round(canvas.width / 2 - w / 2);
+                const cy = Math.round(canvas.height / 2 - h / 2);
+                objs.push({
+                  type: "stamp_" + it.id,
+                  x: cx,
+                  y: cy,
+                  w,
+                  h,
+                  color: state.color,
+                  strokeWidth: state.strokeWidth,
+                  opacity: state.objOpacity
+                });
+                state.selectedIndices = [objs.length - 1];
+                setTool("select");
+                renderCanvas();
+                saveAllData();
+                modal.classList.add("hidden");
+              };
+              frag.appendChild(card);
+            });
+            mGrid.appendChild(frag);
+          };
+
+          btn.onclick = () => {
+            if (catSel && catSel.value !== "custom") mCat.value = catSel.value;
+            modal.classList.remove("hidden");
+            window.__renderV3ModalGrid();
+          };
+          modal.querySelector("#v3ModalClose").onclick = () => modal.classList.add("hidden");
+          modal.onclick = (ev) => { if (ev.target === modal) modal.classList.add("hidden"); };
+          mCat.onchange = window.__renderV3ModalGrid;
+          mSearch.oninput = window.__renderV3ModalGrid;
         }
 
-        function renderModalGrid() {
-          const cVal = mCat.value;
-          const kw = mSearch.value.trim().toLowerCase();
-          const matched = v3.CATALOG.filter(it =>
-            (cVal === "all" || it.cat === cVal) &&
-            (!kw || it.name.toLowerCase().includes(kw) || it.id.toLowerCase().includes(kw) || (it.kw && it.kw.toLowerCase().includes(kw)))
-          );
-          const limit = kw || cVal !== "all" ? matched.length : 240;
-          const slice = matched.slice(0, limit);
-          mCount.textContent = `該当: ${matched.length} 点${matched.length > limit ? "（先頭240点を表示中・上の分類選択または検索で絞り込めます）" : "（クリックするとキャンバス中央へ配置します）"}`;
-
-          mGrid.innerHTML = "";
-          const frag = document.createDocumentFragment();
-          slice.forEach(it => {
-            const card = document.createElement("button");
-            card.type = "button";
-            card.className = "bg-[#22222c] hover:bg-[#2c2c3a] border border-[#343444] hover:border-emerald-400 rounded-xl p-1.5 flex flex-col items-center gap-1 text-center cursor-pointer transition";
-            card.innerHTML = `
-              <div class="w-full h-14 bg-white rounded-lg flex items-center justify-center p-1 overflow-hidden">
-                <img src="${getThumb(it)}" alt="" class="max-h-full max-w-full object-contain" />
-              </div>
-              <div class="text-[10px] font-bold text-slate-200 line-clamp-2 leading-tight">${escapeHtml(it.rawName)}</div>
-            `;
-            card.onclick = () => {
-              pushUndo();
-              const objs = getCurObjects();
-              const cx0 = Math.round(canvas.width / 2 - it.w / 2);
-              const cy0 = Math.round(canvas.height / 2 - it.h / 2);
-              objs.push({
-                type: "stamp_" + it.id,
-                x: cx0,
-                y: cy0,
-                w: it.w,
-                h: it.h,
-                color: state.color,
-                strokeWidth: state.strokeWidth,
-                opacity: state.objOpacity
-              });
-              state.selectedIndices = [objs.length - 1];
-              setTool("select");
-              renderCanvas();
-              saveAllData();
-              modal.classList.add("hidden");
-            };
-            frag.appendChild(card);
-          });
-          mGrid.appendChild(frag);
+        const pickerBtn = document.getElementById("btnOpenV3VisualPicker");
+        if (pickerBtn) pickerBtn.textContent = "🖼️ 図形一覧(" + v3.CATALOG.length.toLocaleString() + ")";
+        const mTitle = document.getElementById("v3ModalTitle");
+        if (mTitle) mTitle.textContent = "🖼️ スタンプ図形一覧パレット（全" + v3.CATEGORIES.length + "分類・" + v3.CATALOG.length.toLocaleString() + "点）";
+        const mCat = document.getElementById("v3ModalCat");
+        if (mCat) {
+          const prevM = mCat.value || "all";
+          mCat.innerHTML =
+            '<option value="all">すべての分類 (' + v3.CATALOG.length.toLocaleString() + '点)</option>' +
+            v3.CATEGORIES.map(c => '<option value="' + c.id + '">' + (c.icon || '📌') + ' ' + c.id + '. ' + c.name + ' (' + c.count + ')</option>').join('');
+          mCat.value = (prevM === "all" || v3.CATEGORIES.some(c => String(c.id) === String(prevM))) ? prevM : "all";
         }
-
-        btn.onclick = () => {
-          mCat.value = catSel.value !== "custom" ? catSel.value : "all";
-          renderModalGrid();
-          modal.classList.remove("hidden");
-        };
-        modal.querySelector("#v3ModalClose").onclick = () => modal.classList.add("hidden");
-        mCat.onchange = renderModalGrid;
-        mSearch.oninput = renderModalGrid;
       }
+
+      window.__syncMamezuStudioStamps = syncFromV3;
+      window.addEventListener("mamezu-stamps-updated", syncFromV3);
+      syncFromV3();
     })();
 
-      showToast(`⭐ 「${name}」をマイスタンプ登録しました`);
-    };
+
 
     // 略図雛形160種 & マイテンプレ
     function rebuildQuickPresetDropdown() {
