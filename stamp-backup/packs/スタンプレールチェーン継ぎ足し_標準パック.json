@@ -1,0 +1,116 @@
+{
+ "packId": "rail_chain_tile",
+ "packName": "レール・チェーン継ぎ足しタイル（12点）",
+ "enabled": true,
+ "categories": [],
+ "items": [
+  {
+   "id": "tile_rail_side",
+   "cat": "10",
+   "name": "ホイスト用レール・継ぎ足し側面",
+   "keywords": "レール;ホイスト;継ぎ足し;タイル;I形鋼;横;つなぐ",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect x=\"0\" y=\"36\" width=\"100\" height=\"28\" fill=\"#ffffff\"/><line x1=\"0\" y1=\"36\" x2=\"100\" y2=\"36\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"44\" x2=\"100\" y2=\"44\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"56\" x2=\"100\" y2=\"56\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"64\" x2=\"100\" y2=\"64\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><circle cx=\"25\" cy=\"50\" r=\"2.6\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><circle cx=\"75\" cy=\"50\" r=\"2.6\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/></svg>"
+  },
+  {
+   "id": "tile_rail_top",
+   "cat": "16",
+   "name": "ホイスト用レール・継ぎ足し平面",
+   "keywords": "レール;ホイスト;継ぎ足し;タイル;平面;横;つなぐ",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect x=\"0\" y=\"36\" width=\"100\" height=\"28\" fill=\"#ffffff\"/><line x1=\"0\" y1=\"36\" x2=\"100\" y2=\"36\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"44\" x2=\"100\" y2=\"44\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"56\" x2=\"100\" y2=\"56\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"64\" x2=\"100\" y2=\"64\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"50\" x2=\"100\" y2=\"50\" stroke=\"#111111\" stroke-width=\"2.5\" stroke-linecap=\"square\" stroke-dasharray=\"7,6\"/></svg>"
+  },
+  {
+   "id": "tile_rail_joint",
+   "cat": "10",
+   "name": "ホイスト用レール・継ぎ目プレート",
+   "keywords": "レール;継ぎ目;ジョイント;プレート;ボルト;継ぎ足し",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect x=\"0\" y=\"36\" width=\"100\" height=\"28\" fill=\"#ffffff\"/><line x1=\"0\" y1=\"36\" x2=\"100\" y2=\"36\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"44\" x2=\"100\" y2=\"44\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"56\" x2=\"100\" y2=\"56\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"64\" x2=\"100\" y2=\"64\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><rect x=\"36\" y=\"30\" width=\"28\" height=\"40\" rx=\"2\" fill=\"#ffffff\" stroke=\"#111111\" stroke-width=\"4\"/><circle cx=\"43\" cy=\"38\" r=\"3\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><circle cx=\"43\" cy=\"50\" r=\"3\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><circle cx=\"43\" cy=\"62\" r=\"3\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><circle cx=\"57\" cy=\"38\" r=\"3\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><circle cx=\"57\" cy=\"50\" r=\"3\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><circle cx=\"57\" cy=\"62\" r=\"3\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><line x1=\"50\" y1=\"30\" x2=\"50\" y2=\"70\" stroke=\"#111111\" stroke-width=\"3\" stroke-linecap=\"square\"/></svg>"
+  },
+  {
+   "id": "tile_rail_stopper_left",
+   "cat": "10",
+   "name": "ホイスト用レール・端部ストッパー左",
+   "keywords": "レール;ストッパー;端部;左;止め;継ぎ足し",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect x=\"24\" y=\"36\" width=\"76\" height=\"28\" fill=\"#ffffff\"/><line x1=\"24\" y1=\"36\" x2=\"100\" y2=\"36\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"24\" y1=\"44\" x2=\"100\" y2=\"44\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"24\" y1=\"56\" x2=\"100\" y2=\"56\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"24\" y1=\"64\" x2=\"100\" y2=\"64\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><rect x=\"12\" y=\"28\" width=\"12\" height=\"44\" rx=\"2\" fill=\"#ffffff\" stroke=\"#111111\" stroke-width=\"4\"/><rect x=\"24\" y=\"42\" width=\"6\" height=\"16\" fill=\"#111111\"/><line x1=\"12\" y1=\"28\" x2=\"12\" y2=\"72\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><circle cx=\"18\" cy=\"38\" r=\"2.6\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><circle cx=\"18\" cy=\"62\" r=\"2.6\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/></svg>"
+  },
+  {
+   "id": "tile_rail_stopper_right",
+   "cat": "10",
+   "name": "ホイスト用レール・端部ストッパー右",
+   "keywords": "レール;ストッパー;端部;右;止め;継ぎ足し",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect x=\"0\" y=\"36\" width=\"76\" height=\"28\" fill=\"#ffffff\"/><line x1=\"0\" y1=\"36\" x2=\"76\" y2=\"36\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"44\" x2=\"76\" y2=\"44\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"56\" x2=\"76\" y2=\"56\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"0\" y1=\"64\" x2=\"76\" y2=\"64\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><rect x=\"76\" y=\"28\" width=\"12\" height=\"44\" rx=\"2\" fill=\"#ffffff\" stroke=\"#111111\" stroke-width=\"4\"/><rect x=\"70\" y=\"42\" width=\"6\" height=\"16\" fill=\"#111111\"/><line x1=\"88\" y1=\"28\" x2=\"88\" y2=\"72\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><circle cx=\"82\" cy=\"38\" r=\"2.6\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/><circle cx=\"82\" cy=\"62\" r=\"2.6\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/></svg>"
+  },
+  {
+   "id": "tile_rail_corner_top",
+   "cat": "16",
+   "name": "ホイスト用レール・曲がり平面",
+   "keywords": "レール;曲がり;コーナー;L字;平面;継ぎ足し",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect x=\"36\" y=\"36\" width=\"64\" height=\"28\" fill=\"#ffffff\"/><rect x=\"36\" y=\"36\" width=\"28\" height=\"64\" fill=\"#ffffff\"/><line x1=\"36\" y1=\"36\" x2=\"100\" y2=\"36\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"36\" y1=\"36\" x2=\"36\" y2=\"100\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"64\" y1=\"64\" x2=\"100\" y2=\"64\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"64\" y1=\"64\" x2=\"64\" y2=\"100\" stroke=\"#111111\" stroke-width=\"4\" stroke-linecap=\"square\"/><line x1=\"50\" y1=\"50\" x2=\"100\" y2=\"50\" stroke=\"#111111\" stroke-width=\"2.5\" stroke-linecap=\"square\" stroke-dasharray=\"7,6\"/><line x1=\"50\" y1=\"50\" x2=\"50\" y2=\"100\" stroke=\"#111111\" stroke-width=\"2.5\" stroke-linecap=\"square\" stroke-dasharray=\"7,6\"/><circle cx=\"50\" cy=\"50\" r=\"3\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/></svg>"
+  },
+  {
+   "id": "tile_chain_vertical",
+   "cat": "10",
+   "name": "チェーン・継ぎ足し縦",
+   "keywords": "チェーン;継ぎ足し;タイル;縦;吊り;つなぐ",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><ellipse cx=\"50\" cy=\"0\" rx=\"13\" ry=\"18\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/><ellipse cx=\"50\" cy=\"50\" rx=\"13\" ry=\"18\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/><ellipse cx=\"50\" cy=\"100\" rx=\"13\" ry=\"18\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/><ellipse cx=\"50\" cy=\"25\" rx=\"6\" ry=\"16\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/><ellipse cx=\"50\" cy=\"75\" rx=\"6\" ry=\"16\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/></svg>"
+  },
+  {
+   "id": "tile_chain_horizontal",
+   "cat": "10",
+   "name": "チェーン・継ぎ足し横",
+   "keywords": "チェーン;継ぎ足し;タイル;横;つなぐ",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><ellipse cx=\"0\" cy=\"50\" rx=\"18\" ry=\"13\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/><ellipse cx=\"50\" cy=\"50\" rx=\"18\" ry=\"13\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/><ellipse cx=\"100\" cy=\"50\" rx=\"18\" ry=\"13\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/><ellipse cx=\"25\" cy=\"50\" rx=\"16\" ry=\"6\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/><ellipse cx=\"75\" cy=\"50\" rx=\"16\" ry=\"6\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\"/></svg>"
+  },
+  {
+   "id": "tile_chain_diagonal",
+   "cat": "10",
+   "name": "チェーン・継ぎ足し斜め",
+   "keywords": "チェーン;継ぎ足し;タイル;斜め;つなぐ",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><ellipse cx=\"37.5\" cy=\"37.5\" rx=\"13\" ry=\"18\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\" transform=\"rotate(-45 37.5 37.5)\"/><ellipse cx=\"87.5\" cy=\"87.5\" rx=\"13\" ry=\"18\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\" transform=\"rotate(-45 87.5 87.5)\"/><ellipse cx=\"12.5\" cy=\"12.5\" rx=\"6\" ry=\"16\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\" transform=\"rotate(-45 12.5 12.5)\"/><ellipse cx=\"62.5\" cy=\"62.5\" rx=\"6\" ry=\"16\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\" transform=\"rotate(-45 62.5 62.5)\"/></svg>"
+  },
+  {
+   "id": "tile_hook",
+   "cat": "10",
+   "name": "フック単体",
+   "keywords": "フック;吊り;玉掛け;端部;チェーン",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><circle cx=\"50\" cy=\"16\" r=\"9\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4\"/><path d=\"M50,25 L50,40\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M50,40 C58,52 56,70 44,74 C33,78 24,69 27,57 C29,49 36,45 42,48\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27,57 L22,44\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+  },
+  {
+   "id": "tile_shackle",
+   "cat": "10",
+   "name": "シャックル単体",
+   "keywords": "シャックル;玉掛け;端部;チェーン;連結",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><path d=\"M32,34 L32,62 C32,76 68,76 68,62 L68,34\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"32\" cy=\"30\" r=\"7\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4\"/><circle cx=\"68\" cy=\"30\" r=\"7\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4\"/><line x1=\"25\" y1=\"30\" x2=\"75\" y2=\"30\" stroke=\"#111111\" stroke-width=\"5\" stroke-linecap=\"square\"/><circle cx=\"80\" cy=\"30\" r=\"4.5\" fill=\"none\" stroke=\"#111111\" stroke-width=\"4\"/></svg>"
+  },
+  {
+   "id": "tile_master_ring",
+   "cat": "10",
+   "name": "マスターリンク単体",
+   "keywords": "マスターリンク;リング;玉掛け;端部;チェーン",
+   "w": 56,
+   "h": 56,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><ellipse cx=\"50\" cy=\"50\" rx=\"20\" ry=\"30\" fill=\"none\" stroke=\"#111111\" stroke-width=\"5\"/><ellipse cx=\"50\" cy=\"50\" rx=\"11\" ry=\"21\" fill=\"none\" stroke=\"#111111\" stroke-width=\"3\"/></svg>"
+  }
+ ]
+}
