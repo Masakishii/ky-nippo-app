@@ -1,0 +1,117 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>表計算アプリ</title><style>
+body{font-family:sans-serif;margin:8px}button,input,select{margin:2px;padding:5px}
+table{border-collapse:collapse}td,th{border:1px solid #999;min-width:76px;height:24px;padding:2px}
+td[contenteditable]{outline:none}.sel{background:#dbeafe!important}.bar{display:flex;flex-wrap:wrap;align-items:center}
+#formula{flex:1;min-width:200px}.tab.on{background:#2563eb;color:#fff}#formView{display:none}
+label{display:block;margin:8px 0}label input,label select{display:block;width:min(420px,90vw)}
+</style></head><body>
+<h2>表計算アプリ</h2>
+<div class="bar" id="tabs"></div>
+<div class="bar">
+<button onclick="addSheet()">シート追加</button><button onclick="dupSheet()">複製</button>
+<button onclick="renameSheet()">名前変更</button><button onclick="delSheet()">シート削除</button>
+<button onclick="addRow()">行追加</button><button onclick="addCol()">列追加</button>
+<button onclick="delRow()">行削除</button><button onclick="delCol()">列削除</button>
+<button onclick="toggleForm()">フォーム画面</button>
+</div>
+<div id="sheetView">
+<div class="bar"><span id="addr">A1</span><input id="formula" placeholder="値または =SUM(A1:A5)（入力中セル選択で参照挿入）"></div>
+<div class="bar">
+<button onclick="fmt('bold')"><b>太字</b></button>
+<button onclick="fmt('align','left')">左</button><button onclick="fmt('align','center')">中央</button><button onclick="fmt('align','right')">右</button>
+文字色<input type="color" onchange="fmt('color',this.value)">セル色<input type="color" onchange="fmt('bg',this.value)">
+罫線<select onchange="fmt('border',this.value)"><option value="">なし</option><option>solid</option><option>dashed</option><option>dotted</option><option>double</option></select>
+形式<select onchange="fmt('format',this.value)"><option value="">標準</option><option value="money">金額</option><option value="number">数値</option><option value="percent">%</option><option value="date">日付</option></select>
+種類<select onchange="fmt('type',this.value)"><option value="">通常</option><option value="check">チェック</option><option value="select">プルダウン</option><option value="date">日付</option></select>
+<input id="filter" placeholder="フィルタ" oninput="render()">
+</div>
+<div class="bar">
+<button onclick="saveNamed()">ファイル名指定保存</button><button onclick="saveVersion()">世代保存</button>
+<select id="versions"></select><button onclick="restoreVersion()">世代復元</button>
+<button onclick="downloadCSV()">CSV保存</button><button onclick="nextcloudSave()">Nextcloud保存</button>
+<input id="sendUrl" placeholder="送信先URL" size="28"><button onclick="sendData()">データ送信</button>
+</div>
+<div id="grid"></div><p>Excel/CSVはセルへ貼り付け。自動保存・5分ごと自動世代（ブラウザ保存）。</p>
+</div>
+<div id="formView"><h3>フォーム入力</h3><div id="formFields"></div>
+<button onclick="submitForm()">送信して表へ追加</button><button onclick="toggleForm()">表へ戻る</button></div>
+<script>
+const LS='spreadsheet-app-v1';let S=JSON.parse(localStorage.getItem(LS)||'null')||{cur:0,sheets:[{name:'Sheet1',rows:12,cols:6,cells:{},versions:[]}]};
+let sel=[0,0],formulaMode=false;
+const sh=()=>S.sheets[S.cur],key=(r,c)=>r+','+c,addr=(r,c)=>String.fromCharCode(65+c)+(r+1);
+function persist(){localStorage.setItem(LS,JSON.stringify(S))}
+function cell(r,c){return sh().cells[key(r,c)]||(sh().cells[key(r,c)]={v:''})}
+function parseDate(v){let m=String(v).match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);if(m)return new Date(+m[1],+m[2]-1,+m[3]);
+ m=String(v).match(/令和(\d+)年(\d+)月(\d+)日/);if(m)return new Date(2018+ +m[1],+m[2]-1,+m[3]);return null}
+function raw(r,c){let v=cell(r,c).v;if(typeof v==='string'&&v.startsWith('='))return calc(v.slice(1));let d=parseDate(v);return d?d:(isNaN(+v)||v==='' ? v:+v)}
+function range(a,b){let p=s=>{let m=s.match(/([A-Z]+)(\d+)/);return[+m[2]-1,m[1].charCodeAt(0)-65]},[r1,c1]=p(a),[r2,c2]=p(b),o=[];
+ for(let r=Math.min(r1,r2);r<=Math.max(r1,r2);r++)for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++)o.push(raw(r,c));return o}
+function calc(e){try{e=e.replace(/SUM\(([A-Z]+\d+):([A-Z]+\d+)\)/gi,(_,a,b)=>'('+range(a,b).reduce((x,y)=>x+(+y||0),0)+')')
+ .replace(/AVERAGE\(([A-Z]+\d+):([A-Z]+\d+)\)/gi,(_,a,b)=>{let o=range(a,b).filter(x=>!isNaN(+x));return '('+(o.reduce((x,y)=>x+ +y,0)/(o.length||1))+')'})
+ .replace(/TODAY\(\)/gi,Date.now()).replace(/([A-Z]+)(\d+)/g,(_,a,b)=>{let v=raw(+b-1,a.charCodeAt(0)-65);return typeof v==='number'?v:JSON.stringify(v)});
+ return Function('"use strict";return('+e+')')()}catch(_){return'#ERR'}}
+function display(r,c){let o=cell(r,c),v=raw(r,c);if(o.type==='check')return o.v?'☑':'☐';
+ if(v instanceof Date||o.format==='date'){let d=v instanceof Date?v:parseDate(o.v);return d?d.toLocaleDateString('ja-JP'):o.v}
+ if(o.format==='money'&&!isNaN(+v))return '¥'+Number(v).toLocaleString();
+ if(o.format==='percent'&&!isNaN(+v))return (v*100)+'%';
+ if(o.format==='number'&&!isNaN(+v))return Number(v).toLocaleString();return v??''}
+function render(){let t=document.getElementById('tabs');t.innerHTML='';
+ S.sheets.forEach((s,i)=>{let b=document.createElement('button');b.textContent=s.name;b.className='tab'+(i===S.cur?' on':'');b.onclick=()=>{S.cur=i;render()};t.append(b)});
+ let f=document.getElementById('filter').value,g='<table><tr><th></th>';
+ for(let c=0;c<sh().cols;c++)g+='<th>'+String.fromCharCode(65+c)+'</th>';g+='</tr>';
+ for(let r=0;r<sh().rows;r++){let rowTxt=Array.from({length:sh().cols},(_,c)=>display(r,c)).join(' ');
+  if(f&&r>0&&!rowTxt.includes(f))continue;g+='<tr><th>'+(r+1)+'</th>';
+  for(let c=0;c<sh().cols;c++){let o=cell(r,c),st=`font-weight:${o.bold?'bold':'normal'};text-align:${o.align||'left'};color:${o.color||''};background:${o.bg||''};border-style:${o.border||'solid'}`;
+   g+=`<td contenteditable data-r="${r}" data-c="${c}" style="${st}" class="${sel[0]===r&&sel[1]===c?'sel':''}">${String(display(r,c)).replace(/</g,'&lt;')}</td>`}
+  g+='</tr>'}
+ document.getElementById('grid').innerHTML=g+'</table>';
+ document.querySelectorAll('td').forEach(td=>{td.onclick=()=>{let r=+td.dataset.r,c=+td.dataset.c;
+   if(formulaMode){let i=document.getElementById('formula');i.value+=addr(r,c);i.focus();return}
+   sel=[r,c];document.getElementById('addr').textContent=addr(r,c);
+   document.getElementById('formula').value=cell(r,c).v;render()};
+  td.onblur=()=>{cell(+td.dataset.r,+td.dataset.c).v=td.textContent.trim();persist();render()};
+  td.onpaste=e=>{let txt=(e.clipboardData.getData('text')||'');if(!txt.includes('\t')&&!txt.includes('\n'))return;e.preventDefault();
+   txt.trim().split(/\r?\n/).forEach((line,dr)=>line.split('\t').forEach((v,dc)=>cell(+td.dataset.r+dr,+td.dataset.c+dc).v=v));persist();render()}});
+ let vs=document.getElementById('versions');vs.innerHTML=sh().versions.map((v,i)=>`<option value="${i}">${v.name} ${v.at}</option>`).join('');
+ buildForm();persist()}
+let fi=document.getElementById('formula');fi.onfocus=()=>formulaMode=fi.value.startsWith('=');
+fi.oninput=()=>formulaMode=fi.value.startsWith('=');
+fi.onkeydown=e=>{if(e.key==='Enter'){cell(sel[0],sel[1]).v=fi.value;formulaMode=false;persist();render()}};
+function fmt(k,v){let o=cell(sel[0],sel[1]);o[k]=k==='bold'?!o.bold:v;persist();render()}
+function addSheet(){S.sheets.push({name:'Sheet'+(S.sheets.length+1),rows:12,cols:6,cells:{},versions:[]});S.cur=S.sheets.length-1;render()}
+function dupSheet(){let s=JSON.parse(JSON.stringify(sh()));s.name+=' コピー';S.sheets.push(s);S.cur=S.sheets.length-1;render()}
+function renameSheet(){let n=prompt('シート名',sh().name);if(n)sh().name=n;render()}
+function delSheet(){if(!confirm('シートを削除しますか'))return;S.sheets.splice(S.cur,1);
+ if(!S.sheets.length)S.sheets=[{name:'Sheet1',rows:12,cols:6,cells:{},versions:[]}];S.cur=0;render()}
+function addRow(){sh().rows++;render()}function addCol(){sh().cols++;render()}
+function delRow(){sh().rows=Math.max(1,sh().rows-1);render()}function delCol(){sh().cols=Math.max(1,sh().cols-1);render()}
+function saveNamed(){let n=prompt('ファイル名',sh().name);if(!n)return;sh().name=n;saveVersion(n)}
+function saveVersion(n){sh().versions.unshift({name:n||'手動',at:new Date().toLocaleString('ja-JP'),data:JSON.stringify(sh().cells)});render()}
+function restoreVersion(){let v=sh().versions[+document.getElementById('versions').value];if(!v)return;
+ saveVersion('復元前自動');sh().cells=JSON.parse(v.data);render()}
+setInterval(()=>{saveVersion('自動')},5*60*1000);
+function csv(){let o=[];for(let r=0;r<sh().rows;r++)o.push(Array.from({length:sh().cols},(_,c)=>'"'+String(display(r,c)).replace(/"/g,'""')+'"').join(','));return o.join('\n')}
+function downloadCSV(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv()],{type:'text/csv'}));a.download=sh().name+'.csv';a.click()}
+async function nextcloudSave(){let base=localStorage.getItem('nc-base')||prompt('Nextcloud URL（例 https://cloud.example.com）');
+ let user=localStorage.getItem('nc-user')||prompt('ユーザー名'),pass=prompt('アプリパスワード（保存しません）');
+ if(!base||!user||!pass)return;localStorage.setItem('nc-base',base);localStorage.setItem('nc-user',user);
+ let url=base.replace(/\/$/,'')+'/remote.php/dav/files/'+encodeURIComponent(user)+'/'+encodeURIComponent(sh().name+'.csv');
+ let r=await fetch(url,{method:'PUT',headers:{Authorization:'Basic '+btoa(user+':'+pass)},body:csv()});alert('Nextcloud保存: '+r.status)}
+async function sendData(){let u=document.getElementById('sendUrl').value;if(!u)return alert('送信先URLを入れてください');
+ let r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sheet:sh().name,csv:csv()})});
+ alert('送信: '+r.status)}
+function toggleForm(){let f=document.getElementById('formView'),s=document.getElementById('sheetView');
+ let on=f.style.display!=='block';f.style.display=on?'block':'none';s.style.display=on?'none':'block';if(on)buildForm()}
+function buildForm(){let el=document.getElementById('formFields');if(!el)return;el.innerHTML='';
+ for(let c=0;c<sh().cols;c++){let head=display(0,c)||String.fromCharCode(65+c),type=cell(0,c).type;
+  let l=document.createElement('label');l.textContent=head;
+  let i=document.createElement(type==='select'?'select':'input');
+  if(type==='check')i.type='checkbox';else if(type==='date')i.type='date';
+  if(type==='select')i.innerHTML='<option></option><option>はい</option><option>いいえ</option>';
+  i.dataset.c=c;l.append(i);el.append(l)}}
+function submitForm(){let r=sh().rows;document.querySelectorAll('#formFields input,#formFields select').forEach(i=>{
+  cell(r,+i.dataset.c).v=i.type==='checkbox'?(i.checked?'☑':'☐'):i.value});
+ sh().rows++;persist();render();alert('追加しました。続けて入力できます')}
+render();
+</script></body></html>
