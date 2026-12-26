@@ -1,0 +1,1 @@
+{"description":"豆図表テストアプリと表計算アプリのVPS静的配信（依存なし）","engines":{"node":">=18"},"name":"table-apps","private":true,"scripts":{"start":"node server.mjs","test":"node --check server.mjs"},"type":"module","version":"1.0.0"}

@@ -1,0 +1,1290 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>豆図 表テストアプリ</title>
+<style>
+:root{
+  --bg:#eef1f6; --panel:#ffffff; --ink:#17233b; --sub:#5b6b85; --line:#c9d3e4;
+  --navy:#1d3a8a; --navy2:#2b52b8; --accent:#e8590c; --teal:#0b7a6e;
+  --paper:#ffffff; --paper-ink:#17233b; --head-bg:#e3ebfb; --sel:rgba(43,82,184,.16);
+  --sel-line:#2b52b8; --chip:#eef2fa; --danger:#c92a2a; --ok:#1e7a34;
+  --shadow:0 2px 10px rgba(23,35,59,.10);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#12161f; --panel:#1c222f; --ink:#e8edf7; --sub:#9fb0c9; --line:#36415a;
+    --navy:#7ea2f0; --navy2:#9db9f5; --accent:#ff8a4c; --teal:#3ec6b4;
+    --paper:#f7f9fd; --paper-ink:#17233b; --head-bg:#dbe6fb; --sel:rgba(43,82,184,.22);
+    --chip:#273046; --shadow:0 2px 10px rgba(0,0,0,.4);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; color:var(--ink); background:var(--bg);
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:28px 28px; background-position:center top;
+  font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:38px;padding:6px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);cursor:pointer;font-size:14px;line-height:1.25}
+button:hover{border-color:var(--navy2)}
+button:active{transform:translateY(1px)}
+button.primary{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+@media (prefers-color-scheme: dark){button.primary{color:#0e1730}}
+button.accent{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+button.on{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:700}
+@media (prefers-color-scheme: dark){button.on{color:#0e1730}}
+button:disabled{opacity:.42;cursor:default;transform:none}
+input[type=text],input[type=number],select,textarea{
+  min-height:38px;padding:6px 9px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-size:14px}
+input[type=color]{width:44px;height:38px;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--panel);cursor:pointer}
+input[type=range]{min-height:38px;accent-color:var(--navy2)}
+label{font-size:13px;color:var(--sub)}
+.wrap{max-width:1320px;margin:0 auto;padding:10px 12px 28px}
+.topbar{position:sticky;top:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:9px 12px;margin-bottom:10px}
+.topbar h1{font-size:17px;margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.topbar h1 .tag{font-size:11.5px;font-weight:700;color:#fff;background:var(--accent);border-radius:20px;padding:2px 9px}
+.topbar .note{font-size:12.5px;color:var(--sub);margin:3px 0 0}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;align-items:center}
+.toolbar .sep{width:1px;align-self:stretch;background:var(--line);margin:2px 3px}
+.tabletabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.tabletabs button{border-radius:20px;font-weight:600}
+.formulabar{display:flex;gap:6px;margin-top:9px;align-items:stretch}
+.formulabar .addr{display:flex;align-items:center;justify-content:center;min-width:64px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:var(--chip);font-weight:700;font-size:13.5px;white-space:nowrap}
+.formulabar input{flex:1;min-width:0;font-size:15px}
+.selinfo{font-size:12.5px;color:var(--sub);margin-top:6px}
+.selinfo b{color:var(--ink)}
+.status{font-size:13px;font-weight:700;color:var(--teal);min-height:1.2em;margin-top:2px}
+.guide{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px 14px;margin-bottom:10px}
+.guide summary{cursor:pointer;font-weight:700;font-size:15px;min-height:32px;display:flex;align-items:center}
+.guide ol{margin:8px 0 4px;padding-left:22px;display:grid;grid-template-columns:1fr;gap:5px;font-size:13.5px;line-height:1.55}
+@media(min-width:900px){.guide ol{grid-template-columns:1fr 1fr;column-gap:28px}}
+.guide b{color:var(--navy)}
+.guide code{background:var(--chip);border-radius:5px;padding:0 5px;font-size:12.5px}
+.layout{display:grid;grid-template-columns:1fr;gap:10px;align-items:start}
+@media(min-width:1024px){.layout{grid-template-columns:minmax(0,1fr) 348px}.panel{position:sticky;top:8px}}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:12px}
+.sheet h2{font-size:16px;margin:0 0 2px}
+.sheet .sub{font-size:12.5px;color:var(--sub);margin:0 0 10px;line-height:1.5}
+.progresswrap{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:13px;font-weight:700}
+.progressbar{flex:1;height:14px;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--chip)}
+.progressbar>i{display:block;height:100%;background:var(--teal);transition:width .25s}
+table.grid{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;background:var(--paper);color:var(--paper-ink);border-radius:4px}
+table.grid th.hd{background:var(--head-bg);color:#33415e;font-size:11.5px;font-weight:700;text-align:center;padding:3px 1px;cursor:pointer;user-select:none;-webkit-user-select:none;border:0}
+table.grid th.hd.corner{cursor:default}
+table.grid td{
+  position:relative;padding:7px 6px;font-size:14px;line-height:1.45;vertical-align:middle;
+  word-break:break-word;overflow-wrap:anywhere;cursor:pointer;user-select:none;-webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;min-height:38px}
+table.grid td.sel{background-image:linear-gradient(var(--sel),var(--sel))}
+table.grid td.anchor{outline:2.5px solid var(--sel-line);outline-offset:-2.5px;z-index:1}
+table.grid td .val{display:block;white-space:pre-wrap}
+table.grid td.diag::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to top right,transparent calc(50% - 1px),#8a94a6 calc(50% - 1px),#8a94a6 calc(50% + 1px),transparent calc(50% + 1px))}
+.checkbtn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-height:34px;padding:0;
+  border:2px solid #5b6b85;border-radius:7px;background:#fff;font-size:20px;font-weight:900;line-height:1;color:var(--ok)}
+.checkbtn.na{color:#8a94a6;border-color:#aab4c6;background:#eef1f6}
+.listcell{display:flex;align-items:center;gap:4px;justify-content:center;flex-wrap:wrap}
+.listchip{display:inline-block;padding:2px 10px;border-radius:20px;font-weight:700;font-size:.95em;max-width:100%;word-break:break-word;color:#17233b}
+.listarrow{flex:none;width:30px;height:32px;min-height:32px;padding:0;border-radius:8px;font-size:13px;background:#fff;color:#33415e;border-color:#b9c4da}
+.outlist{opacity:.55;font-style:italic}
+.formula-mark{position:absolute;top:1px;right:3px;font-size:9px;color:#8a94a6;pointer-events:none}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.paneltabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.paneltabs button{flex:1 1 auto;border:0;border-radius:0;background:transparent;font-weight:700;font-size:13.5px;padding:10px 4px;min-height:44px}
+.paneltabs button.on{background:var(--navy);color:#fff}
+@media (prefers-color-scheme: dark){.paneltabs button.on{color:#0e1730}}
+.panelbody{padding:12px 14px 16px}
+.panelbody h3{font-size:13px;margin:14px 0 7px;color:var(--navy);letter-spacing:.02em}
+.panelbody h3:first-child{margin-top:0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row+.row{margin-top:6px}
+.row label{flex:none}
+.grow{flex:1;min-width:0}
+.hint{font-size:12px;color:var(--sub);line-height:1.55;margin:6px 0 0}
+.swatches{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sw{width:36px;height:36px;min-height:36px;padding:0;border-radius:9px;border:2px solid var(--line)}
+.sw.none{background:repeating-linear-gradient(45deg,#fff 0 6px,#e3e8f2 6px 12px);color:#8a94a6;font-size:15px}
+.align9{display:grid;grid-template-columns:repeat(3,42px);gap:5px}
+.align9 button{height:40px;padding:0;font-size:15px}
+.seg{display:flex;flex-wrap:wrap;gap:5px}
+.seg button{padding:6px 10px}
+.presetgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.presetgrid button{text-align:left;font-weight:600}
+.optlist{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.optrow{display:flex;gap:6px;align-items:center}
+.optrow .listchip{flex:1;text-align:center;padding:7px 8px}
+.optrow button.del{flex:none;width:38px;padding:0;color:var(--danger);font-weight:900}
+textarea.paste{width:100%;min-height:110px;resize:vertical;font-size:13px;line-height:1.5}
+.kbd{background:var(--chip);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:12px}
+.picker{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(10,18,38,.28);padding:10px;min-width:190px;max-width:min(92vw,320px)}
+.picker h4{margin:0 0 8px;font-size:13.5px}
+.picker .opts{display:flex;flex-direction:column;gap:6px}
+.picker .opts button{text-align:center;font-weight:700;border-radius:20px;color:#17233b}
+.picker .close{width:100%;margin-top:8px}
+.scrim{position:fixed;inset:0;z-index:59;background:rgba(10,18,38,.28)}
+.foot{font-size:12px;color:var(--sub);line-height:1.6;margin-top:12px}
+@media(max-width:1023px){.topbar{position:static}}
+@media(max-width:640px){
+  .wrap{padding:8px 8px 24px}
+  .sheet{padding:9px 7px}
+  table.grid td{padding:6px 3px;font-size:13px}
+  .listcell{flex-direction:column;gap:3px}
+  .listchip{padding:2px 7px;font-size:12.5px;white-space:nowrap}
+  .listarrow{width:36px;height:32px;min-height:32px}
+  .checkbtn{width:32px;height:32px;min-height:32px}
+  .topbar h1{font-size:15.5px}
+  .toolbar button{padding:6px 9px;font-size:13.5px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <h1>豆図 表テストアプリ <span class="tag">本体には未投入・操作感テスト用</span></h1>
+    <p class="note">表の新機能（結合・罫線・文字スタイル・チェック・リスト・数式・雛形・貼り付け）を、豆図本体に入れる前に触って確かめるための独立ページです。変更はこの画面の中だけです。</p>
+    <div class="tabletabs" id="tableTabs" role="tablist" aria-label="表の切り替え"></div>
+    <div class="toolbar">
+      <button id="btnUndo" type="button">↩ 元に戻す</button>
+      <button id="btnRedo" type="button">↪ やり直す</button>
+      <span class="sep"></span>
+      <button id="btnMerge" type="button" class="primary">セル結合</button>
+      <button id="btnSplit" type="button">分割</button>
+      <button id="btnRangeMode" type="button" aria-pressed="false">範囲選択モード</button>
+      <span class="sep"></span>
+      <button id="btnAddRow" type="button">＋行</button>
+      <button id="btnAddCol" type="button">＋列</button>
+      <button id="btnDelRow" type="button">－行</button>
+      <button id="btnDelCol" type="button">－列</button>
+    </div>
+    <div class="formulabar">
+      <span class="addr" id="addrBox">A1</span>
+      <input type="text" id="formulaInput" aria-label="セルの内容（数式は = から）" placeholder="セルの内容。数式は =SUM(B2:B5) のように">
+      <button id="btnApplyCell" type="button" class="primary">入力</button>
+    </div>
+    <p class="selinfo" id="selInfo"></p>
+    <p class="status" id="status" aria-live="polite"></p>
+  </header>
+
+  <details class="guide" open>
+    <summary>試し方ガイド（まずここを順に触ってみてください）</summary>
+    <ol>
+      <li><b>チェック切替</b>：「確認」欄の □ をタップ。上の進捗バーと表下の完了数・完了率が連動します。長押し（PCは右クリック）で「対象外（—）」になります。</li>
+      <li><b>リスト選択</b>：「担当」「評価」欄の ▾ をタップして選び直し。色分けも一緒に変わります。</li>
+      <li><b>範囲選択</b>：PCはセルをドラッグ、スマホは「範囲選択モード」をONにして始点→終点をタップ。行番号・列記号のタップで行・列全体も選べます。</li>
+      <li><b>結合・分割</b>：複数セルを選んで「セル結合」。結合セルを選んで「分割」で戻ります。</li>
+      <li><b>罫線</b>：右（スマホは下）パネルの「罫線」タブで、プリセット5種と、外枠／内側／見出し下ごとの太さ・線種・色を試せます。</li>
+      <li><b>文字・テーマ</b>：「文字」タブでサイズ・色・太字・配置・背景・斜線とセルプリセット6種。「テーマ」タブで提出用／ゼブラ／シンプルを一括適用。</li>
+      <li><b>数式</b>：セルを選んで上の入力欄に <code>=SUM(B2:B5)</code> <code>=AVERAGE(B2:B5)</code> <code>=COUNTCHECK(E3:E6)</code> <code>=PROGRESS(E3:E6)</code> などを入れて「入力」。</li>
+      <li><b>雛形・貼り付け</b>：「テーマ・雛形」タブから雛形4種を追加。「貼り付け」タブにExcelでコピーした範囲（タブ区切り）を貼ると表になります。</li>
+      <li><b>入力の型</b>：「チェック・リスト」タブで、選択範囲をチェック列／リスト列に変更したり、リストの選択肢と色を編集できます（このテスト内だけの定義です）。</li>
+      <li><b>Undo</b>：「元に戻す」ボタン、または <span class="kbd">Ctrl</span>+<span class="kbd">Z</span>。セル編集はダブルタップ／ダブルクリックでも入力欄へ移れます。</li>
+    </ol>
+  </details>
+
+  <div class="layout">
+    <main class="sheet">
+      <h2 id="sheetTitle"></h2>
+      <p class="sub" id="sheetSub"></p>
+      <div class="progresswrap" id="progressWrap" hidden>
+        <span id="progressLabel"></span>
+        <span class="progressbar"><i id="progressFill"></i></span>
+        <span id="progressPct"></span>
+      </div>
+      <div id="tableHost"></div>
+      <p class="foot">数式はこの表の中だけを参照します（豆図の仕様どおり）。チェックは ☑／□／—（対象外）の3状態、リスト定義はこの画面の中だけに持ちます。豆図本体への投入可否・順番の判断材料として、操作感の感想をそのまま教えてください。</p>
+    </main>
+    <aside class="panel" aria-label="表の設定パネル">
+      <div class="paneltabs" id="panelTabs">
+        <button type="button" data-tab="text" class="on">文字</button>
+        <button type="button" data-tab="border">罫線</button>
+        <button type="button" data-tab="theme">テーマ・雛形</button>
+        <button type="button" data-tab="input">チェック・リスト</button>
+        <button type="button" data-tab="paste">貼り付け</button>
+      </div>
+      <div class="panelbody" id="panelBody"></div>
+    </aside>
+  </div>
+</div>
+<div id="pickerHost"></div>
+
+<script>
+"use strict";
+function $(s){return document.querySelector(s)}
+function clone(o){return JSON.parse(JSON.stringify(o))}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function colName(c){var s="";c=c+1;while(c>0){var m=(c-1)%26;s=String.fromCharCode(65+m)+s;c=Math.floor((c-1)/26)}return s}
+function addr(r,c){return colName(c)+(r+1)}
+function key(r,c){return r+"_"+c}
+var uidSeq=100;
+function uid(p){return p+(++uidSeq)}
+function bd(w,style,color){return{w:w,style:style,color:color}}
+function defaultBorders(){return{outer:bd(2,"solid","#33415e"),inner:bd(1,"solid","#9fb0c9"),header:bd(2,"solid","#33415e")}}
+function mkTable(name,sub,cells,colW,opts){
+  opts=opts||{};
+  return{id:uid("t"),name:name,sub:sub||"",rows:cells.length,cols:cells[0].length,
+    cells:cells,colW:colW||cells[0].map(function(){return 1}),
+    styles:opts.styles||{},types:opts.types||{},merges:opts.merges||[],
+    borders:opts.borders||defaultBorders()};
+}
+function headStyle(){return{bg:"#1d3a8a",color:"#ffffff",bold:true,align:"center",valign:"middle",size:14}}
+function titleStyle(){return{bg:"#dbe6fb",color:"#17233b",bold:true,align:"left",valign:"middle",size:16}}
+function labelStyle(){return{bg:"#eef2fa",color:"#17233b",bold:true,align:"left",valign:"middle"}}
+function sampleKY(){
+  var cells=[
+    ["KY活動記録（見本）　12月23日　ホイストクレーン レール撤去・スラブはつり手元","","","",""],
+    ["危険ポイント","対策","担当","評価","確認"],
+    ["レール撤去時、部材が落下・旋回する","吊り荷の下と旋回範囲に入らない","合図者","A",""],
+    ["はつりガラで足元が悪く転倒する","通路を確保し、ガラはこまめに袋詰め","全員","B",""],
+    ["ブレーカーのコードに引っかかる","コードは頭上・壁際へ回し、跨がない","誘導","B",""],
+    ["長尺物の搬出で壁・人に当たる","誘導を付け、前を見て運搬する","荷受け","C",""],
+    ["確認済み（自動）","","=COUNTCHECK(E3:E6)","完了率（自動）","=PROGRESS(E3:E6)"]
+  ];
+  var styles={"0_0":titleStyle(),"6_0":labelStyle(),"6_2":{bold:true,align:"center",size:16,bg:"#dbeafe",color:"#17233b"},
+    "6_3":labelStyle(),"6_4":{bold:true,align:"center",size:16,bg:"#dbeafe",color:"#17233b"}};
+  var c;for(c=0;c<5;c++)styles["1_"+c]=headStyle();
+  var types={};var states=[1,0,0,2];
+  for(var r=0;r<4;r++){
+    types[key(r+2,2)]={kind:"list",listId:"tantou"};
+    types[key(r+2,3)]={kind:"list",listId:"hyouka"};
+    types[key(r+2,4)]={kind:"check",state:states[r]};
+    styles[key(r+2,0)]={align:"left"};styles[key(r+2,1)]={align:"left"};
+  }
+  return mkTable("見本1：KY記録風","危険ポイント・対策・担当リスト・評価リスト・確認チェック入りのKY対照表。担当と評価は ▾ から選び直せます。",
+    cells,[2.15,2.15,1.4,0.9,0.9],{styles:styles,types:types,merges:[{r:0,c:0,rs:1,cs:5},{r:6,c:0,rs:1,cs:2}]});
+}
+function sampleCheck(){
+  var items=["旋回範囲に人がいない","合図者を決めた","運搬経路を確認した","置き場は人の通らない場所","吊り荷の下・旋回範囲に入らない",
+    "荷受けの立ち位置は荷の横","鉄柱の重心と玉掛けを確認","3〜4人の役割分担を確認","風で長尺物が流されないか確認","声かけ・指差し呼称をした"];
+  var tantou=["合図者","全員","誘導","誘導","全員","荷受け","玉掛け","合図者","合図者","全員"];
+  var cells=[["確認項目","担当","確認"]];
+  var styles={"0_0":headStyle(),"0_1":headStyle(),"0_2":headStyle()};
+  var types={};
+  items.forEach(function(it,i){
+    cells.push([it,tantou[i],""]);
+    styles[key(i+1,0)]={align:"left"};
+    types[key(i+1,1)]={kind:"list",listId:"tantou"};
+    types[key(i+1,2)]={kind:"check",state:i<3?1:0};
+  });
+  cells.push(["完了数（自動）","","=COUNTCHECK(C2:C11)"]);
+  cells.push(["完了率（自動）","","=PROGRESS(C2:C11)"]);
+  styles["11_0"]=labelStyle();styles["12_0"]=labelStyle();
+  styles["11_2"]={bold:true,align:"center",size:16,bg:"#dbeafe",color:"#17233b"};
+  styles["12_2"]={bold:true,align:"center",size:16,bg:"#dbeafe",color:"#17233b"};
+  return mkTable("見本2：点検チェック表","12月22日の長尺物・クレーン荷受け点検表が元。3件チェック済み（完了数3・完了率30％）から始まります。",
+    cells,[3.4,1.1,0.85],{styles:styles,types:types,merges:[{r:11,c:0,rs:1,cs:2},{r:12,c:0,rs:1,cs:2}]});
+}
+var state={
+  lists:[
+    {id:"tantou",name:"担当",options:[
+      {label:"合図者",color:"#dbeafe"},{label:"玉掛け",color:"#fef3c7"},{label:"誘導",color:"#dcfce7"},
+      {label:"荷受け",color:"#f3e8ff"},{label:"全員",color:"#e2e8f0"}]},
+    {id:"hyouka",name:"評価",options:[
+      {label:"A",color:"#fecaca"},{label:"B",color:"#fde68a"},{label:"C",color:"#bbf7d0"}]},
+    {id:"joutai",name:"状態",options:[
+      {label:"未実施",color:"#e2e8f0"},{label:"実施中",color:"#fde68a"},{label:"完了",color:"#bbf7d0"},{label:"対象外",color:"#e5e7eb"}]}
+  ],
+  tables:[],activeId:null
+};
+state.tables=[sampleKY(),sampleCheck()];
+state.activeId=state.tables[0].id;
+var sel={r1:2,c1:0,r2:2,c2:0,anchorR:2,anchorC:0};
+var rangeMode=false, rangeStartPending=false;
+var undoStack=[],redoStack=[];
+var panelTab="text";
+var borderTarget="outer";
+var editListId="tantou";
+function table(){return state.tables.find(function(t){return t.id===state.activeId})||state.tables[0]}
+function selNorm(){return{r1:Math.min(sel.r1,sel.r2),r2:Math.max(sel.r1,sel.r2),c1:Math.min(sel.c1,sel.c2),c2:Math.max(sel.c1,sel.c2)}}
+function setStatus(msg){$("#status").textContent=msg||""}
+function pushHistory(){
+  undoStack.push(JSON.stringify({lists:state.lists,tables:state.tables,activeId:state.activeId}));
+  if(undoStack.length>80)undoStack.shift();
+  redoStack.length=0;
+}
+function restore(json){
+  var s=JSON.parse(json);state.lists=s.lists;state.tables=s.tables;state.activeId=s.activeId;
+  clampSel();renderAll();
+}
+function clampSel(){
+  var t=table();
+  sel.r1=Math.max(0,Math.min(t.rows-1,sel.r1));sel.r2=Math.max(0,Math.min(t.rows-1,sel.r2));
+  sel.c1=Math.max(0,Math.min(t.cols-1,sel.c1));sel.c2=Math.max(0,Math.min(t.cols-1,sel.c2));
+  sel.anchorR=sel.r1;sel.anchorC=sel.c1;
+}
+function mergeAt(t,r,c){return t.merges.find(function(m){return r>=m.r&&r<m.r+m.rs&&c>=m.c&&c<m.c+m.cs})||null}
+function isCovered(t,r,c){var m=mergeAt(t,r,c);return !!m&&!(m.r===r&&m.c===c)}
+
+/* ============ 数式 ============ */
+function parseRef(s){
+  var m=/^([A-Z]+)([0-9]+)$/.exec(s);if(!m)return null;
+  var c=0;for(var i=0;i<m[1].length;i++)c=c*26+(m[1].charCodeAt(i)-64);
+  return{r:parseInt(m[2],10)-1,c:c-1};
+}
+function rangeCells(t,a,b){
+  var out=[];
+  for(var r=Math.min(a.r,b.r);r<=Math.max(a.r,b.r);r++)
+    for(var c=Math.min(a.c,b.c);c<=Math.max(a.c,b.c);c++)
+      if(r>=0&&c>=0&&r<t.rows&&c<t.cols)out.push({r:r,c:c});
+  return out;
+}
+function cellNumber(t,r,c,seen){
+  var ty=t.types[key(r,c)];
+  if(ty&&ty.kind==="check")return ty.state===1?1:0;
+  var raw=String(t.cells[r][c]==null?"":t.cells[r][c]).trim();
+  if(raw.charAt(0)==="="){
+    var v=evalFormula(t,raw,seen);
+    return (typeof v==="number"&&isFinite(v))?v:0;
+  }
+  var n=parseFloat(raw.replace(/,/g,""));
+  return isNaN(n)?null:n;
+}
+function fmtNum(n){
+  if(!isFinite(n))return "#ERR";
+  var v=Math.round(n*100)/100;
+  return String(v);
+}
+function evalFormula(t,raw,seen){
+  seen=seen||{};
+  var expr=raw.slice(1).trim().toUpperCase();
+  /* 関数（範囲） */
+  var fnRe=/(SUM|AVERAGE|COUNT|MIN|MAX|COUNTCHECK|PROGRESS|COUNTIF)\(\s*([A-Z]+[0-9]+)\s*:\s*([A-Z]+[0-9]+)\s*(?:,\s*"([^"]*)"\s*)?\)/g;
+  var guard=0;
+  expr=expr.replace(fnRe,function(all,fn,a,b,cond){
+    var cells=rangeCells(t,parseRef(a),parseRef(b));
+    var nums=[],done=0,na=0,checks=0,match=0;
+    cells.forEach(function(p){
+      var ty=t.types[key(p.r,p.c)];
+      if(ty&&ty.kind==="check"){checks++;if(ty.state===1)done++;if(ty.state===2)na++;}
+      var n=cellNumber(t,p.r,p.c,seen);
+      if(n!==null)nums.push(n);
+      if(cond!==undefined&&String(t.cells[p.r][p.c]).trim()===cond)match++;
+    });
+    var v=0;
+    if(fn==="SUM")v=nums.reduce(function(x,y){return x+y},0);
+    else if(fn==="AVERAGE")v=nums.length?nums.reduce(function(x,y){return x+y},0)/nums.length:0;
+    else if(fn==="COUNT")v=nums.length;
+    else if(fn==="MIN")v=nums.length?Math.min.apply(null,nums):0;
+    else if(fn==="MAX")v=nums.length?Math.max.apply(null,nums):0;
+    else if(fn==="COUNTCHECK")v=done;
+    else if(fn==="PROGRESS"){var d=checks-na;v=d>0?done/d*100:0;}
+    else if(fn==="COUNTIF")v=match;
+    return "("+v+")";
+  });
+  /* 単独セル参照 */
+  expr=expr.replace(/([A-Z]+[0-9]+)/g,function(all,ref){
+    var p=parseRef(ref);if(!p||p.r<0||p.c<0||p.r>=t.rows||p.c>=t.cols)return "(0)";
+    var k=key(p.r,p.c);
+    if(seen[k])return "(0)";
+    seen[k]=1;
+    var n=cellNumber(t,p.r,p.c,seen);
+    delete seen[k];
+    return "("+(n===null?0:n)+")";
+  });
+  if(/[^0-9.+\-*/() %]/.test(expr))return NaN;
+  /* 四則演算パーサ（eval不使用） */
+  var pos=0;
+  function peek(){while(expr[pos]===" ")pos++;return expr[pos]}
+  function parseExpr(){
+    var v=parseTerm();
+    while(true){var ch=peek();if(ch==="+"||ch==="-"){pos++;var w=parseTerm();v=(ch==="+")?v+w:v-w;}else break;}
+    return v;
+  }
+  function parseTerm(){
+    var v=parseFactor();
+    while(true){var ch=peek();if(ch==="*"||ch==="/"||ch==="%"){pos++;var w=parseFactor();
+      v=(ch==="*")?v*w:(ch==="/")?(w===0?NaN:v/w):(w===0?NaN:v%w);}else break;}
+    return v;
+  }
+  function parseFactor(){
+    var ch=peek();
+    if(ch==="-"){pos++;return -parseFactor();}
+    if(ch==="+"){pos++;return parseFactor();}
+    if(ch==="("){pos++;var v=parseExpr();if(peek()===")")pos++;return v;}
+    var start=pos;
+    while(pos<expr.length&&/[0-9.]/.test(expr[pos]))pos++;
+    if(start===pos){pos++;return NaN;}
+    return parseFloat(expr.slice(start,pos));
+  }
+  var result=parseExpr();
+  if(peek()!==undefined)return NaN;
+  return result;
+}
+function displayValue(t,r,c){
+  var raw=String(t.cells[r][c]==null?"":t.cells[r][c]);
+  if(raw.trim().charAt(0)==="="){
+    var v=evalFormula(t,raw.trim());
+    if(typeof v!=="number"||!isFinite(v))return "#ERR";
+    var s=fmtNum(v);
+    if(/^=\s*PROGRESS\s*\(/i.test(raw.trim()))s=Math.round(v)+"％";
+    return s;
+  }
+  return raw;
+}
+
+/* ============ 描画 ============ */
+var BW=[0,1,2,3,5];
+function borderCss(b){
+  if(!b||b.w===0)return "0 solid transparent";
+  var w=BW[b.w]||1;
+  if(b.style==="double"&&w<3)w=3;
+  return w+"px "+b.style+" "+b.color;
+}
+function hLine(t,y){ /* 横線 y=0..rows */
+  if(y===0||y===t.rows)return t.borders.outer;
+  if(y===1&&t.rows>1)return t.borders.header;
+  return t.borders.inner;
+}
+function vLine(t,x){
+  if(x===0||x===t.cols)return t.borders.outer;
+  return t.borders.inner;
+}
+function cellStyleCss(t,r,c){
+  var st=t.styles[key(r,c)]||{};
+  var css=[];
+  if(st.bg)css.push("background-color:"+st.bg);
+  if(st.color)css.push("color:"+st.color);
+  if(st.size)css.push("font-size:"+st.size+"px");
+  if(st.bold)css.push("font-weight:800");
+  if(st.italic)css.push("font-style:italic");
+  var deco=[];if(st.underline)deco.push("underline");if(st.strike)deco.push("line-through");
+  if(deco.length)css.push("text-decoration:"+deco.join(" "));
+  css.push("text-align:"+(st.align||"center"));
+  css.push("vertical-align:"+(st.valign||"middle"));
+  return css.join(";");
+}
+function listById(id){return state.lists.find(function(l){return l.id===id})||null}
+
+function renderTabs(){
+  $("#tableTabs").innerHTML=state.tables.map(function(t){
+    return '<button type="button" role="tab" data-table="'+t.id+'" class="'+(t.id===state.activeId?"on":"")+'">'+esc(t.name)+"</button>";
+  }).join("");
+}
+function renderTable(){
+  var t=table(),n=selNorm();
+  $("#sheetTitle").textContent=t.name;
+  $("#sheetSub").textContent=t.sub||"";
+  /* 進捗バー（表全体のチェック集計） */
+  var done=0,na=0,total=0;
+  Object.keys(t.types).forEach(function(k){
+    var ty=t.types[k];if(ty.kind!=="check")return;
+    total++;if(ty.state===1)done++;if(ty.state===2)na++;
+  });
+  var pw=$("#progressWrap");
+  if(total>0){
+    pw.hidden=false;
+    var d=total-na,pct=d>0?Math.round(done/d*100):0;
+    $("#progressLabel").textContent="確認の進み具合 "+done+"／"+d+"件"+(na?"（対象外"+na+"件）":"");
+    $("#progressFill").style.width=pct+"%";
+    $("#progressPct").textContent=pct+"％";
+  }else pw.hidden=true;
+
+  var totalW=t.colW.reduce(function(a,b){return a+b},0)+0.36;
+  var html='<table class="grid" id="gridTable"><colgroup><col style="width:'+(0.42/totalW*100)+'%">'
+    +t.colW.map(function(w){return '<col style="width:'+(w/totalW*100)+'%">'}).join("")+"</colgroup>";
+  html+='<tr><th class="hd corner" title="全体選択">＼</th>';
+  for(var c=0;c<t.cols;c++)html+='<th class="hd" data-colhead="'+c+'" title="列全体を選択">'+colName(c)+"</th>";
+  html+="</tr>";
+  for(var r=0;r<t.rows;r++){
+    html+='<tr><th class="hd" data-rowhead="'+r+'" title="行全体を選択">'+(r+1)+"</th>";
+    for(var cc=0;cc<t.cols;cc++){
+      if(isCovered(t,r,cc))continue;
+      var m=mergeAt(t,r,cc);
+      var rs=m?m.rs:1,cs=m?m.cs:1;
+      var inSel=r+rs-1>=n.r1&&r<=n.r2&&cc+cs-1>=n.c1&&cc<=n.c2;
+      var isAnchor=(r===sel.anchorR&&cc===sel.anchorC);
+      var st=t.styles[key(r,cc)]||{};
+      var borders="border-top:"+borderCss(hLine(t,r))+";border-left:"+borderCss(vLine(t,cc))+";"
+        +"border-right:"+(cc+cs>=t.cols?borderCss(vLine(t,t.cols)):"0 solid transparent")+";"
+        +"border-bottom:"+(r+rs>=t.rows?borderCss(hLine(t,t.rows)):"0 solid transparent")+";";
+      var ty=t.types[key(r,cc)];
+      var inner="";
+      if(ty&&ty.kind==="check"){
+        var mark=ty.state===1?"✓":(ty.state===2?"—":"");
+        inner='<button type="button" class="checkbtn'+(ty.state===2?" na":"")+'" data-check="'+r+"_"+cc
+          +'" aria-label="チェック切替（長押しで対象外）" title="タップで切替／長押し・右クリックで対象外">'+mark+"</button>";
+      }else if(ty&&ty.kind==="list"){
+        var lst=listById(ty.listId);
+        var val=String(t.cells[r][cc]==null?"":t.cells[r][cc]);
+        var opt=lst?lst.options.find(function(o){return o.label===val}):null;
+        inner='<span class="listcell"><span class="listchip'+(val&&!opt?" outlist":"")+'"'
+          +(opt?' style="background:'+esc(opt.color)+'"':"")+">"+esc(val||"（未選択）")+"</span>"
+          +'<button type="button" class="listarrow" data-listbtn="'+r+"_"+cc+'" aria-label="リストから選択">▾</button></span>';
+      }else{
+        inner='<span class="val">'+esc(displayValue(t,r,cc))+"</span>";
+        if(String(t.cells[r][cc]||"").trim().charAt(0)==="=")inner+='<span class="formula-mark">fx</span>';
+      }
+      html+='<td data-r="'+r+'" data-c="'+cc+'"'
+        +(rs>1?' rowspan="'+rs+'"':"")+(cs>1?' colspan="'+cs+'"':"")
+        +' class="'+(inSel?"sel ":"")+(isAnchor?"anchor ":"")+(st.diag?"diag":"")+'"'
+        +' style="'+borders+cellStyleCss(t,r,cc)+'">'+inner+"</td>";
+    }
+    html+="</tr>";
+  }
+  html+="</table>";
+  $("#tableHost").innerHTML=html;
+  /* 選択情報・数式バー */
+  var cnt=(n.r2-n.r1+1)*(n.c2-n.c1+1);
+  var rangeTxt=(cnt===1)?addr(n.r1,n.c1):addr(n.r1,n.c1)+"："+addr(n.r2,n.c2);
+  $("#selInfo").innerHTML="適用先：<b>"+esc(rangeTxt)+"</b>（"+cnt+"セル）"
+    +(rangeMode?"　<span style='color:var(--accent);font-weight:700'>範囲選択モードON：始点→終点の順にタップ</span>":"");
+  $("#addrBox").textContent=addr(sel.anchorR,sel.anchorC);
+  var tyA=t.types[key(sel.anchorR,sel.anchorC)];
+  var fi=$("#formulaInput");
+  if(document.activeElement!==fi){
+    fi.value=(tyA&&tyA.kind==="check")?(tyA.state===1?"☑ チェック済":tyA.state===2?"— 対象外":"□ 未チェック")
+      :String(t.cells[sel.anchorR][sel.anchorC]==null?"":t.cells[sel.anchorR][sel.anchorC]);
+  }
+  $("#btnUndo").disabled=!undoStack.length;
+  $("#btnRedo").disabled=!redoStack.length;
+  var mA=mergeAt(t,sel.anchorR,sel.anchorC);
+  $("#btnSplit").disabled=!(mA&&(mA.rs>1||mA.cs>1));
+  $("#btnMerge").disabled=cnt<2;
+}
+function renderAll(){renderTabs();renderTable();renderPanel()}
+
+/* ============ スタイル適用ヘルパー ============ */
+function eachSel(fn){
+  var t=table(),n=selNorm();
+  for(var r=n.r1;r<=n.r2;r++)for(var c=n.c1;c<=n.c2;c++)fn(t,r,c);
+}
+function applyCellStyle(patch,msg){
+  pushHistory();
+  eachSel(function(t,r,c){
+    var k=key(r,c);t.styles[k]=Object.assign({},t.styles[k]||{},patch);
+    Object.keys(patch).forEach(function(p){if(patch[p]===null)delete t.styles[k][p]});
+  });
+  renderTable();renderPanel();if(msg)setStatus(msg);
+}
+function anchorStyle(){var t=table();return t.styles[key(sel.anchorR,sel.anchorC)]||{}}
+
+var TEXT_COLORS=["#17233b","#c92a2a","#e8590c","#1e7a34","#1d3a8a","#7b2d8b","#ffffff"];
+var BG_COLORS=["#fecaca","#fef3c7","#dbeafe","#dcfce7","#f3e8ff","#e2e8f0","#1d3a8a"];
+var BORDER_COLORS=["#33415e","#17233b","#c92a2a","#1d3a8a","#1e7a34","#9fb0c9"];
+function swatches(kind,colors,allowNone){
+  var h='<div class="swatches">';
+  if(allowNone)h+='<button type="button" class="sw none" data-'+kind+'="" title="なし">✕</button>';
+  colors.forEach(function(col){
+    h+='<button type="button" class="sw" data-'+kind+'="'+col+'" style="background:'+col+'" title="'+col+'" aria-label="'+col+'"></button>';
+  });
+  h+='<input type="color" data-'+kind+'-free value="#1d3a8a" aria-label="自由色">';
+  return h+"</div>";
+}
+
+/* ============ パネル描画 ============ */
+function renderPanel(){
+  document.querySelectorAll("#panelTabs button").forEach(function(b){
+    b.classList.toggle("on",b.dataset.tab===panelTab);
+  });
+  var host=$("#panelBody"),t=table(),st=anchorStyle();
+  if(panelTab==="text"){
+    var size=st.size||14;
+    host.innerHTML=
+      '<h3>セルプリセット（選択範囲へ一括適用）</h3>'
+      +'<div class="presetgrid">'
+      +'<button type="button" data-cellpreset="head">見出し</button>'
+      +'<button type="button" data-cellpreset="alert">強調・注意</button>'
+      +'<button type="button" data-cellpreset="subtotal">小計</button>'
+      +'<button type="button" data-cellpreset="total">合計</button>'
+      +'<button type="button" data-cellpreset="number">数値（右揃え）</button>'
+      +'<button type="button" data-cellpreset="na">対象外（斜線）</button>'
+      +"</div>"
+      +'<h3>文字サイズ</h3>'
+      +'<div class="row seg"><button type="button" data-size="11">小 11</button>'
+      +'<button type="button" data-size="14">中 14</button>'
+      +'<button type="button" data-size="18">大 18</button>'
+      +'<button type="button" data-size="24">特大 24</button></div>'
+      +'<div class="row"><input type="range" id="sizeRange" min="10" max="28" step="1" value="'+size+'" class="grow" aria-label="文字サイズ">'
+      +'<b id="sizeVal">'+size+"</b></div>"
+      +'<h3>装飾</h3>'
+      +'<div class="row seg">'
+      +'<button type="button" data-deco="bold" class="'+(st.bold?"on":"")+'" style="font-weight:900">B 太字</button>'
+      +'<button type="button" data-deco="italic" class="'+(st.italic?"on":"")+'" style="font-style:italic">I 斜体</button>'
+      +'<button type="button" data-deco="underline" class="'+(st.underline?"on":"")+'" style="text-decoration:underline">U 下線</button>'
+      +'<button type="button" data-deco="strike" class="'+(st.strike?"on":"")+'" style="text-decoration:line-through">S 取消</button>'
+      +'<button type="button" data-deco="diag" class="'+(st.diag?"on":"")+'">斜線</button>'
+      +"</div>"
+      +'<h3>配置（横 × 縦の9方向）</h3>'
+      +'<div class="row"><div class="align9" id="align9">'
+      +["left","center","right"].map(function(){return ""}).join("")
+      +[["top","left","↖"],["top","center","↑"],["top","right","↗"],
+        ["middle","left","←"],["middle","center","・"],["middle","right","→"],
+        ["bottom","left","↙"],["bottom","center","↓"],["bottom","right","↘"]]
+        .map(function(a){
+          var on=(st.align||"center")===a[1]&&(st.valign||"middle")===a[0];
+          return '<button type="button" data-align="'+a[1]+'" data-valign="'+a[0]+'" class="'+(on?"on":"")+'" aria-label="配置 '+a[0]+" "+a[1]+'">'+a[2]+"</button>";
+        }).join("")
+      +"</div></div>"
+      +'<h3>文字色</h3>'+swatches("textcolor",TEXT_COLORS,true)
+      +'<h3>背景色</h3>'+swatches("bgcolor",BG_COLORS,true)
+      +'<div class="row" style="margin-top:12px"><button type="button" id="btnClearStyle">選択範囲のスタイルを消す</button></div>'
+      +'<p class="hint">範囲選択してから押すと、その範囲すべてに効きます。行番号・列記号タップで行・列全体への適用も試せます。</p>';
+  }
+  else if(panelTab==="border"){
+    var b=t.borders[borderTarget];
+    var wNames=["なし","細","中","太","極太"];
+    var sNames={solid:"実線",dashed:"破線",dotted:"点線",double:"二重線"};
+    host.innerHTML=
+      '<h3>罫線プリセット（表全体）</h3>'
+      +'<div class="presetgrid">'
+      +'<button type="button" data-borderpreset="submit">提出用</button>'
+      +'<button type="button" data-borderpreset="outeronly">格子なし（外枠のみ）</button>'
+      +'<button type="button" data-borderpreset="headeronly">見出し下線のみ</button>'
+      +'<button type="button" data-borderpreset="thick">全格子太線（掲示用）</button>'
+      +'<button type="button" data-borderpreset="standard">標準に戻す</button>'
+      +"</div>"
+      +'<h3>対象を選んで個別設定</h3>'
+      +'<div class="row seg" id="borderTargetSeg">'
+      +[["outer","外枠"],["inner","内側"],["header","見出し下"]].map(function(x){
+          return '<button type="button" data-btarget="'+x[0]+'" class="'+(borderTarget===x[0]?"on":"")+'">'+x[1]+"</button>";
+        }).join("")
+      +"</div>"
+      +'<h3>太さ（5段階）</h3><div class="row seg">'
+      +wNames.map(function(nm,i){
+          return '<button type="button" data-bwidth="'+i+'" class="'+(b.w===i?"on":"")+'">'+nm+"</button>";
+        }).join("")
+      +"</div>"
+      +'<h3>線種（4種）</h3><div class="row seg">'
+      +Object.keys(sNames).map(function(k){
+          return '<button type="button" data-bstyle="'+k+'" class="'+(b.style===k?"on":"")+'">'+sNames[k]+"</button>";
+        }).join("")
+      +"</div>"
+      +'<h3>色</h3>'+swatches("bordercolor",BORDER_COLORS,false)
+      +'<p class="hint">いまの対象は「'+({outer:"外枠",inner:"内側",header:"見出し下"})[borderTarget]+'」。太さ・線種・色を変えると表に即反映します。'
+      +"見出し下は1行目の下の線です（タイトル行がある表ではタイトルの下になります）。</p>";
+  }
+  else if(panelTab==="theme"){
+    host.innerHTML=
+      '<h3>表テーマ（表全体に一括適用）</h3>'
+      +'<div class="presetgrid">'
+      +'<button type="button" data-theme="submit">提出用</button>'
+      +'<button type="button" data-theme="zebra">ゼブラ</button>'
+      +'<button type="button" data-theme="simple">シンプル</button>'
+      +"</div>"
+      +'<p class="hint">テーマはセルスタイル＋罫線の組み合わせとして適用します。適用後に個別セルを直すこともできます（「元に戻す」で戻せます）。</p>'
+      +'<h3>雛形4種（新しい表として追加）</h3>'
+      +'<div class="presetgrid">'
+      +'<button type="button" data-template="titleblock">A：表題欄＋検印枠</button>'
+      +'<button type="button" data-template="legend">B：凡例表</button>'
+      +'<button type="button" data-template="summary">C：集計表（数式入り）</button>'
+      +'<button type="button" data-template="ky">D：KY対照表</button>'
+      +"</div>"
+      +'<p class="hint">雛形は上の表タブに追加されます。Cの合計は =B2*C2 と =SUM、平均は =AVERAGE が入っています。数量を変えると連動します。</p>'
+      +'<h3>表の追加・削除</h3>'
+      +'<div class="row"><button type="button" id="btnNewTable">空の表を追加</button>'
+      +'<button type="button" id="btnDelTable">この表を削除</button></div>';
+  }
+  else if(panelTab==="input"){
+    var lst=listById(editListId)||state.lists[0];
+    if(lst)editListId=lst.id;
+    host.innerHTML=
+      '<h3>選択範囲の入力の型</h3>'
+      +'<div class="row seg">'
+      +'<button type="button" id="btnMakeCheck">☑ チェックにする</button>'
+      +'<button type="button" id="btnMakeNormal">通常セルに戻す</button>'
+      +"</div>"
+      +'<p class="hint">チェックはタップで 未⇔済、長押し／右クリックで対象外（—）。列全体を選んでから押すとチェック列になります。</p>'
+      +'<h3>リスト定義（このテスト内だけ）</h3>'
+      +'<div class="row"><label for="listSelect">リスト</label>'
+      +'<select id="listSelect" class="grow">'
+      +state.lists.map(function(l){return '<option value="'+l.id+'"'+(lst&&l.id===lst.id?" selected":"")+">"+esc(l.name)+"</option>"}).join("")
+      +"</select></div>"
+      +'<div class="row"><button type="button" id="btnAssignList" class="primary">選択範囲をこのリストにする</button></div>'
+      +(lst?'<div class="optlist">'
+        +lst.options.map(function(o,i){
+            return '<div class="optrow"><span class="listchip" style="background:'+esc(o.color)+'">'+esc(o.label)+"</span>"
+              +'<input type="color" data-optcolor="'+i+'" value="'+esc(o.color)+'" aria-label="選択肢の色">'
+              +'<button type="button" class="del" data-optdel="'+i+'" aria-label="選択肢を削除">×</button></div>';
+          }).join("")
+        +"</div>":"")
+      +'<div class="row" style="margin-top:8px"><input type="text" id="newOption" class="grow" placeholder="新しい選択肢（例：職長）">'
+      +'<button type="button" id="btnAddOption">追加</button></div>'
+      +'<div class="row"><input type="text" id="newListName" class="grow" placeholder="新しいリスト名（例：天候）">'
+      +'<button type="button" id="btnAddList">リスト作成</button></div>'
+      +'<p class="hint">選択肢を消しても、既に入っているセルの値は消えず「リスト外の値」として薄く表示されます。色は色見本から変更できます。</p>';
+  }
+  else if(panelTab==="paste"){
+    host.innerHTML=
+      '<h3>Excel／TSV貼り付けから表生成</h3>'
+      +'<textarea class="paste" id="pasteArea" placeholder="Excelで範囲をコピーして、ここに貼り付け（タブ区切り）。CSVでもOK。=SUM などの数式もそのまま入ります。"></textarea>'
+      +'<div class="row" style="margin-top:8px">'
+      +'<button type="button" id="btnPasteMake" class="primary">表として生成</button>'
+      +'<button type="button" id="btnPasteSample">見本データを入れる</button>'
+      +"</div>"
+      +'<p class="hint">1行目は見出しとして色付けします。生成した表は上のタブに追加され、結合・罫線・チェック化などそのまま試せます。</p>'
+      +'<h3>数式の書き方</h3>'
+      +'<p class="hint"><code>=SUM(B2:B5)</code> 合計　<code>=AVERAGE(B2:B5)</code> 平均　<code>=COUNT(B2:B5)</code> 件数<br>'
+      +'<code>=COUNTCHECK(E2:E5)</code> チェック済の数　<code>=PROGRESS(E2:E5)</code> 完了率％<br>'
+      +'<code>=COUNTIF(C2:C5,"全員")</code> 条件に合う件数　<code>=B2*C2</code> セル参照と四則演算</p>';
+  }
+  bindPanel();
+}
+
+/* ============ プリセット・テーマ・雛形 ============ */
+var CELL_PRESETS={
+  head:{bg:"#1d3a8a",color:"#ffffff",bold:true,align:"center",valign:"middle",diag:false},
+  alert:{bg:"#fecaca",color:"#7f1d1d",bold:true,diag:false},
+  subtotal:{bg:"#fef3c7",color:"#17233b",diag:false},
+  total:{bg:"#dbeafe",color:"#17233b",bold:true,diag:false},
+  number:{align:"right",diag:false},
+  na:{bg:null,color:"#8a94a6",diag:true}
+};
+var BORDER_PRESETS={
+  submit:{outer:bd(3,"solid","#17233b"),inner:bd(1,"solid","#9fb0c9"),header:bd(3,"solid","#17233b")},
+  outeronly:{outer:bd(3,"solid","#17233b"),inner:bd(0,"solid","#9fb0c9"),header:bd(0,"solid","#17233b")},
+  headeronly:{outer:bd(0,"solid","#17233b"),inner:bd(0,"solid","#9fb0c9"),header:bd(2,"solid","#17233b")},
+  thick:{outer:bd(4,"solid","#17233b"),inner:bd(2,"solid","#33415e"),header:bd(3,"solid","#17233b")},
+  standard:defaultBorders()
+};
+function applyTheme(name){
+  pushHistory();
+  var t=table();
+  if(name==="submit"){
+    t.borders=clone(BORDER_PRESETS.submit);
+    for(var c=0;c<t.cols;c++)t.styles[key(0,c)]=Object.assign({},t.styles[key(0,c)]||{},headStyle());
+    for(var c2=0;c2<t.cols;c2++){
+      var k=key(t.rows-1,c2);
+      if(t.rows>2)t.styles[k]=Object.assign({},t.styles[k]||{},{bg:"#dbeafe",color:"#17233b",bold:true});
+    }
+    setStatus("テーマ「提出用」を適用しました");
+  }else if(name==="zebra"){
+    t.borders={outer:bd(2,"solid","#33415e"),inner:bd(1,"solid","#c9d3e4"),header:bd(2,"solid","#33415e")};
+    for(var r=0;r<t.rows;r++)for(var cc=0;cc<t.cols;cc++){
+      var kk=key(r,cc),cur=Object.assign({},t.styles[kk]||{});
+      if(r===0)Object.assign(cur,headStyle());
+      else if(r%2===0){cur.bg="#eef2fa";if(!cur.color||cur.color==="#ffffff")cur.color="#17233b";}
+      else if(cur.bg==="#eef2fa")delete cur.bg;
+      t.styles[kk]=cur;
+    }
+    setStatus("テーマ「ゼブラ」を適用しました");
+  }else if(name==="simple"){
+    t.borders={outer:bd(0,"solid","#17233b"),inner:bd(0,"solid","#9fb0c9"),header:bd(2,"solid","#17233b")};
+    for(var c3=0;c3<t.cols;c3++){
+      var k3=key(0,c3),cur3=Object.assign({},t.styles[k3]||{});
+      delete cur3.bg;cur3.color="#17233b";cur3.bold=true;cur3.align=cur3.align||"center";
+      t.styles[k3]=cur3;
+    }
+    setStatus("テーマ「シンプル」を適用しました");
+  }
+  renderTable();renderPanel();
+}
+function templateTable(kind){
+  var styles={},types={},r,c;
+  if(kind==="titleblock"){
+    var cells=[
+      ["図面名","KY活動記録・作業手順","","検印","作成","確認","承認"],
+      ["現場名","（現場名を入力）","","","","",""],
+      ["作成日","2026年12月23日","","","","",""],
+      ["作成者","","","","","",""]
+    ];
+    styles["0_0"]=labelStyle();styles["1_0"]=labelStyle();styles["2_0"]=labelStyle();styles["3_0"]=labelStyle();
+    styles["0_1"]={align:"left",bold:true,size:15};styles["1_1"]={align:"left"};styles["2_1"]={align:"left"};
+    ["0_3","0_4","0_5","0_6"].forEach(function(k){styles[k]=headStyle()});
+    return mkTable("雛形A：表題欄＋検印枠","図面名・現場・作成日と、作成／確認／承認の3連検印枠。検印欄は結合セルです。",
+      cells,[1.1,2.6,0.5,0.8,0.9,0.9,0.9],
+      {styles:styles,merges:[{r:0,c:1,rs:1,cs:2},{r:1,c:1,rs:1,cs:2},{r:2,c:1,rs:1,cs:2},{r:3,c:1,rs:1,cs:2},
+        {r:1,c:3,rs:3,cs:1},{r:1,c:4,rs:3,cs:1},{r:1,c:5,rs:3,cs:1},{r:1,c:6,rs:3,cs:1}]});
+  }
+  if(kind==="legend"){
+    var cells2=[["記号","意味","備考"],
+      ["●","作業位置",""],["○","確認ポイント",""],["△","注意箇所",""],["□","チェック項目","確認欄と連動"],
+      ["→","作業の流れ",""],["✕","立入禁止",""]];
+    for(c=0;c<3;c++)styles[key(0,c)]=headStyle();
+    for(r=1;r<cells2.length;r++){styles[key(r,0)]={size:18,bold:true};styles[key(r,1)]={align:"left"};styles[key(r,2)]={align:"left",color:"#5b6b85"};}
+    return mkTable("雛形B：凡例表","記号／意味／備考。記号の文字サイズや色を変えて試せます。",cells2,[0.9,2.2,2.2],{styles:styles});
+  }
+  if(kind==="summary"){
+    var cells3=[["部材","数量","単重kg","合計kg"],
+      ["鉄柱（長尺）","4","105","=B2*C2"],
+      ["解体材（鉄骨）","6","52","=B3*C3"],
+      ["配管材","10","18","=B4*C4"],
+      ["その他スクラップ","3","40","=B5*C5"],
+      ["合計","=SUM(B2:B5)","平均単重","=AVERAGE(C2:C5)"],
+      ["総重量","","","=SUM(D2:D5)"]];
+    for(c=0;c<4;c++)styles[key(0,c)]=headStyle();
+    for(r=1;r<=4;r++){styles[key(r,0)]={align:"left"};for(c=1;c<4;c++)styles[key(r,c)]={align:"right"};}
+    styles["5_0"]=labelStyle();styles["6_0"]=labelStyle();styles["5_2"]=labelStyle();
+    ["5_1","5_3","6_3"].forEach(function(k){styles[k]={bg:"#dbeafe",color:"#17233b",bold:true,align:"right",size:15}});
+    return mkTable("雛形C：集計表","数量×単重の数式入り。数量や単重を変えると合計・平均・総重量が連動します。",
+      cells3,[2.4,1,1.1,1.2],{styles:styles,merges:[{r:6,c:0,rs:1,cs:3}]});
+  }
+  /* ky */
+  var cells4=[
+    ["KY危険ポイント・対策対照表（雛形D）","","",""],
+    ["危険ポイント","対策","担当","確認"],
+    ["長尺物が旋回して人に当たる","旋回範囲に人を入れない","合図者",""],
+    ["足元の段差・コードで転倒","通路確保、コードは壁際へ","全員",""],
+    ["吊り荷の下に入る","荷の横に立つ、合図を統一","玉掛け",""]
+  ];
+  styles["0_0"]=titleStyle();
+  for(c=0;c<4;c++)styles[key(1,c)]=headStyle();
+  for(r=2;r<5;r++){
+    styles[key(r,0)]={align:"left"};styles[key(r,1)]={align:"left"};
+    types[key(r,2)]={kind:"list",listId:"tantou"};
+    types[key(r,3)]={kind:"check",state:0};
+  }
+  return mkTable("雛形D：KY対照表","作業名の結合見出し＋危険ポイント／対策／担当リスト／確認チェック。",
+    cells4,[2.2,2.2,1.4,0.9],{styles:styles,types:types,merges:[{r:0,c:0,rs:1,cs:4}]});
+}
+function addTable(t,msg){
+  pushHistory();
+  state.tables.push(t);state.activeId=t.id;
+  sel={r1:0,c1:0,r2:0,c2:0,anchorR:0,anchorC:0};
+  renderAll();setStatus(msg||("「"+t.name+"」を追加しました"));
+}
+
+/* ============ パネル操作 ============ */
+function on(host,sel2,ev,fn){
+  host.querySelectorAll(sel2).forEach(function(el){el.addEventListener(ev,function(e){fn(el,e)})});
+}
+function bindPanel(){
+  var host=$("#panelBody"),t=table();
+  on(host,"[data-cellpreset]","click",function(el){
+    applyCellStyle(clone(CELL_PRESETS[el.dataset.cellpreset]),"セルプリセットを適用しました");
+  });
+  on(host,"[data-size]","click",function(el){
+    applyCellStyle({size:parseInt(el.dataset.size,10)},"文字サイズを変更しました");
+  });
+  var sr=$("#sizeRange");
+  if(sr)sr.addEventListener("change",function(){
+    applyCellStyle({size:parseInt(sr.value,10)},"文字サイズを "+sr.value+" にしました");
+  });
+  if(sr)sr.addEventListener("input",function(){$("#sizeVal").textContent=sr.value});
+  on(host,"[data-deco]","click",function(el){
+    var p=el.dataset.deco,cur=!!anchorStyle()[p],patch={};patch[p]=!cur;
+    applyCellStyle(patch);
+  });
+  on(host,"[data-align]","click",function(el){
+    applyCellStyle({align:el.dataset.align,valign:el.dataset.valign},"配置を変更しました");
+  });
+  on(host,"[data-textcolor]","click",function(el){
+    applyCellStyle({color:el.dataset.textcolor||null},"文字色を変更しました");
+  });
+  on(host,"[data-bgcolor]","click",function(el){
+    applyCellStyle({bg:el.dataset.bgcolor||null},"背景色を変更しました");
+  });
+  on(host,"[data-textcolor-free]","change",function(el){applyCellStyle({color:el.value},"文字色を変更しました")});
+  on(host,"[data-bgcolor-free]","change",function(el){applyCellStyle({bg:el.value},"背景色を変更しました")});
+  var cs=$("#btnClearStyle");
+  if(cs)cs.addEventListener("click",function(){
+    pushHistory();eachSel(function(tt,r,c){delete tt.styles[key(r,c)]});
+    renderTable();renderPanel();setStatus("スタイルを消しました");
+  });
+  /* 罫線 */
+  on(host,"[data-borderpreset]","click",function(el){
+    pushHistory();t.borders=clone(BORDER_PRESETS[el.dataset.borderpreset]);
+    renderTable();renderPanel();setStatus("罫線プリセットを適用しました");
+  });
+  on(host,"[data-btarget]","click",function(el){borderTarget=el.dataset.btarget;renderPanel()});
+  on(host,"[data-bwidth]","click",function(el){
+    pushHistory();t.borders[borderTarget].w=parseInt(el.dataset.bwidth,10);
+    renderTable();renderPanel();setStatus("罫線の太さを変更しました");
+  });
+  on(host,"[data-bstyle]","click",function(el){
+    pushHistory();t.borders[borderTarget].style=el.dataset.bstyle;
+    if(t.borders[borderTarget].w===0)t.borders[borderTarget].w=1;
+    renderTable();renderPanel();setStatus("罫線の線種を変更しました");
+  });
+  on(host,"[data-bordercolor]","click",function(el){
+    pushHistory();t.borders[borderTarget].color=el.dataset.bordercolor;
+    renderTable();renderPanel();setStatus("罫線の色を変更しました");
+  });
+  on(host,"[data-bordercolor-free]","change",function(el){
+    pushHistory();t.borders[borderTarget].color=el.value;
+    renderTable();renderPanel();setStatus("罫線の色を変更しました");
+  });
+  /* テーマ・雛形 */
+  on(host,"[data-theme]","click",function(el){applyTheme(el.dataset.theme)});
+  on(host,"[data-template]","click",function(el){addTable(templateTable(el.dataset.template))});
+  var nt=$("#btnNewTable");
+  if(nt)nt.addEventListener("click",function(){
+    var cells=[["見出し1","見出し2","見出し3"],["","",""],["","",""],["","",""]];
+    var styles2={};for(var c=0;c<3;c++)styles2[key(0,c)]=headStyle();
+    addTable(mkTable("新しい表","空の表です。セルを選んで上の入力欄から文字や数式を入れられます。",cells,[1.6,1.6,1.6],{styles:styles2}));
+  });
+  var dt=$("#btnDelTable");
+  if(dt)dt.addEventListener("click",function(){
+    if(state.tables.length<=1){setStatus("最後の1枚は削除できません");return;}
+    pushHistory();
+    state.tables=state.tables.filter(function(x){return x.id!==state.activeId});
+    state.activeId=state.tables[0].id;clampSel();renderAll();setStatus("表を削除しました（元に戻すで復旧できます）");
+  });
+  /* チェック・リスト */
+  var mc=$("#btnMakeCheck");
+  if(mc)mc.addEventListener("click",function(){
+    pushHistory();
+    eachSel(function(tt,r,c){
+      var cur=tt.types[key(r,c)];
+      tt.types[key(r,c)]={kind:"check",state:(cur&&cur.kind==="check")?cur.state:0};
+    });
+    renderTable();setStatus("選択範囲をチェックにしました");
+  });
+  var mn=$("#btnMakeNormal");
+  if(mn)mn.addEventListener("click",function(){
+    pushHistory();eachSel(function(tt,r,c){delete tt.types[key(r,c)]});
+    renderTable();setStatus("通常セルに戻しました");
+  });
+  var ls=$("#listSelect");
+  if(ls)ls.addEventListener("change",function(){editListId=ls.value;renderPanel()});
+  var al=$("#btnAssignList");
+  if(al)al.addEventListener("click",function(){
+    pushHistory();
+    eachSel(function(tt,r,c){tt.types[key(r,c)]={kind:"list",listId:editListId}});
+    renderTable();setStatus("選択範囲をリスト「"+(listById(editListId)||{}).name+"」にしました");
+  });
+  on(host,"[data-optcolor]","change",function(el){
+    pushHistory();var lst=listById(editListId);
+    if(lst)lst.options[parseInt(el.dataset.optcolor,10)].color=el.value;
+    renderTable();renderPanel();setStatus("選択肢の色を変更しました");
+  });
+  on(host,"[data-optdel]","click",function(el){
+    pushHistory();var lst=listById(editListId);
+    if(lst)lst.options.splice(parseInt(el.dataset.optdel,10),1);
+    renderTable();renderPanel();setStatus("選択肢を削除しました（入っている値は残ります）");
+  });
+  var ao=$("#btnAddOption");
+  if(ao)ao.addEventListener("click",function(){
+    var v=$("#newOption").value.trim();if(!v){setStatus("選択肢の名前を入れてください");return;}
+    pushHistory();var lst=listById(editListId);
+    var cols=["#dbeafe","#fef3c7","#dcfce7","#f3e8ff","#fecaca","#e2e8f0"];
+    if(lst)lst.options.push({label:v,color:cols[lst.options.length%cols.length]});
+    renderTable();renderPanel();setStatus("選択肢「"+v+"」を追加しました");
+  });
+  var an=$("#btnAddList");
+  if(an)an.addEventListener("click",function(){
+    var v=$("#newListName").value.trim();if(!v){setStatus("リスト名を入れてください");return;}
+    pushHistory();
+    var nl={id:uid("list"),name:v,options:[{label:"選択肢1",color:"#dbeafe"}]};
+    state.lists.push(nl);editListId=nl.id;
+    renderTable();renderPanel();setStatus("リスト「"+v+"」を作成しました");
+  });
+  /* 貼り付け */
+  var ps=$("#btnPasteSample");
+  if(ps)ps.addEventListener("click",function(){
+    $("#pasteArea").value="部材\t数量\t単重kg\t合計kg\n鉄柱（長尺）\t4\t105\t=B2*C2\n解体材（鉄骨）\t6\t52\t=B3*C3\n配管材\t10\t18\t=B4*C4\n合計\t=SUM(B2:B4)\t平均\t=AVERAGE(C2:C4)";
+    setStatus("見本を入れました。「表として生成」を押してください");
+  });
+  var pm=$("#btnPasteMake");
+  if(pm)pm.addEventListener("click",function(){
+    var txt=$("#pasteArea").value.replace(/\r\n?/g,"\n").replace(/\n+$/,"");
+    if(!txt.trim()){setStatus("貼り付け欄が空です");return;}
+    var lines=txt.split("\n");
+    var rows=lines.map(function(line){
+      return line.indexOf("\t")>=0?line.split("\t"):line.split(",");
+    });
+    var cols=Math.max.apply(null,rows.map(function(r){return r.length}));
+    rows.forEach(function(r){while(r.length<cols)r.push("")});
+    var styles3={};
+    for(var c=0;c<cols;c++)styles3[key(0,c)]=headStyle();
+    var colW=[];
+    for(var c2=0;c2<cols;c2++){
+      var mx=4;rows.forEach(function(r){mx=Math.max(mx,String(r[c2]).length)});
+      colW.push(Math.min(3,Math.max(0.8,mx/7)));
+    }
+    addTable(mkTable("貼り付け表（"+rows.length+"行×"+cols+"列）",
+      "Excel／TSV貼り付けから生成。数式はそのまま計算されます。",rows,colW,{styles:styles3}),
+      "貼り付けから表を生成しました（"+rows.length+"行×"+cols+"列）");
+  });
+}
+
+/* ============ 選択・編集操作 ============ */
+function selectCell(r,c,extend){
+  var t=table();
+  r=Math.max(0,Math.min(t.rows-1,r));c=Math.max(0,Math.min(t.cols-1,c));
+  if(extend){sel.r2=r;sel.c2=c;}
+  else{sel.r1=sel.r2=sel.anchorR=r;sel.c1=sel.c2=sel.anchorC=c;}
+  renderTable();
+}
+function toggleCheck(r,c,toNa){
+  var t=table(),ty=t.types[key(r,c)];
+  if(!ty||ty.kind!=="check")return;
+  pushHistory();
+  ty.state=toNa?(ty.state===2?0:2):(ty.state===1?0:1);
+  sel.r1=sel.r2=sel.anchorR=r;sel.c1=sel.c2=sel.anchorC=c;
+  renderTable();
+  setStatus(addr(r,c)+"："+(ty.state===1?"チェック済":ty.state===2?"対象外":"未チェック"));
+}
+function openListPicker(r,c,anchorEl){
+  var t=table(),ty=t.types[key(r,c)];
+  if(!ty||ty.kind!=="list")return;
+  var lst=listById(ty.listId);
+  sel.r1=sel.r2=sel.anchorR=r;sel.c1=sel.c2=sel.anchorC=c;
+  renderTable();
+  var host=$("#pickerHost");
+  if(!lst){setStatus("リスト定義が見つかりません");return;}
+  host.innerHTML='<div class="scrim" id="pickerScrim"></div>'
+    +'<div class="picker" id="pickerBox" role="dialog" aria-label="リスト選択">'
+    +"<h4>"+esc(lst.name)+" から選択（"+addr(r,c)+"）</h4>"
+    +'<div class="opts">'
+    +lst.options.map(function(o){
+        return '<button type="button" data-pick="'+esc(o.label)+'" style="background:'+esc(o.color)+'">'+esc(o.label)+"</button>";
+      }).join("")
+    +'<button type="button" data-pick="" style="background:var(--chip);color:var(--ink)">（空にする）</button>'
+    +"</div>"
+    +'<button type="button" class="close" id="pickerClose">閉じる</button></div>';
+  var box=$("#pickerBox"),rect=anchorEl.getBoundingClientRect();
+  box.style.left=Math.max(8,Math.min(window.innerWidth-box.offsetWidth-8,rect.left))+"px";
+  var top=rect.bottom+6;
+  if(top+box.offsetHeight>window.innerHeight-8)top=Math.max(8,rect.top-box.offsetHeight-6);
+  box.style.top=top+"px";
+  function close(){host.innerHTML=""}
+  $("#pickerScrim").addEventListener("click",close);
+  $("#pickerClose").addEventListener("click",close);
+  box.querySelectorAll("[data-pick]").forEach(function(b){
+    b.addEventListener("click",function(){
+      pushHistory();
+      t.cells[r][c]=b.dataset.pick;
+      close();renderTable();
+      setStatus(addr(r,c)+" を「"+(b.dataset.pick||"空")+"」にしました");
+    });
+  });
+}
+function applyFormulaInput(){
+  var t=table(),r=sel.anchorR,c=sel.anchorC;
+  var ty=t.types[key(r,c)];
+  if(ty&&ty.kind==="check"){setStatus("チェックセルは □ のタップで切り替えます");return;}
+  var v=$("#formulaInput").value;
+  if(v===String(t.cells[r][c]==null?"":t.cells[r][c]))return;
+  pushHistory();
+  t.cells[r][c]=v;
+  renderTable();
+  setStatus(v.trim().charAt(0)==="="
+    ?addr(r,c)+" の数式結果："+displayValue(t,r,c)
+    :addr(r,c)+" に入力しました");
+}
+function doMerge(){
+  var t=table(),n=selNorm();
+  if(n.r1===n.r2&&n.c1===n.c2){setStatus("結合する範囲を選んでください（ドラッグ／範囲選択モード）");return;}
+  var overlapped=t.merges.some(function(m){
+    return !(m.r+m.rs-1<n.r1||m.r>n.r2||m.c+m.cs-1<n.c1||m.c>n.c2);
+  });
+  if(overlapped){setStatus("既存の結合と重なっています。先に分割してください");return;}
+  var lost=[];
+  for(var r=n.r1;r<=n.r2;r++)for(var c=n.c1;c<=n.c2;c++){
+    if(r===n.r1&&c===n.c1)continue;
+    var v=String(t.cells[r][c]||"").trim();
+    if(v)lost.push(v);
+  }
+  pushHistory();
+  t.merges.push({r:n.r1,c:n.c1,rs:n.r2-n.r1+1,cs:n.c2-n.c1+1});
+  sel.anchorR=n.r1;sel.anchorC=n.c1;
+  renderTable();
+  setStatus("結合しました"+(lost.length?"（左上以外の値「"+lost.join("、")+"」は隠れます。分割で戻ります）":""));
+}
+function doSplit(){
+  var t=table(),m=mergeAt(t,sel.anchorR,sel.anchorC);
+  if(!m||(m.rs===1&&m.cs===1)){setStatus("結合セルを選んでください");return;}
+  pushHistory();
+  t.merges=t.merges.filter(function(x){return x!==m});
+  sel.r1=m.r;sel.c1=m.c;sel.r2=m.r+m.rs-1;sel.c2=m.c+m.cs-1;sel.anchorR=m.r;sel.anchorC=m.c;
+  renderTable();setStatus("分割しました");
+}
+function shiftMaps(t,fn){
+  /* 行列増減に合わせて styles/types/merges のキーを付け替える。fn(r,c)->[r,c]|null */
+  var ns={},nt={};
+  Object.keys(t.styles).forEach(function(k){
+    var p=k.split("_").map(Number),q=fn(p[0],p[1]);
+    if(q)ns[key(q[0],q[1])]=t.styles[k];
+  });
+  Object.keys(t.types).forEach(function(k){
+    var p=k.split("_").map(Number),q=fn(p[0],p[1]);
+    if(q)nt[key(q[0],q[1])]=t.types[k];
+  });
+  t.styles=ns;t.types=nt;
+  t.merges=t.merges.map(function(m){
+    var a=fn(m.r,m.c),b=fn(m.r+m.rs-1,m.c+m.cs-1);
+    if(!a||!b)return null;
+    return{r:a[0],c:a[1],rs:b[0]-a[0]+1,cs:b[1]-a[1]+1};
+  }).filter(function(m){return m&&(m.rs>1||m.cs>1)});
+}
+function addRow(){
+  var t=table(),n=selNorm();pushHistory();
+  var at=n.r2+1;
+  t.cells.splice(at,0,Array(t.cols).fill(""));
+  t.rows++;
+  shiftMaps(t,function(r,c){return[r>=at?r+1:r,c]});
+  renderTable();setStatus((at+1)+"行目に行を追加しました");
+}
+function addCol(){
+  var t=table(),n=selNorm();pushHistory();
+  var at=n.c2+1;
+  t.cells.forEach(function(row){row.splice(at,0,"")});
+  t.colW.splice(at,0,1.2);t.cols++;
+  shiftMaps(t,function(r,c){return[r,c>=at?c+1:c]});
+  renderTable();setStatus(colName(at)+"列を追加しました");
+}
+function delRow(){
+  var t=table(),n=selNorm();
+  if(t.rows<=1){setStatus("最後の行は削除できません");return;}
+  pushHistory();
+  var at=n.r1;
+  t.cells.splice(at,1);t.rows--;
+  shiftMaps(t,function(r,c){return r===at?null:[r>at?r-1:r,c]});
+  clampSel();renderTable();setStatus("行を削除しました（元に戻すで復旧できます）");
+}
+function delCol(){
+  var t=table(),n=selNorm();
+  if(t.cols<=1){setStatus("最後の列は削除できません");return;}
+  pushHistory();
+  var at=n.c1;
+  t.cells.forEach(function(row){row.splice(at,1)});
+  t.colW.splice(at,1);t.cols--;
+  shiftMaps(t,function(r,c){return c===at?null:[r,c>at?c-1:c]});
+  clampSel();renderTable();setStatus("列を削除しました（元に戻すで復旧できます）");
+}
+
+/* ============ イベント ============ */
+var dragging=false,longPressTimer=null,longPressed=false;
+function cellFromEvent(e){
+  var td=e.target.closest?e.target.closest("td[data-r]"):null;
+  return td?{r:parseInt(td.dataset.r,10),c:parseInt(td.dataset.c,10),td:td}:null;
+}
+function initEvents(){
+  $("#tableTabs").addEventListener("click",function(e){
+    var b=e.target.closest("[data-table]");if(!b)return;
+    state.activeId=b.dataset.table;
+    sel={r1:0,c1:0,r2:0,c2:0,anchorR:0,anchorC:0};
+    renderAll();setStatus("「"+table().name+"」を表示しています");
+  });
+  $("#panelTabs").addEventListener("click",function(e){
+    var b=e.target.closest("[data-tab]");if(!b)return;
+    panelTab=b.dataset.tab;renderPanel();
+  });
+  $("#btnUndo").addEventListener("click",function(){
+    if(!undoStack.length)return;
+    redoStack.push(JSON.stringify({lists:state.lists,tables:state.tables,activeId:state.activeId}));
+    restore(undoStack.pop());setStatus("元に戻しました");
+  });
+  $("#btnRedo").addEventListener("click",function(){
+    if(!redoStack.length)return;
+    undoStack.push(JSON.stringify({lists:state.lists,tables:state.tables,activeId:state.activeId}));
+    restore(redoStack.pop());setStatus("やり直しました");
+  });
+  $("#btnMerge").addEventListener("click",doMerge);
+  $("#btnSplit").addEventListener("click",doSplit);
+  $("#btnRangeMode").addEventListener("click",function(){
+    rangeMode=!rangeMode;rangeStartPending=false;
+    this.classList.toggle("on",rangeMode);
+    this.setAttribute("aria-pressed",rangeMode?"true":"false");
+    renderTable();
+    setStatus(rangeMode?"範囲選択モードON：始点のセル→終点のセルの順にタップ":"範囲選択モードOFF");
+  });
+  $("#btnAddRow").addEventListener("click",addRow);
+  $("#btnAddCol").addEventListener("click",addCol);
+  $("#btnDelRow").addEventListener("click",delRow);
+  $("#btnDelCol").addEventListener("click",delCol);
+  $("#btnApplyCell").addEventListener("click",applyFormulaInput);
+  $("#formulaInput").addEventListener("keydown",function(e){
+    if(e.key==="Enter"){e.preventDefault();applyFormulaInput();}
+  });
+
+  var host=$("#tableHost");
+  host.addEventListener("pointerdown",function(e){
+    var rh=e.target.closest("[data-rowhead]"),ch=e.target.closest("[data-colhead]");
+    var t=table();
+    if(rh){var r=parseInt(rh.dataset.rowhead,10);
+      sel={r1:r,c1:0,r2:r,c2:t.cols-1,anchorR:r,anchorC:0};renderTable();
+      setStatus((r+1)+"行全体を選択しました");return;}
+    if(ch){var c=parseInt(ch.dataset.colhead,10);
+      sel={r1:0,c1:c,r2:t.rows-1,c2:c,anchorR:0,anchorC:c};renderTable();
+      setStatus(colName(c)+"列全体を選択しました");return;}
+    var cell=cellFromEvent(e);if(!cell)return;
+    longPressed=false;
+    var checkBtn=e.target.closest("[data-check]");
+    if(checkBtn){
+      longPressTimer=setTimeout(function(){
+        longPressed=true;toggleCheck(cell.r,cell.c,true);
+      },550);
+    }
+    if(rangeMode){
+      if(!rangeStartPending){
+        sel.r1=sel.r2=sel.anchorR=cell.r;sel.c1=sel.c2=sel.anchorC=cell.c;
+        rangeStartPending=true;renderTable();setStatus("始点 "+addr(cell.r,cell.c)+"：終点のセルをタップしてください");
+      }else{
+        sel.r2=cell.r;sel.c2=cell.c;rangeStartPending=false;renderTable();
+        var n=selNorm();setStatus("範囲 "+addr(n.r1,n.c1)+"："+addr(n.r2,n.c2)+" を選択しました");
+      }
+      return;
+    }
+    if(e.shiftKey){selectCell(cell.r,cell.c,true);return;}
+    selectCell(cell.r,cell.c,false);
+    if(e.pointerType==="mouse")dragging=true;
+  });
+  host.addEventListener("pointerover",function(e){
+    if(!dragging)return;
+    var cell=cellFromEvent(e);if(!cell)return;
+    if(cell.r!==sel.r2||cell.c!==sel.c2)selectCell(cell.r,cell.c,true);
+  });
+  document.addEventListener("pointerup",function(){dragging=false;clearTimeout(longPressTimer)});
+  host.addEventListener("click",function(e){
+    var checkBtn=e.target.closest("[data-check]");
+    if(checkBtn){
+      if(longPressed){longPressed=false;return;}
+      var p=checkBtn.dataset.check.split("_").map(Number);
+      if(rangeMode)return;
+      toggleCheck(p[0],p[1],false);
+      return;
+    }
+    var listBtn=e.target.closest("[data-listbtn]");
+    if(listBtn){
+      var q=listBtn.dataset.listbtn.split("_").map(Number);
+      openListPicker(q[0],q[1],listBtn);
+    }
+  });
+  host.addEventListener("contextmenu",function(e){
+    var checkBtn=e.target.closest("[data-check]");
+    if(checkBtn){
+      e.preventDefault();
+      var p=checkBtn.dataset.check.split("_").map(Number);
+      toggleCheck(p[0],p[1],true);
+    }
+  });
+  host.addEventListener("dblclick",function(e){
+    var cell=cellFromEvent(e);if(!cell)return;
+    selectCell(cell.r,cell.c,false);
+    var fi=$("#formulaInput");fi.focus();fi.select();
+    fi.scrollIntoView({block:"nearest"});
+  });
+  document.addEventListener("keydown",function(e){
+    var tag=(e.target.tagName||"").toLowerCase();
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){
+      e.preventDefault();
+      if(e.shiftKey)$("#btnRedo").click();else $("#btnUndo").click();
+      return;
+    }
+    if(tag==="input"||tag==="textarea"||tag==="select")return;
+    var t=table();
+    if(e.key==="ArrowUp"){e.preventDefault();selectCell(sel.anchorR-1,sel.anchorC,e.shiftKey);if(!e.shiftKey){sel.anchorR=sel.r1;sel.anchorC=sel.c1;renderTable();}}
+    else if(e.key==="ArrowDown"){e.preventDefault();selectCell(sel.anchorR+1,sel.anchorC,e.shiftKey);if(!e.shiftKey){sel.anchorR=sel.r1;sel.anchorC=sel.c1;renderTable();}}
+    else if(e.key==="ArrowLeft"){e.preventDefault();selectCell(sel.anchorR,sel.anchorC-1,e.shiftKey);if(!e.shiftKey){sel.anchorR=sel.r1;sel.anchorC=sel.c1;renderTable();}}
+    else if(e.key==="ArrowRight"){e.preventDefault();selectCell(sel.anchorR,sel.anchorC+1,e.shiftKey);if(!e.shiftKey){sel.anchorR=sel.r1;sel.anchorC=sel.c1;renderTable();}}
+    else if(e.key===" "){
+      var ty=t.types[key(sel.anchorR,sel.anchorC)];
+      if(ty&&ty.kind==="check"){e.preventDefault();toggleCheck(sel.anchorR,sel.anchorC,false);}
+    }
+    else if(e.key==="Enter"){
+      e.preventDefault();var fi=$("#formulaInput");fi.focus();fi.select();
+    }
+    else if(e.key==="Delete"||e.key==="Backspace"){
+      pushHistory();
+      eachSel(function(tt,r,c){
+        var ty2=tt.types[key(r,c)];
+        if(ty2&&ty2.kind==="check")ty2.state=0;else tt.cells[r][c]="";
+      });
+      renderTable();setStatus("選択範囲を消しました");
+    }
+  });
+}
+if(window.innerWidth<760){var gd=document.querySelector(".guide");if(gd)gd.removeAttribute("open");}
+initEvents();
+renderAll();
+setStatus("見本1を表示中。まず「確認」の □ と「担当」の ▾ を触ってみてください");
+</script>
+</body>
+</html>
