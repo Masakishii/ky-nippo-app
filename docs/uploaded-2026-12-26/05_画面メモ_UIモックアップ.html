@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>画面メモ（図面メモ・現場指示システム）UIモックアップ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+    }
+    /* Custom scrollbar for sleek engineering UI */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.8);
+    }
+    /* Blueprint grid background */
+    .blueprint-bg {
+      background-color: #f8fafc;
+      background-image:
+        linear-gradient(to right, rgba(14, 165, 233, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 165, 233, 0.08) 1px, transparent 1px),
+        linear-gradient(to right, rgba(14, 165, 233, 0.16) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 165, 233, 0.16) 1px, transparent 1px);
+      background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      70% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .pin-selected {
+      animation: pulseRing 1.8s infinite;
+      z-index: 30;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Top Global Device Switcher Bar -->
+  <header class="bg-slate-950 border-b border-slate-800 px-3 py-2.5 sm:px-6 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-50 shadow-lg">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-md font-black text-white text-lg">
+        図
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white">画面メモ（図面メモ・現場指示システム）</h1>
+          <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+            UIモックアップ / 双方向互換
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400">Next.js + PostgreSQL + Python / PWAオフライン同期対応</p>
+      </div>
+    </div>
+
+    <!-- Device Mode Switcher Buttons -->
+    <div class="flex items-center bg-slate-900 p-1 rounded-xl border border-slate-700/80 shadow-inner">
+      <button onclick="setDeviceMode('mobile')" id="btn-mode-mobile"
+        class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all bg-sky-600 text-white shadow">
+        <span>📱</span>
+        <span>Android スマホ版</span>
+      </button>
+      <button onclick="setDeviceMode('tablet')" id="btn-mode-tablet"
+        class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all text-slate-300 hover:text-white">
+        <span>📟</span>
+        <span>Android タブレット版</span>
+      </button>
+      <button onclick="setDeviceMode('pc')" id="btn-mode-pc"
+        class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all text-slate-300 hover:text-white">
+        <span>🖥️</span>
+        <span>PC 詳細版（管理）</span>
+      </button>
+    </div>
+
+    <!-- Global Simulation Controls -->
+    <div class="flex items-center gap-2">
+      <button onclick="toggleOffline()" id="global-sync-btn"
+        class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 bg-amber-500/20 border-amber-500/50 text-amber-300 hover:bg-amber-500/30"
+        title="クリックして電波圏外（オフライン）と圏内復帰（自動同期）を切り替えます">
+        <span id="sync-icon">📡</span>
+        <span id="sync-label">オフライン保存中（未送信: 2件）</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Main Workspace Wrapper -->
+  <main class="flex-1 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-800 via-slate-900 to-slate-950">
+
+    <!-- =================================================================== -->
+    <!-- 1. ANDROID SMARTPHONE MODE (Portrait Frame)                         -->
+    <!-- =================================================================== -->
+    <div id="view-mobile" class="w-full max-w-[412px] h-[810px] bg-slate-950 rounded-[40px] p-2.5 border-[4px] border-slate-700 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.85)] flex flex-col relative overflow-hidden">
+      <!-- Android Punch-hole & Status Bar -->
+      <div class="bg-slate-900 rounded-t-[30px] px-5 pt-2 pb-1.5 flex items-center justify-between text-[11px] text-slate-400 select-none">
+        <span class="font-semibold text-slate-200">20:17</span>
+        <div class="w-3.5 h-3.5 rounded-full bg-black border border-slate-700"></div>
+        <div class="flex items-center gap-1.5">
+          <span id="mobile-net-badge" class="text-amber-400 font-bold">圏外(PWA)</span>
+          <span>🔋 88%</span>
+        </div>
+      </div>
+
+      <!-- Mobile App Header -->
+      <div class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <select onchange="changeProject(this.value)" class="project-selector flex-1 bg-slate-800 text-white text-xs font-bold px-2.5 py-2 rounded-xl border border-slate-700 focus:outline-none focus:border-sky-500">
+            <option value="K-2026-0418">K-2026-0418 / 市川第一工場 電気設備改修</option>
+            <option value="K-2026-0422">K-2026-0422 / 船橋物流センター 受変電更新</option>
+            <option value="K-2026-0430">K-2026-0430 / 幕張ビル 3F空調制御盤増設</option>
+          </select>
+          <button onclick="toggleOffline()" id="mobile-sync-pill"
+            class="shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 active:scale-95 transition">
+            📡 未送信:2
+          </button>
+        </div>
+
+        <!-- Active Tool Sub-bar -->
+        <div class="flex items-center justify-between text-[11px] bg-slate-800/70 px-2.5 py-1.5 rounded-xl">
+          <span id="mobile-tool-hint" class="text-sky-300 font-semibold">👆 図面タップで付箋追加 / ドラッグ移動</span>
+          <div class="flex items-center gap-1">
+            <button onclick="zoomCanvas(-0.15)" class="w-7 h-7 rounded-lg bg-slate-700 text-white font-bold active:bg-slate-600">－</button>
+            <span class="zoom-readout w-10 text-center font-mono text-slate-200">100%</span>
+            <button onclick="zoomCanvas(0.15)" class="w-7 h-7 rounded-lg bg-slate-700 text-white font-bold active:bg-slate-600">＋</button>
+            <button onclick="clearLastStroke()" class="ml-1 px-2 h-7 rounded-lg bg-slate-700 text-slate-200 font-semibold active:bg-slate-600" title="手書き1手戻す">↩</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Drawing Canvas Container -->
+      <div class="relative flex-1 overflow-hidden bg-slate-200 select-none" id="mobile-canvas-host">
+        <!-- Shared Blueprint Stage injected/moved here dynamically -->
+      </div>
+
+      <!-- Mobile Bottom Sheet (Sticky Note Detail / Photo / Chat) -->
+      <div id="mobile-bottom-sheet" class="hidden absolute inset-x-0 bottom-[68px] z-40 bg-slate-900/95 backdrop-blur-md border-t-2 border-sky-500 rounded-t-3xl p-4 shadow-2xl transition-all max-h-[62%] overflow-y-auto">
+        <div class="w-10 h-1 bg-slate-600 rounded-full mx-auto mb-3"></div>
+        <div id="mobile-sheet-content"></div>
+      </div>
+
+      <!-- Mobile Thumb-Friendly Bottom Toolbar -->
+      <nav class="bg-slate-900 border-t border-slate-800 px-2 py-2 rounded-b-[30px] grid grid-cols-5 gap-1 z-40">
+        <button onclick="setActiveTool('sticky')" id="m-tool-sticky"
+          class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-sky-600 text-white font-bold text-[10px] shadow active:scale-95 transition">
+          <span class="text-base leading-none mb-1">📌</span>
+          <span>付箋追加</span>
+        </button>
+        <button onclick="setActiveTool('pen')" id="m-tool-pen"
+          class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-[10px] active:scale-95 transition">
+          <span class="text-base leading-none mb-1">✏️</span>
+          <span>赤ペン</span>
+        </button>
+        <button onclick="simulateQuickPhoto()"
+          class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-[10px] active:scale-95 transition">
+          <span class="text-base leading-none mb-1">📷</span>
+          <span>簡易写真</span>
+        </button>
+        <button onclick="openMobileChatSheet()"
+          class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-[10px] relative active:scale-95 transition">
+          <span class="text-base leading-none mb-1">💬</span>
+          <span>指示チャット</span>
+          <span class="absolute top-1 right-2 w-2 h-2 rounded-full bg-rose-500"></span>
+        </button>
+        <button onclick="saveOfflineLocal()"
+          class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-emerald-600/90 text-white font-bold text-[10px] active:scale-95 transition">
+          <span class="text-base leading-none mb-1">💾</span>
+          <span>オフライン保存</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- 2. ANDROID TABLET MODE (Landscape 2-Pane Split Frame)               -->
+    <!-- =================================================================== -->
+    <div id="view-tablet" class="hidden w-full max-w-[1160px] h-[740px] bg-slate-950 rounded-[32px] p-3 border-[5px] border-slate-700 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden">
+      <!-- Tablet Top Bar -->
+      <div class="bg-slate-900 border-b border-slate-800 rounded-t-[20px] px-4 py-2.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-xs font-extrabold border border-sky-500/30">
+            Android タブレット 2ペインモード
+          </span>
+          <select onchange="changeProject(this.value)" class="project-selector bg-slate-800 text-white text-xs sm:text-sm font-bold px-3 py-1.5 rounded-xl border border-slate-700 focus:outline-none focus:border-sky-500">
+            <option value="K-2026-0418">K-2026-0418 / 市川第一工場 電気設備改修</option>
+            <option value="K-2026-0422">K-2026-0422 / 船橋物流センター 受変電更新</option>
+            <option value="K-2026-0430">K-2026-0430 / 幕張ビル 3F空調制御盤増設</option>
+          </select>
+        </div>
+
+        <!-- Drawing Tools for Stylus / Touch -->
+        <div class="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl border border-slate-700">
+          <button onclick="setActiveTool('sticky')" id="t-tool-sticky"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white flex items-center gap-1">
+            📌 付箋配置
+          </button>
+          <button onclick="setActiveTool('pen', '#ef4444')" id="t-tool-pen-red"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> 赤ペン
+          </button>
+          <button onclick="setActiveTool('pen', '#2563eb')" id="t-tool-pen-blue"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span> 青ペン(寸法)
+          </button>
+          <button onclick="clearLastStroke()" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700">
+            ↩ 戻す
+          </button>
+          <div class="h-4 w-[1px] bg-slate-600 mx-1"></div>
+          <button onclick="zoomCanvas(-0.15)" class="px-2 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700 rounded">－</button>
+          <span class="zoom-readout text-xs font-mono px-1 text-slate-200">100%</span>
+          <button onclick="zoomCanvas(0.15)" class="px-2 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700 rounded">＋</button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="simulateQuickPhoto()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white flex items-center gap-1">
+            📷 写真追加
+          </button>
+          <button onclick="saveOfflineLocal()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white flex items-center gap-1 shadow">
+            💾 端末保存
+          </button>
+        </div>
+      </div>
+
+      <!-- Tablet 2-Pane Content (Left 65% Canvas / Right 35% Side Panel) -->
+      <div class="flex-1 flex overflow-hidden rounded-b-[20px]">
+        <!-- Left Pane (65%) -->
+        <div class="w-[65%] relative bg-slate-200 border-r border-slate-700 overflow-hidden" id="tablet-canvas-host"></div>
+
+        <!-- Right Pane (35%) -->
+        <div class="w-[35%] bg-slate-900 flex flex-col">
+          <!-- Right Tabs -->
+          <div class="grid grid-cols-3 border-b border-slate-800 bg-slate-950/60 p-1 gap-1">
+            <button onclick="setTabletRightTab('stickies')" id="tab-t-stickies"
+              class="py-2 rounded-lg text-xs font-bold bg-sky-600 text-white">
+              📌 付箋一覧 (<span class="sticky-count">4</span>)
+            </button>
+            <button onclick="setTabletRightTab('photos')" id="tab-t-photos"
+              class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white">
+              📷 現場写真 (<span class="photo-count">3</span>)
+            </button>
+            <button onclick="setTabletRightTab('chat')" id="tab-t-chat"
+              class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white">
+              💬 現場チャット
+            </button>
+          </div>
+
+          <!-- Right Panel Body -->
+          <div id="tablet-right-body" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- 3. PC DETAILED / OFFICE MANAGEMENT MODE (3-Pane Full Spec)          -->
+    <!-- =================================================================== -->
+    <div id="view-pc" class="hidden w-full max-w-[1440px] h-[780px] bg-slate-900 rounded-2xl border border-slate-700 shadow-2xl flex flex-col overflow-hidden">
+      <!-- PC Top Ribbon / Toolbar -->
+      <div class="bg-slate-950 border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="px-2.5 py-1 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-xs font-extrabold">
+            PC 詳細版・事務所管理モード（双方向フル互換）
+          </span>
+          <select onchange="changeProject(this.value)" class="project-selector bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:border-indigo-500">
+            <option value="K-2026-0418">K-2026-0418 / 市川第一工場 電気設備改修</option>
+            <option value="K-2026-0422">K-2026-0422 / 船橋物流センター 受変電更新</option>
+            <option value="K-2026-0430">K-2026-0430 / 幕張ビル 3F空調制御盤増設</option>
+          </select>
+          <span class="text-xs text-slate-400 hidden xl:inline">図面ファイル: <strong class="text-slate-200">E-03_1F幹線ラック・分電盤配置図.pdf</strong> (Rev.3)</span>
+        </div>
+
+        <!-- PC Drawing & Stamp Tools -->
+        <div class="flex items-center gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-700">
+          <button onclick="setActiveTool('sticky')" id="p-tool-sticky"
+            class="px-2.5 py-1 rounded text-xs font-bold bg-indigo-600 text-white">
+            📌 付箋指示
+          </button>
+          <button onclick="setActiveTool('pen', '#ef4444')" id="p-tool-pen-red"
+            class="px-2.5 py-1 rounded text-xs font-bold text-slate-300 hover:bg-slate-800">
+            ✏️ 赤入れ修正
+          </button>
+          <button onclick="setActiveTool('pen', '#2563eb')" id="p-tool-pen-blue"
+            class="px-2.5 py-1 rounded text-xs font-bold text-slate-300 hover:bg-slate-800">
+            📏 寸法・離隔線
+          </button>
+          <button onclick="addMamezuStamp()"
+            class="px-2.5 py-1 rounded text-xs font-bold text-emerald-300 hover:bg-slate-800 border border-emerald-500/30">
+            📐 豆図スタンプ挿入
+          </button>
+          <button onclick="clearLastStroke()" class="px-2 py-1 rounded text-xs font-bold text-slate-400 hover:text-white">
+            ↩ 戻す
+          </button>
+        </div>
+
+        <!-- Interoperability Export / Import Buttons -->
+        <div class="flex items-center gap-2">
+          <button onclick="importGmemJson()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs font-bold transition">
+            📥 .gmem.json 読込
+          </button>
+          <button onclick="exportGmemJson()" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow transition">
+            📤 .gmem.json 出力
+          </button>
+          <button onclick="exportReportPdf()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition">
+            📄 指示書PDF / Excel出力
+          </button>
+        </div>
+      </div>
+
+      <!-- PC 3-Pane Body -->
+      <div class="flex-1 flex overflow-hidden">
+        <!-- Left Sidebar: Layers & Timeline (240px) -->
+        <aside class="w-64 bg-slate-950 border-r border-slate-800 p-3.5 flex flex-col justify-between overflow-y-auto">
+          <div class="space-y-5">
+            <!-- Layer Controls -->
+            <div>
+              <h2 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center justify-between">
+                <span>図面レイヤー管理</span>
+                <span class="text-sky-400">4 Layers</span>
+              </h2>
+              <div class="space-y-1.5 text-xs">
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:border-slate-700">
+                  <span class="flex items-center gap-2 font-semibold text-slate-200">
+                    <input type="checkbox" checked onchange="toggleLayer('base', this.checked)" class="rounded text-sky-500" />
+                    🏗️ 建築・電気基準図面
+                  </span>
+                  <span class="text-[10px] text-slate-500">LOCK</span>
+                </label>
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:border-slate-700">
+                  <span class="flex items-center gap-2 font-semibold text-slate-200">
+                    <input type="checkbox" checked onchange="toggleLayer('ink', this.checked)" class="rounded text-sky-500" />
+                    ✏️ 手書き指示・寸法線
+                  </span>
+                  <span class="text-[10px] text-rose-400">INK</span>
+                </label>
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:border-slate-700">
+                  <span class="flex items-center gap-2 font-semibold text-slate-200">
+                    <input type="checkbox" checked onchange="toggleLayer('stickies', this.checked)" class="rounded text-sky-500" />
+                    📌 カラー付箋メモ
+                  </span>
+                  <span class="sticky-count text-[10px] bg-amber-500/20 text-amber-300 px-1.5 rounded">4</span>
+                </label>
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:border-slate-700">
+                  <span class="flex items-center gap-2 font-semibold text-slate-200">
+                    <input type="checkbox" checked onchange="toggleLayer('photos', this.checked)" class="rounded text-sky-500" />
+                    📷 現場写真ピン
+                  </span>
+                  <span class="photo-count text-[10px] bg-sky-500/20 text-sky-300 px-1.5 rounded">3</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Revision / Sync History Timeline -->
+            <div>
+              <h2 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">更新・同期履歴タイムライン</h2>
+              <div class="space-y-2 border-l-2 border-slate-800 ml-2 pl-3 text-[11px]">
+                <div class="relative">
+                  <span class="w-2 h-2 rounded-full bg-amber-400 absolute -left-[17px] top-1"></span>
+                  <p class="font-bold text-amber-300">20:15 Androidスマホ（現場）</p>
+                  <p class="text-slate-400">付箋「#4 ケーブルラック干渉」追加・写真1枚添付</p>
+                </div>
+                <div class="relative">
+                  <span class="w-2 h-2 rounded-full bg-sky-400 absolute -left-[17px] top-1"></span>
+                  <p class="font-bold text-sky-300">16:40 Androidタブレット</p>
+                  <p class="text-slate-400">動-1盤 離隔寸法(450mm)赤入れ記入</p>
+                </div>
+                <div class="relative">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 absolute -left-[17px] top-1"></span>
+                  <p class="font-bold text-emerald-300">09:00 事務所PC（詳細版）</p>
+                  <p class="text-slate-400">施工図 Rev.3 登録・工番ハブ同期</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DB & Compatibility Info Box -->
+          <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 text-[11px] space-y-1">
+            <div class="font-bold text-slate-200 flex items-center justify-between">
+              <span>PostgreSQL 統合スキーマ</span>
+              <span class="text-emerald-400">● 互換OK</span>
+            </div>
+            <p class="text-slate-400 leading-relaxed">
+              現場スマホの簡易入力データは自動正規化され、工事写真台帳・デジタル野帳へ直接昇格可能です。
+            </p>
+          </div>
+        </aside>
+
+        <!-- Center High-Res Canvas Viewport -->
+        <div class="flex-1 relative bg-slate-200 overflow-hidden" id="pc-canvas-host"></div>
+
+        <!-- Right Inspector Panel (340px) -->
+        <aside class="w-80 xl:w-96 bg-slate-950 border-l border-slate-800 p-4 overflow-y-auto flex flex-col gap-4" id="pc-inspector-body">
+          <!-- Populated dynamically based on selected sticky note -->
+        </aside>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SHARED INTERACTIVE BLUEPRINT STAGE (Moved across device containers) -->
+    <!-- =================================================================== -->
+    <div id="shared-blueprint-stage" class="w-full h-full relative overflow-auto flex items-center justify-center p-4 cursor-crosshair">
+      <div id="zoom-wrapper" class="relative transition-transform duration-150 origin-center shadow-2xl border-2 border-slate-400 blueprint-bg"
+           style="width: 760px; height: 540px; min-width: 760px; min-height: 540px;">
+
+        <!-- Layer 1: Architectural & Electrical SVG Blueprint -->
+        <svg id="layer-base" viewBox="0 0 760 540" class="w-full h-full pointer-events-none select-none">
+          <!-- Outer Building Frame -->
+          <rect x="24" y="24" width="712" height="492" fill="none" stroke="#1e293b" stroke-width="4" />
+          <rect x="32" y="32" width="696" height="476" fill="none" stroke="#475569" stroke-width="1" />
+
+          <!-- Title Block (Bottom Right) -->
+          <g transform="translate(490, 442)">
+            <rect x="0" y="0" width="238" height="66" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+            <line x1="0" y1="22" x2="238" y2="22" stroke="#1e293b" stroke-width="1" />
+            <line x1="0" y1="44" x2="238" y2="44" stroke="#1e293b" stroke-width="1" />
+            <line x1="75" y1="0" x2="75" y2="66" stroke="#1e293b" stroke-width="1" />
+            <text x="8" y="15" font-size="9" font-weight="bold" fill="#334155">工番 / PROJECT</text>
+            <text x="82" y="15" font-size="10" font-weight="bold" fill="#0f172a" id="svg-kouban-text">K-2026-0418</text>
+            <text x="8" y="37" font-size="9" font-weight="bold" fill="#334155">図面名称</text>
+            <text x="82" y="37" font-size="9.5" font-weight="bold" fill="#0f172a">1F 幹線ラック・動力盤配置図</text>
+            <text x="8" y="59" font-size="9" font-weight="bold" fill="#334155">縮尺 / 状態</text>
+            <text x="82" y="59" font-size="9" fill="#0369a1" font-weight="bold">S=1/100 (現場指示同期中)</text>
+          </g>
+
+          <!-- Grid Reference Markers (X1..X4, Y1..Y3) -->
+          <g font-size="10" font-weight="bold" fill="#64748b" text-anchor="middle">
+            <circle cx="110" cy="14" r="9" fill="#fff" stroke="#64748b" /><text x="110" y="18">X1</text>
+            <circle cx="310" cy="14" r="9" fill="#fff" stroke="#64748b" /><text x="310" y="18">X2</text>
+            <circle cx="510" cy="14" r="9" fill="#fff" stroke="#64748b" /><text x="510" y="18">X3</text>
+            <circle cx="680" cy="14" r="9" fill="#fff" stroke="#64748b" /><text x="680" y="18">X4</text>
+
+            <circle cx="14" cy="110" r="9" fill="#fff" stroke="#64748b" /><text x="14" y="114">Y1</text>
+            <circle cx="14" cy="280" r="9" fill="#fff" stroke="#64748b" /><text x="14" y="284">Y2</text>
+            <circle cx="14" cy="440" r="9" fill="#fff" stroke="#64748b" /><text x="14" y="444">Y3</text>
+          </g>
+
+          <!-- Structural Pillars -->
+          <g fill="#334155">
+            <rect x="102" y="102" width="16" height="16" />
+            <rect x="302" y="102" width="16" height="16" />
+            <rect x="502" y="102" width="16" height="16" />
+            <rect x="102" y="272" width="16" height="16" />
+            <rect x="302" y="272" width="16" height="16" />
+            <rect x="502" y="272" width="16" height="16" />
+            <rect x="102" y="432" width="16" height="16" />
+            <rect x="302" y="432" width="16" height="16" />
+          </g>
+
+          <!-- Partition Walls & Rooms -->
+          <rect x="45" y="45" width="190" height="170" fill="#e2e8f0" fill-opacity="0.45" stroke="#334155" stroke-width="2" />
+          <text x="140" y="72" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">電気室 (EPS-1)</text>
+
+          <rect x="235" y="45" width="275" height="170" fill="none" stroke="#334155" stroke-width="2" />
+          <text x="372" y="72" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">第1製造ライン エリアA</text>
+
+          <rect x="510" y="45" width="205" height="245" fill="#f1f5f9" fill-opacity="0.6" stroke="#334155" stroke-width="2" />
+          <text x="612" y="72" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">空調機械室</text>
+
+          <!-- Existing Ductwork (Dashed) -->
+          <rect x="260" y="125" width="380" height="24" fill="#cbd5e1" fill-opacity="0.5" stroke="#64748b" stroke-dasharray="5,3" />
+          <text x="430" y="141" font-size="9" fill="#475569" text-anchor="middle">既存空調ダクト (FL+3200)</text>
+
+          <!-- Electrical Panels (High Contrast) -->
+          <g>
+            <!-- Main Cubicle / HV Panel -->
+            <rect x="62" y="95" width="54" height="90" fill="#1e293b" stroke="#0f172a" stroke-width="2" />
+            <text x="89" y="144" font-size="10" font-weight="bold" fill="#f8fafc" text-anchor="middle">高圧盤</text>
+
+            <!-- Power Panel 1 -->
+            <rect x="175" y="110" width="44" height="65" fill="#0369a1" stroke="#0c4a6e" stroke-width="2" />
+            <text x="197" y="146" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">動-1盤</text>
+
+            <!-- Control Panel 2 -->
+            <rect x="540" y="185" width="48" height="72" fill="#0369a1" stroke="#0c4a6e" stroke-width="2" />
+            <text x="564" y="225" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">制御盤B</text>
+
+            <!-- Sub Distribution Board -->
+            <rect x="265" y="345" width="60" height="45" fill="#0f766e" stroke="#115e59" stroke-width="2" />
+            <text x="295" y="372" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">分電盤L-2</text>
+          </g>
+
+          <!-- New Cable Rack Route (Red/Orange Engineering Lines) -->
+          <g stroke="#dc2626" stroke-width="3.5" fill="none">
+            <polyline points="197,110 197,92 470,92 470,220 540,220" />
+            <polyline points="350,92 350,345 295,345" />
+          </g>
+          <text x="335" y="85" font-size="9.5" font-weight="bold" fill="#dc2626">新設ケーブルラック W=400 (FL+2950)</text>
+
+          <!-- Dimension Callout -->
+          <g stroke="#2563eb" stroke-width="1.2" fill="#2563eb" font-size="9.5" font-weight="bold">
+            <line x1="470" y1="150" x2="470" y2="185" />
+            <line x1="462" y1="150" x2="478" y2="150" />
+            <line x1="462" y1="185" x2="478" y2="185" />
+            <text x="483" y="171" stroke="none">離隔 450mm確保</text>
+          </g>
+        </svg>
+
+        <!-- Layer 2: Freehand Pen Drawing Canvas -->
+        <canvas id="ink-canvas" width="760" height="540" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <!-- Layer 3: Mamezu Stamps Container -->
+        <div id="layer-stamps" class="absolute inset-0 pointer-events-none"></div>
+
+        <!-- Layer 4: Photo Pins Container -->
+        <div id="layer-photos" class="absolute inset-0 pointer-events-none"></div>
+
+        <!-- Layer 5: Interactive Sticky Notes Container -->
+        <div id="layer-stickies" class="absolute inset-0"></div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Sticky Note Creation Modal (For Mobile / Tablet / PC Quick Add) -->
+  <div id="add-sticky-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <span>📌</span> 新規付箋・現場指示を追加
+        </h3>
+        <button onclick="closeAddStickyModal()" class="text-slate-400 hover:text-white text-lg font-bold px-2">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">付箋カラー（重要度・種別）</label>
+          <div class="grid grid-cols-4 gap-2" id="color-picker-group">
+            <button type="button" onclick="selectNewStickyColor('yellow')" data-color="yellow"
+              class="color-opt py-2 rounded-xl bg-amber-300 text-slate-900 font-extrabold text-xs ring-2 ring-white">
+              黄：確認
+            </button>
+            <button type="button" onclick="selectNewStickyColor('red')" data-color="red"
+              class="color-opt py-2 rounded-xl bg-rose-500 text-white font-extrabold text-xs opacity-75">
+              赤：至急・干渉
+            </button>
+            <button type="button" onclick="selectNewStickyColor('blue')" data-color="blue"
+              class="color-opt py-2 rounded-xl bg-sky-400 text-slate-950 font-extrabold text-xs opacity-75">
+              青：寸法・仕様
+            </button>
+            <button type="button" onclick="selectNewStickyColor('green')" data-color="green"
+              class="color-opt py-2 rounded-xl bg-emerald-400 text-slate-950 font-extrabold text-xs opacity-75">
+              緑：完了・OK
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">指示タイトル</label>
+          <input id="new-sticky-title" type="text" placeholder="例：天井ダクト干渉のためラック高さ変更"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">詳細メモ・作業指示</label>
+          <textarea id="new-sticky-body" rows="3" placeholder="例：FL+2950からFL+2750へ下げて吊りボルト手配願います。"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">担当班・業者</label>
+            <input id="new-sticky-assignee" type="text" value="電気工事1班（佐藤）"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">工種（台帳互換）</label>
+            <select id="new-sticky-category" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="幹線・ラック工事">幹線・ラック工事</option>
+              <option value="盤据付・結線">盤据付・結線</option>
+              <option value="配管・配線工事">配管・配線工事</option>
+              <option value="検査・試験">検査・試験</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+        <button onclick="closeAddStickyModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700">
+          キャンセル
+        </button>
+        <button onclick="confirmAddSticky()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold shadow">
+          📌 図面に貼り付け（ローカル保存）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE MANAGEMENT (Unified Schema compatible with Next.js + PostgreSQL)
+    // =========================================================================
+    const state = {
+      deviceMode: 'mobile', // 'mobile' | 'tablet' | 'pc'
+      koubanNo: 'K-2026-0418',
+      siteName: '市川第一工場 電気設備改修',
+      isOffline: true,
+      pendingSyncCount: 2,
+      activeTool: 'sticky', // 'sticky' | 'pen'
+      penColor: '#ef4444',
+      zoom: 1.0,
+      tabletRightTab: 'stickies', // 'stickies' | 'photos' | 'chat'
+      selectedStickyId: 'ST-01',
+      pendingCoords: { x: 380, y: 240 },
+      newStickyColor: 'yellow',
+      layers: {
+        base: true,
+        ink: true,
+        stickies: true,
+        photos: true
+      },
+      stickies: [
+        {
+          id: 'ST-01',
+          x: 425,
+          y: 120,
+          color: 'red',
+          status: '未対応',
+          title: '既存空調ダクト干渉注意',
+          body: 'X2-X3間の既存ダクト(FL+3200)フランジと新設ラックが干渉します。ラックレベルFL+2850へ変更指示。',
+          assignee: '電気工事1班（佐藤）',
+          category: '幹線・ラック工事',
+          updatedAt: '2026-12-15 20:15',
+          synced: false,
+          photoId: 'PH-01',
+          yachoRef: '野帳測点 No.12 (梁下FL+3420)'
+        },
+        {
+          id: 'ST-02',
+          x: 185,
+          y: 175,
+          color: 'yellow',
+          status: '確認中',
+          title: '動-1盤 一次側ケーブルサイズ確認',
+          body: 'CVT60sq×3Cの入線口位置を盤メーカー図面と照合。明日朝礼前に最終確認。',
+          assignee: '高橋（現場代理人）',
+          category: '盤据付・結線',
+          updatedAt: '2026-12-15 17:30',
+          synced: true,
+          photoId: 'PH-02',
+          yachoRef: '野帳測点 No.04 (盤基礎寸法)'
+        },
+        {
+          id: 'ST-03',
+          x: 545,
+          y: 255,
+          color: 'blue',
+          status: '確認中',
+          title: '制御盤B 前面保守スペース確保',
+          body: '扉開放角度110度確保のため、手前配管ルートを壁側へ150mmオフセット施工。',
+          assignee: '配管班（鈴木）',
+          category: '配管・配線工事',
+          updatedAt: '2026-12-15 15:10',
+          synced: true,
+          photoId: null,
+          yachoRef: '離隔実測 1,120mm'
+        },
+        {
+          id: 'ST-04',
+          x: 280,
+          y: 390,
+          color: 'green',
+          status: '完了',
+          title: '分電盤L-2 アンカー打設完了',
+          body: 'M10オールアンカー4本打設・トルク確認済み。写真台帳へ登録完了。',
+          assignee: '電気工事2班（田中）',
+          category: '盤据付・結線',
+          updatedAt: '2026-12-15 11:45',
+          synced: true,
+          photoId: 'PH-03',
+          yachoRef: '水平レベル ±0.5mm以内'
+        }
+      ],
+      photos: [
+        {
+          id: 'PH-01',
+          x: 455,
+          y: 148,
+          title: 'X2-X3間 天井ダクト干渉箇所現況',
+          time: '2026-12-15 20:12',
+          category: '施工前・現況確認',
+          note: '梁下からダクト底面まで220mm。ラック吊り下げ有効高さを実測記録。',
+          synced: false,
+          color: '#0284c7'
+        },
+        {
+          id: 'PH-02',
+          x: 215,
+          y: 145,
+          title: '電気室 動-1盤 設置位置墨出し',
+          time: '2026-12-15 16:20',
+          category: '墨出し・位置確認',
+          note: '壁面離隔300mm確保。ベースチャンネル加工寸法確認済み。',
+          synced: true,
+          color: '#0f766e'
+        },
+        {
+          id: 'PH-03',
+          x: 320,
+          y: 365,
+          title: '分電盤L-2 アンカー施工完了',
+          time: '2026-12-15 11:40',
+          category: '施工完了',
+          note: '電子小黒板付き撮影済み（工事写真台帳へ昇格可能）。',
+          synced: true,
+          color: '#15803d'
+        }
+      ],
+      chats: [
+        { sender: '佐藤（1班）', role: '現場スマホ', time: '20:14', text: 'X2-X3のダクトフランジが図面より50mm低く出ています。付箋#1と現況写真を貼りました！' },
+        { sender: '高橋（代理人）', role: '事務所PC', time: '20:16', text: '了解、PC詳細版で付箋と写真を確認しました。ラックFL+2850変更で進めてください。' },
+        { sender: '鈴木（配管班）', role: '現場タブレット', time: '18:05', text: '制御盤B前の配管オフセット部材、明朝一番で搬入します。' }
+      ],
+      strokes: [
+        // Pre-populated example red ink callout circle around interference area
+        {
+          color: '#ef4444',
+          points: [
+            { x: 400, y: 120 }, { x: 435, y: 112 }, { x: 475, y: 118 },
+            { x: 485, y: 138 }, { x: 465, y: 158 }, { x: 420, y: 158 },
+            { x: 398, y: 140 }, { x: 400, y: 120 }
+          ]
+        }
+      ],
+      stamps: []
+    };
+
+    const colorStyles = {
+      yellow: { bg: 'bg-amber-300', border: 'border-amber-500', text: 'text-slate-950', badge: 'bg-amber-500 text-slate-950', label: '確認' },
+      red:    { bg: 'bg-rose-500', border: 'border-rose-700', text: 'text-white', badge: 'bg-rose-800 text-white', label: '至急' },
+      blue:   { bg: 'bg-sky-400', border: 'border-sky-600', text: 'text-slate-950', badge: 'bg-sky-800 text-white', label: '仕様' },
+      green:  { bg: 'bg-emerald-400', border: 'border-emerald-600', text: 'text-slate-950', badge: 'bg-emerald-800 text-white', label: '完了' }
+    };
+
+    // =========================================================================
+    // INITIALIZATION & DEVICE MODE SWITCHING
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      setupCanvasDrawing();
+      setDeviceMode('mobile');
+      renderAll();
+    });
+
+    function setDeviceMode(mode) {
+      state.deviceMode = mode;
+
+      // Update top switcher button styles
+      ['mobile', 'tablet', 'pc'].forEach(m => {
+        const btn = document.getElementById(`btn-mode-${m}`);
+        const view = document.getElementById(`view-${m}`);
+        if (m === mode) {
+          btn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all bg-sky-600 text-white shadow';
+          view.classList.remove('hidden');
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all text-slate-300 hover:text-white';
+          view.classList.add('hidden');
+        }
+      });
+
+      // Move the shared interactive blueprint stage into the active device host
+      const stage = document.getElementById('shared-blueprint-stage');
+      const host = document.getElementById(`${mode}-canvas-host`);
+      host.appendChild(stage);
+
+      // Adjust default zoom nicely for mobile vs tablet/pc
+      if (mode === 'mobile' && state.zoom > 0.75) {
+        state.zoom = 0.62;
+      } else if (mode !== 'mobile' && state.zoom < 0.85) {
+        state.zoom = 0.95;
+      }
+      applyZoom();
+      renderAll();
+    }
+
+    function changeProject(kouban) {
+      const names = {
+        'K-2026-0418': '市川第一工場 電気設備改修',
+        'K-2026-0422': '船橋物流センター 受変電更新',
+        'K-2026-0430': '幕張ビル 3F空調制御盤増設'
+      };
+      state.koubanNo = kouban;
+      state.siteName = names[kouban] || '';
+      document.querySelectorAll('.project-selector').forEach(sel => sel.value = kouban);
+      document.getElementById('svg-kouban-text').textContent = kouban;
+      showToast(`工番「${kouban}」の図面・付箋データをロードしました`, 'info');
+      renderAll();
+    }
+
+    // =========================================================================
+    // OFFLINE / ONLINE PWA SYNC SIMULATION
+    // =========================================================================
+    function toggleOffline() {
+      state.isOffline = !state.isOffline;
+      const globalBtn = document.getElementById('global-sync-btn');
+      const syncIcon = document.getElementById('sync-icon');
+      const syncLabel = document.getElementById('sync-label');
+      const mobilePill = document.getElementById('mobile-sync-pill');
+      const mobileNet = document.getElementById('mobile-net-badge');
+
+      if (state.isOffline) {
+        globalBtn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 bg-amber-500/20 border-amber-500/50 text-amber-300 hover:bg-amber-500/30';
+        syncIcon.textContent = '📡';
+        syncLabel.textContent = `オフライン保存中（未送信: ${state.pendingSyncCount}件）`;
+        mobilePill.className = 'shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 active:scale-95 transition';
+        mobilePill.textContent = `📡 未送信:${state.pendingSyncCount}`;
+        mobileNet.textContent = '圏外(PWA)';
+        mobileNet.className = 'text-amber-400 font-bold';
+        showToast('電波圏外モードに切り替わりました。入力は端末(IndexedDB)へ保護されます。', 'warn');
+      } else {
+        // Simulate background sync flushing all pending items
+        const syncedCount = state.pendingSyncCount;
+        state.pendingSyncCount = 0;
+        state.stickies.forEach(s => s.synced = true);
+        state.photos.forEach(p => p.synced = true);
+
+        globalBtn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/30';
+        syncIcon.textContent = '✅';
+        syncLabel.textContent = '同期済み（VPS PostgreSQL 最新）';
+        mobilePill.className = 'shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 active:scale-95 transition';
+        mobilePill.textContent = '✅ 同期済';
+        mobileNet.textContent = '5G オンライン';
+        mobileNet.className = 'text-emerald-400 font-bold';
+        showToast(`電波復帰！未送信データ ${syncedCount}件 をバックグラウンド自動同期しました。`, 'success');
+        renderAll();
+      }
+    }
+
+    function saveOfflineLocal() {
+      if (state.isOffline) {
+        state.pendingSyncCount += 1;
+        document.getElementById('sync-label').textContent = `オフライン保存中（未送信: ${state.pendingSyncCount}件）`;
+        document.getElementById('mobile-sync-pill').textContent = `📡 未送信:${state.pendingSyncCount}`;
+        showToast('💾 端末内IndexedDBへ即時保存しました（電波復帰時に自動送信されます）', 'warn');
+      } else {
+        showToast('✅ VPSデータベースへリアルタイム保存・同期完了しました', 'success');
+      }
+    }
+
+    // =========================================================================
+    // DRAWING & STICKY INTERACTION ON BLUEPRINT
+    // =========================================================================
+    function setActiveTool(tool, color = '#ef4444') {
+      state.activeTool = tool;
+      state.penColor = color;
+
+      const inkCanvas = document.getElementById('ink-canvas');
+      const stickyLayer = document.getElementById('layer-stickies');
+      const hint = document.getElementById('mobile-tool-hint');
+
+      if (tool === 'pen') {
+        inkCanvas.classList.remove('pointer-events-none');
+        stickyLayer.classList.add('pointer-events-none');
+        hint.textContent = '✏️ 指・ペンで図面上に直接書き込み中';
+      } else {
+        inkCanvas.classList.add('pointer-events-none');
+        stickyLayer.classList.remove('pointer-events-none');
+        hint.textContent = '👆 図面タップで付箋追加 / ドラッグ移動';
+      }
+
+      // Highlight tool buttons across views
+      document.getElementById('m-tool-sticky').className = tool === 'sticky'
+        ? 'flex flex-col items-center justify-center py-1.5 rounded-xl bg-sky-600 text-white font-bold text-[10px] shadow active:scale-95 transition'
+        : 'flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-[10px] active:scale-95 transition';
+      document.getElementById('m-tool-pen').className = tool === 'pen'
+        ? 'flex flex-col items-center justify-center py-1.5 rounded-xl bg-rose-600 text-white font-bold text-[10px] shadow active:scale-95 transition'
+        : 'flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-[10px] active:scale-95 transition';
+    }
+
+    function zoomCanvas(delta) {
+      state.zoom = Math.min(1.5, Math.max(0.45, +(state.zoom + delta).toFixed(2)));
+      applyZoom();
+    }
+
+    function applyZoom() {
+      const wrapper = document.getElementById('zoom-wrapper');
+      wrapper.style.transform = `scale(${state.zoom})`;
+      document.querySelectorAll('.zoom-readout').forEach(el => {
+        el.textContent = `${Math.round(state.zoom * 100)}%`;
+      });
+    }
+
+    function setupCanvasDrawing() {
+      const inkCanvas = document.getElementById('ink-canvas');
+      const ctx = inkCanvas.getContext('2d');
+      let isDrawing = false;
+      let currentStroke = null;
+
+      function getCoords(e) {
+        const rect = inkCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: ((clientX - rect.left) / rect.width) * 760,
+          y: ((clientY - rect.top) / rect.height) * 540
+        };
+      }
+
+      const startDraw = (e) => {
+        if (state.activeTool !== 'pen') return;
+        isDrawing = true;
+        const pt = getCoords(e);
+        currentStroke = { color: state.penColor, points: [pt] };
+        state.strokes.push(currentStroke);
+        redrawInk();
+      };
+
+      const moveDraw = (e) => {
+        if (!isDrawing || state.activeTool !== 'pen') return;
+        e.preventDefault();
+        currentStroke.points.push(getCoords(e));
+        redrawInk();
+      };
+
+      const endDraw = () => {
+        if (!isDrawing) return;
+        isDrawing = false;
+        if (state.isOffline) {
+          state.pendingSyncCount += 1;
+          document.getElementById('sync-label').textContent = `オフライン保存中（未送信: ${state.pendingSyncCount}件）`;
+          document.getElementById('mobile-sync-pill').textContent = `📡 未送信:${state.pendingSyncCount}`;
+        }
+      };
+
+      inkCanvas.addEventListener('mousedown', startDraw);
+      inkCanvas.addEventListener('mousemove', moveDraw);
+      window.addEventListener('mouseup', endDraw);
+
+      inkCanvas.addEventListener('touchstart', startDraw, { passive: false });
+      inkCanvas.addEventListener('touchmove', moveDraw, { passive: false });
+      window.addEventListener('touchend', endDraw);
+
+      // Click empty space on sticky layer to open Add Sticky Modal
+      const stickyLayer = document.getElementById('layer-stickies');
+      stickyLayer.addEventListener('click', (e) => {
+        if (e.target !== stickyLayer || state.activeTool !== 'sticky') return;
+        const rect = stickyLayer.getBoundingClientRect();
+        state.pendingCoords = {
+          x: Math.min(600, Math.max(40, ((e.clientX - rect.left) / rect.width) * 760 - 70)),
+          y: Math.min(440, Math.max(40, ((e.clientY - rect.top) / rect.height) * 540 - 30))
+        };
+        openAddStickyModal();
+      });
+
+      redrawInk();
+    }
+
+    function redrawInk() {
+      const inkCanvas = document.getElementById('ink-canvas');
+      const ctx = inkCanvas.getContext('2d');
+      ctx.clearRect(0, 0, 760, 540);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.5;
+
+      state.strokes.forEach(stroke => {
+        if (!stroke.points.length) return;
+        ctx.strokeStyle = stroke.color;
+        ctx.beginPath();
+        ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+        for (let i = 1; i < stroke.points.length; i++) {
+          ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+        }
+        ctx.stroke();
+      });
+    }
+
+    function clearLastStroke() {
+      if (state.strokes.length > 0) {
+        state.strokes.pop();
+        redrawInk();
+        showToast('直前の手書きストロークを1手戻しました', 'info');
+      }
+    }
+
+    // =========================================================================
+    // RENDER STICKIES, PHOTOS, STAMPS & SIDE PANELS
+    // =========================================================================
+    function renderAll() {
+      renderBlueprintStickies();
+      renderBlueprintPhotos();
+      renderBlueprintStamps();
+      renderTabletRightPane();
+      renderPcInspector();
+      updateCounts();
+    }
+
+    function updateCounts() {
+      document.querySelectorAll('.sticky-count').forEach(el => el.textContent = state.stickies.length);
+      document.querySelectorAll('.photo-count').forEach(el => el.textContent = state.photos.length);
+    }
+
+    function renderBlueprintStickies() {
+      const container = document.getElementById('layer-stickies');
+      container.style.display = state.layers.stickies ? 'block' : 'none';
+      container.innerHTML = '';
+
+      state.stickies.forEach((st, idx) => {
+        const style = colorStyles[st.color] || colorStyles.yellow;
+        const isSelected = st.id === state.selectedStickyId;
+
+        const el = document.createElement('div');
+        el.style.left = `${st.x}px`;
+        el.style.top = `${st.y}px`;
+        el.className = `absolute w-40 p-2 rounded-xl border-2 shadow-lg cursor-grab active:cursor-grabbing select-none transition-shadow ${style.bg} ${style.border} ${style.text} ${isSelected ? 'pin-selected ring-4 ring-white' : ''}`;
+
+        el.innerHTML = `
+          <div class="flex items-center justify-between gap-1 mb-1">
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-black ${style.badge}">#${idx + 1} ${st.status}</span>
+            <span class="text-[10px] font-bold opacity-85">${st.synced ? '☁️' : '⏳未送信'}</span>
+          </div>
+          <div class="text-[11px] font-extrabold leading-tight line-clamp-2">${st.title}</div>
+          <div class="mt-1 flex items-center justify-between text-[9px] font-semibold opacity-80">
+            <span>${st.assignee.split('（')[0]}</span>
+            ${st.photoId ? '<span>📷写真付</span>' : ''}
+          </div>
+        `;
+
+        // Select sticky & open mobile bottom sheet if on mobile
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectSticky(st.id, state.deviceMode === 'mobile');
+        });
+
+        // Dragging support (Mouse + Touch)
+        makeDraggable(el, st);
+        container.appendChild(el);
+      });
+    }
+
+    function makeDraggable(el, stickyObj) {
+      let dragging = false;
+      let startX, startY, origX, origY;
+
+      const onStart = (e) => {
+        if (state.activeTool !== 'sticky') return;
+        e.stopPropagation();
+        dragging = true;
+        const pt = e.touches ? e.touches[0] : e;
+        startX = pt.clientX;
+        startY = pt.clientY;
+        origX = stickyObj.x;
+        origY = stickyObj.y;
+      };
+
+      const onMove = (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        const pt = e.touches ? e.touches[0] : e;
+        const dx = (pt.clientX - startX) / state.zoom;
+        const dy = (pt.clientY - startY) / state.zoom;
+        stickyObj.x = Math.min(590, Math.max(10, Math.round(origX + dx)));
+        stickyObj.y = Math.min(450, Math.max(10, Math.round(origY + dy)));
+        el.style.left = `${stickyObj.x}px`;
+        el.style.top = `${stickyObj.y}px`;
+      };
+
+      const onEnd = () => {
+        if (!dragging) return;
+        dragging = false;
+        renderPcInspector();
+      };
+
+      el.addEventListener('mousedown', onStart);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onEnd);
+
+      el.addEventListener('touchstart', onStart, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onEnd);
+    }
+
+    function renderBlueprintPhotos() {
+      const container = document.getElementById('layer-photos');
+      container.style.display = state.layers.photos ? 'block' : 'none';
+      container.innerHTML = '';
+
+      state.photos.forEach((ph, idx) => {
+        const pin = document.createElement('div');
+        pin.style.left = `${ph.x}px`;
+        pin.style.top = `${ph.y}px`;
+        pin.className = 'pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-900 border-2 border-white text-white flex items-center justify-center text-xs font-extrabold shadow-lg cursor-pointer hover:scale-110 transition';
+        pin.title = `${ph.title} (${ph.time})`;
+        pin.innerHTML = `📷`;
+        pin.onclick = (e) => {
+          e.stopPropagation();
+          showToast(`📷 現場写真「${ph.title}」(${ph.category}) を表示`, 'info');
+          if (state.deviceMode === 'tablet') setTabletRightTab('photos');
+        };
+        container.appendChild(pin);
+      });
+    }
+
+    function renderBlueprintStamps() {
+      const container = document.getElementById('layer-stamps');
+      container.innerHTML = '';
+      state.stamps.forEach(st => {
+        const box = document.createElement('div');
+        box.style.left = `${st.x}px`;
+        box.style.top = `${st.y}px`;
+        box.className = 'absolute bg-white/95 border-2 border-emerald-700 rounded-lg p-2 shadow-md text-[10px] text-slate-900 w-44';
+        box.innerHTML = `
+          <div class="font-extrabold text-emerald-800 border-b border-emerald-200 pb-0.5 mb-1">📐 豆図スタンプ：ラック支持詳細</div>
+          <svg viewBox="0 0 120 45" class="w-full h-10 stroke-slate-800 fill-none" stroke-width="1.5">
+            <line x1="10" y1="5" x2="110" y2="5" stroke-width="3" />
+            <line x1="30" y1="5" x2="30" y2="35" stroke-dasharray="2,2" />
+            <line x1="90" y1="5" x2="90" y2="35" stroke-dasharray="2,2" />
+            <rect x="20" y="30" width="80" height="8" fill="#cbd5e1" />
+          </svg>
+          <div class="text-[9px] text-slate-600 font-bold">W3/8全ネジ吊り・振れ止め付</div>
+        `;
+        container.appendChild(box);
+      });
+    }
+
+    function selectSticky(id, openSheet = false) {
+      state.selectedStickyId = id;
+      renderAll();
+      if (openSheet) {
+        openMobileStickySheet(id);
+      }
+    }
+
+    // =========================================================================
+    // MOBILE BOTTOM SHEET HANDLERS
+    // =========================================================================
+    function openMobileStickySheet(id) {
+      const st = state.stickies.find(s => s.id === id) || state.stickies[0];
+      if (!st) return;
+      const sheet = document.getElementById('mobile-bottom-sheet');
+      const content = document.getElementById('mobile-sheet-content');
+      const style = colorStyles[st.color] || colorStyles.yellow;
+
+      content.innerHTML = `
+        <div class="flex items-start justify-between gap-2 mb-2">
+          <div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${style.badge}">${st.id} / ${st.status}</span>
+            <h4 class="text-sm font-extrabold text-white mt-1">${st.title}</h4>
+          </div>
+          <button onclick="closeMobileSheet()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">閉じる</button>
+        </div>
+        <p class="text-xs text-slate-300 bg-slate-800/80 p-2.5 rounded-xl leading-relaxed mb-2.5">${st.body}</p>
+        <div class="grid grid-cols-2 gap-2 text-[11px] mb-3">
+          <div class="bg-slate-800/60 px-2.5 py-1.5 rounded-lg">
+            <span class="text-slate-400 block text-[10px]">担当班</span>
+            <strong class="text-slate-100">${st.assignee}</strong>
+          </div>
+          <div class="bg-slate-800/60 px-2.5 py-1.5 rounded-lg">
+            <span class="text-slate-400 block text-[10px]">野帳・台帳連携</span>
+            <strong class="text-sky-300">${st.yachoRef}</strong>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="cycleStickyStatus('${st.id}')" class="flex-1 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold active:scale-95">
+            🔄 ステータス切替（現在: ${st.status}）
+          </button>
+          <button onclick="openMobileChatSheet()" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200">
+            💬 返信
+          </button>
+        </div>
+      `;
+      sheet.classList.remove('hidden');
+    }
+
+    function openMobileChatSheet() {
+      const sheet = document.getElementById('mobile-bottom-sheet');
+      const content = document.getElementById('mobile-sheet-content');
+
+      const chatHtml = state.chats.map(c => `
+        <div class="bg-slate-800/90 p-2.5 rounded-xl border border-slate-700/70">
+          <div class="flex items-center justify-between text-[10px] mb-1">
+            <span class="font-bold text-sky-300">${c.sender} <span class="text-slate-400">(${c.role})</span></span>
+            <span class="text-slate-400">${c.time}</span>
+          </div>
+          <p class="text-xs text-slate-100">${c.text}</p>
+        </div>
+      `).join('');
+
+      content.innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <h4 class="text-xs font-extrabold text-white">💬 現場チャット連携（${state.koubanNo}）</h4>
+          <button onclick="closeMobileSheet()" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">✕</button>
+        </div>
+        <div class="space-y-2 max-h-40 overflow-y-auto mb-2.5">${chatHtml}</div>
+        <div class="flex gap-1.5">
+          <input id="mobile-chat-input" type="text" placeholder="現場指示・完了報告を入力..." class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button onclick="sendChatMessage('mobile-chat-input')" class="px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold">送信</button>
+        </div>
+      `;
+      sheet.classList.remove('hidden');
+    }
+
+    function closeMobileSheet() {
+      document.getElementById('mobile-bottom-sheet').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // TABLET RIGHT PANE RENDERING
+    // =========================================================================
+    function setTabletRightTab(tab) {
+      state.tabletRightTab = tab;
+      ['stickies', 'photos', 'chat'].forEach(t => {
+        const btn = document.getElementById(`tab-t-${t}`);
+        btn.className = t === tab
+          ? 'py-2 rounded-lg text-xs font-bold bg-sky-600 text-white'
+          : 'py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+      });
+      renderTabletRightPane();
+    }
+
+    function renderTabletRightPane() {
+      const body = document.getElementById('tablet-right-body');
+      if (!body) return;
+
+      if (state.tabletRightTab === 'stickies') {
+        body.innerHTML = state.stickies.map((st, idx) => {
+          const style = colorStyles[st.color] || colorStyles.yellow;
+          const active = st.id === state.selectedStickyId;
+          return `
+            <div onclick="selectSticky('${st.id}', false)"
+              class="p-3 rounded-xl border transition cursor-pointer ${active ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'}">
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="px-2 py-0.5 rounded text-[10px] font-black ${style.badge}">#${idx + 1} ${st.id}</span>
+                <button onclick="event.stopPropagation(); cycleStickyStatus('${st.id}')"
+                  class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 border border-slate-600 text-slate-200 hover:bg-slate-700">
+                  状態: ${st.status} ↻
+                </button>
+              </div>
+              <div class="text-xs font-extrabold text-white mb-1">${st.title}</div>
+              <p class="text-[11px] text-slate-300 leading-relaxed mb-2">${st.body}</p>
+              <div class="flex items-center justify-between text-[10px] text-slate-400 border-t border-slate-800 pt-1.5">
+                <span>👤 ${st.assignee}</span>
+                <span>${st.synced ? '✅ 同期済' : '⏳ オフライン待機'}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else if (state.tabletRightTab === 'photos') {
+        body.innerHTML = state.photos.map(ph => `
+          <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2">
+            <div class="h-28 rounded-lg flex flex-col items-center justify-center text-white relative overflow-hidden" style="background-color: ${ph.color}">
+              <span class="text-2xl mb-1">📷</span>
+              <span class="text-xs font-extrabold px-2 text-center">${ph.title}</span>
+              <span class="absolute bottom-1.5 right-2 bg-black/70 px-1.5 py-0.5 rounded text-[9px] font-mono">
+                ${state.koubanNo} | ${ph.time.split(' ')[1]}
+              </span>
+            </div>
+            <div class="flex items-center justify-between text-[10px]">
+              <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">${ph.category}</span>
+              <span class="text-slate-400">${ph.synced ? '✅ VPS保存済' : '⏳ 端末内保存'}</span>
+            </div>
+            <p class="text-[11px] text-slate-300">${ph.note}</p>
+          </div>
+        `).join('');
+      } else {
+        const list = state.chats.map(c => `
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="flex items-center justify-between text-[10px] mb-1">
+              <span class="font-bold text-sky-400">${c.sender}</span>
+              <span class="text-slate-500">${c.time}</span>
+            </div>
+            <p class="text-xs text-slate-200">${c.text}</p>
+          </div>
+        `).join('');
+        body.innerHTML = `
+          <div class="space-y-2 mb-3">${list}</div>
+          <div class="flex gap-1.5 pt-2 border-t border-slate-800">
+            <input id="tablet-chat-input" type="text" placeholder="現場チャットへ送信..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <button onclick="sendChatMessage('tablet-chat-input')" class="px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold">送信</button>
+          </div>
+        `;
+      }
+    }
+
+    // =========================================================================
+    // PC INSPECTOR PANE RENDERING (Detailed Metadata & Ledger Promotion)
+    // =========================================================================
+    function renderPcInspector() {
+      const body = document.getElementById('pc-inspector-body');
+      if (!body) return;
+      const st = state.stickies.find(s => s.id === state.selectedStickyId) || state.stickies[0];
+      if (!st) return;
+      const style = colorStyles[st.color] || colorStyles.yellow;
+
+      body.innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div>
+            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">選択中の指示オブジェクト</span>
+            <h3 class="text-sm font-extrabold text-white flex items-center gap-2 mt-0.5">
+              <span class="px-2 py-0.5 rounded text-xs ${style.badge}">${st.id}</span>
+              <span>詳細プロパティ編集</span>
+            </h3>
+          </div>
+          <span class="text-[11px] font-mono text-slate-400">X:${st.x} Y:${st.y}</span>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 mb-1">指示件名</label>
+            <input type="text" value="${st.title}" onchange="updateStickyField('${st.id}', 'title', this.value)"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-bold" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">対応ステータス</label>
+              <select onchange="updateStickyField('${st.id}', 'status', this.value)"
+                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-bold">
+                <option value="未対応" ${st.status === '未対応' ? 'selected' : ''}>🔴 未対応</option>
+                <option value="確認中" ${st.status === '確認中' ? 'selected' : ''}>🟡 確認中</option>
+                <option value="完了" ${st.status === '完了' ? 'selected' : ''}>🟢 完了</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">工種分類（台帳共通）</label>
+              <input type="text" value="${st.category}" onchange="updateStickyField('${st.id}', 'category', this.value)"
+                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 mb-1">詳細指示内容（現場メモ同期）</label>
+            <textarea rows="3" onchange="updateStickyField('${st.id}', 'body', this.value)"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 leading-relaxed">${st.body}</textarea>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">担当班・責任者</label>
+              <input type="text" value="${st.assignee}" onchange="updateStickyField('${st.id}', 'assignee', this.value)"
+                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">関連野帳・実測値</label>
+              <input type="text" value="${st.yachoRef}" onchange="updateStickyField('${st.id}', 'yachoRef', this.value)"
+                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sky-300 font-semibold" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Cross-App Promotion Actions (Interoperability) -->
+        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <div class="text-[11px] font-extrabold text-indigo-300">他システム詳細版へのデータ昇格・連携</div>
+          <button onclick="promoteToPhotoLedger('${st.id}')"
+            class="w-full py-2 px-3 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-200 text-xs font-bold flex items-center justify-between transition">
+            <span>📷 工事写真台帳（黒板付）へデータ転送</span>
+            <span>→</span>
+          </button>
+          <button onclick="promoteToDigitalYacho('${st.id}')"
+            class="w-full py-2 px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex items-center justify-between transition">
+            <span>📐 デジタル野帳（測点・寸法）へ転記</span>
+            <span>→</span>
+          </button>
+        </div>
+
+        <!-- Embedded Chat Log -->
+        <div class="flex-1 flex flex-col min-h-[140px] border-t border-slate-800 pt-3">
+          <div class="text-[11px] font-extrabold text-slate-300 mb-2">💬 現場チャット連携スレッド</div>
+          <div class="flex-1 overflow-y-auto space-y-1.5 mb-2 pr-1">
+            ${state.chats.map(c => `
+              <div class="bg-slate-900 p-2 rounded-lg text-[11px] border border-slate-800">
+                <div class="flex justify-between text-[10px] text-slate-400 mb-0.5">
+                  <span class="font-bold text-sky-400">${c.sender}</span>
+                  <span>${c.time}</span>
+                </div>
+                <p class="text-slate-200">${c.text}</p>
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex gap-1.5">
+            <input id="pc-chat-input" type="text" placeholder="現場端末へ指示コメント送信..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+            <button onclick="sendChatMessage('pc-chat-input')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">送信</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // USER ACTIONS (Add Sticky, Photo, Stamp, Export JSON/PDF)
+    // =========================================================================
+    function openAddStickyModal() {
+      document.getElementById('new-sticky-title').value = '';
+      document.getElementById('new-sticky-body').value = '';
+      document.getElementById('add-sticky-modal').classList.remove('hidden');
+    }
+
+    function closeAddStickyModal() {
+      document.getElementById('add-sticky-modal').classList.add('hidden');
+    }
+
+    function selectNewStickyColor(color) {
+      state.newStickyColor = color;
+      document.querySelectorAll('.color-opt').forEach(btn => {
+        if (btn.dataset.color === color) {
+          btn.classList.add('ring-2', 'ring-white');
+          btn.classList.remove('opacity-75');
+        } else {
+          btn.classList.remove('ring-2', 'ring-white');
+          btn.classList.add('opacity-75');
+        }
+      });
+    }
+
+    function confirmAddSticky() {
+      const title = document.getElementById('new-sticky-title').value.trim() || '現場確認・施工位置指示';
+      const body = document.getElementById('new-sticky-body').value.trim() || '現況に合わせて取り付け位置・離隔を調整願います。';
+      const assignee = document.getElementById('new-sticky-assignee').value.trim() || '電気工事1班';
+      const category = document.getElementById('new-sticky-category').value;
+
+      const newId = `ST-0${state.stickies.length + 1}`;
+      state.stickies.push({
+        id: newId,
+        x: Math.round(state.pendingCoords.x),
+        y: Math.round(state.pendingCoords.y),
+        color: state.newStickyColor,
+        status: '未対応',
+        title,
+        body,
+        assignee,
+        category,
+        updatedAt: '2026-12-15 20:18',
+        synced: !state.isOffline,
+        photoId: null,
+        yachoRef: '現場新規登録'
+      });
+
+      state.selectedStickyId = newId;
+      closeAddStickyModal();
+      saveOfflineLocal();
+      renderAll();
+    }
+
+    function cycleStickyStatus(id) {
+      const st = state.stickies.find(s => s.id === id);
+      if (!st) return;
+      const order = ['未対応', '確認中', '完了'];
+      st.status = order[(order.indexOf(st.status) + 1) % order.length];
+      if (st.status === '完了') st.color = 'green';
+      renderAll();
+      if (state.deviceMode === 'mobile') openMobileStickySheet(id);
+      showToast(`付箋 ${st.id} のステータスを「${st.status}」に更新しました`, 'success');
+    }
+
+    function updateStickyField(id, field, value) {
+      const st = state.stickies.find(s => s.id === id);
+      if (!st) return;
+      st[field] = value;
+      renderAll();
+      showToast(`付箋 ${id} のプロパティを更新しました`, 'info');
+    }
+
+    function simulateQuickPhoto() {
+      const newId = `PH-0${state.photos.length + 1}`;
+      state.photos.push({
+        id: newId,
+        x: 240 + (state.photos.length * 45) % 320,
+        y: 210 + (state.photos.length * 35) % 180,
+        title: `現場撮影メモ #${state.photos.length + 1}（自動圧縮380KB）`,
+        time: '2026-12-15 20:18',
+        category: '施工状況・現況記録',
+        note: `工番 ${state.koubanNo} 紐付け自動付与（長辺1600pxリサイズ済）`,
+        synced: !state.isOffline,
+        color: '#0369a1'
+      });
+      saveOfflineLocal();
+      renderAll();
+      showToast(`📷 簡易写真を自動圧縮し、図面ピン(${newId})＆台帳候補へ保存しました`, 'success');
+    }
+
+    function addMamezuStamp() {
+      state.stamps.push({
+        x: 360 + (state.stamps.length * 30) % 150,
+        y: 230 + (state.stamps.length * 30) % 120
+      });
+      renderBlueprintStamps();
+      showToast('📐 豆図スタンプ（ラック支持詳細）を図面上に配置しました', 'success');
+    }
+
+    function sendChatMessage(inputId) {
+      const input = document.getElementById(inputId);
+      if (!input || !input.value.trim()) return;
+      const senderLabel = state.deviceMode === 'mobile' ? '自分（Androidスマホ）'
+                        : state.deviceMode === 'tablet' ? '自分（Androidタブレット）'
+                        : '管理者（事務所PC）';
+      state.chats.push({
+        sender: senderLabel,
+        role: state.isOffline ? 'オフライン待機' : '即時同期',
+        time: '20:18',
+        text: input.value.trim()
+      });
+      input.value = '';
+      if (state.deviceMode === 'mobile') openMobileChatSheet();
+      renderTabletRightPane();
+      renderPcInspector();
+      showToast('💬 チャットコメントを付箋・工番スレッドへ投稿しました', 'success');
+    }
+
+    function toggleLayer(layerName, visible) {
+      state.layers[layerName] = visible;
+      if (layerName === 'base') document.getElementById('layer-base').style.opacity = visible ? '1' : '0.12';
+      if (layerName === 'ink') document.getElementById('ink-canvas').style.display = visible ? 'block' : 'none';
+      if (layerName === 'stickies') document.getElementById('layer-stickies').style.display = visible ? 'block' : 'none';
+      if (layerName === 'photos') document.getElementById('layer-photos').style.display = visible ? 'block' : 'none';
+    }
+
+    // =========================================================================
+    // INTEROPERABILITY & FILE EXPORT SIMULATIONS (.gmem.json / PDF / Ledger)
+    // =========================================================================
+    function exportGmemJson() {
+      const payload = {
+        format: 'genba-memo-interchange-v1',
+        kouban_no: state.koubanNo,
+        site_name: state.siteName,
+        exported_at: new Date().toISOString(),
+        stickies: state.stickies,
+        photos: state.photos,
+        strokes_count: state.strokes.length
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${state.koubanNo}_genba_memo.gmem.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`📤 詳細版互換ファイル「${state.koubanNo}_genba_memo.gmem.json」を出力しました`, 'success');
+    }
+
+    function importGmemJson() {
+      showToast('📥 .gmem.json 読込ダイアログ：簡易版・詳細版どちらのJSONも無損失でマージ復元します', 'info');
+    }
+
+    function exportReportPdf() {
+      showToast(`📄 Python帳票エンジン連携：工番「${state.koubanNo}」の現場指示書PDF＆Excel台帳を生成しました`, 'success');
+    }
+
+    function promoteToPhotoLedger(stickyId) {
+      showToast(`📷 付箋 ${stickyId} と紐づく現況写真を「工事写真台帳（電子小黒板付）」へ転送しました`, 'success');
+    }
+
+    function promoteToDigitalYacho(stickyId) {
+      showToast(`📐 付箋 ${stickyId} の実測・離隔メモを「デジタル野帳」へ転記しました`, 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-slate-900 border-sky-500 text-sky-100',
+        success: 'bg-slate-900 border-emerald-500 text-emerald-100',
+        warn: 'bg-slate-900 border-amber-500 text-amber-100'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border-l-4 shadow-2xl text-xs font-bold max-w-sm transition-all ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3400);
+    }
+  </script>
+</body>
+</html>
